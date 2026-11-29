@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Services\\Commerce;
+namespace App\Services\Commerce;
 
-use App\\Models\\CommerceOrderSession;
-use App\\Models\\Conversation;
-use App\\Models\\Order;
-use App\\Models\\OrderItem;
-use App\\Models\\Product;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Str;
+use App\Models\CommerceOrderSession;
+use App\Models\Conversation;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CommerceConversationHandler
 {
@@ -61,7 +61,7 @@ class CommerceConversationHandler
                 return $this->remember($session, $inboundMessageId, $reply, 'expired');
             }
 
-            if (preg_match('/^\\s*(cancel|stop|nevermind|never mind)\\s*$/i', $message) === 1) {
+            if (preg_match('/^\s*(cancel|stop|nevermind|never mind)\s*$/i', $message) === 1) {
                 $reply = 'Your order request has been cancelled. Send “order” whenever you are ready.';
                 return $this->remember($session, $inboundMessageId, $reply, 'cancelled');
             }
@@ -83,9 +83,9 @@ class CommerceConversationHandler
 
     private function isOrderIntent(string $message): bool
     {
-        return preg_match('/^\\s*(order|buy|purchase|shop)\\s*$/i', $message) === 1
-            || preg_match('/\\b(place|make|start)\\s+(an?\\s+)?order\\b/i', $message) === 1
-            || preg_match('/\\b(i want to buy|i would like to buy|i\\'d like to buy|i want to order)\\b/i', $message) === 1;
+        return preg_match('/^\s*(order|buy|purchase|shop)\s*$/i', $message) === 1
+            || preg_match('/\b(place|make|start)\s+(an?\s+)?order\b/i', $message) === 1
+            || preg_match('/\b(i want to buy|i would like to buy|i\'d like to buy|i want to order)\b/i', $message) === 1;
     }
 
     private function chooseProduct(CommerceOrderSession $session, string $message): string
@@ -106,7 +106,7 @@ class CommerceConversationHandler
                 $lines[] = ($i + 1).'. '.$product->name.' — '.$product->price_amount.' '.$product->currency;
             }
             $lines[] = 'Reply with a product number. Send “cancel” to stop.';
-            return implode("\\n", $lines);
+            return implode("\n", $lines);
         }
 
         $product = $products->values()->get($index);
@@ -150,7 +150,7 @@ class CommerceConversationHandler
         $total = number_format(((float) $product->price_amount) * (int) $session->quantity, 2, '.', '');
         $session->forceFill(['state' => 'awaiting_confirmation', 'shipping_address' => $message])->save();
 
-        return "Please confirm your order:\\n{$product->name} x {$session->quantity}\\nTotal: {$total} {$product->currency} (delivery fee, if any, will be confirmed by the business)\\nDelivery address: {$message}\\nReply YES to place this order or NO to cancel.";
+        return "Please confirm your order:\n{$product->name} x {$session->quantity}\nTotal: {$total} {$product->currency} (delivery fee, if any, will be confirmed by the business)\nDelivery address: {$message}\nReply YES to place this order or NO to cancel.";
     }
 
     private function confirmOrder(Conversation $conversation, CommerceOrderSession $session, string $message): string
