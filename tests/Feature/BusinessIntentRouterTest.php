@@ -315,7 +315,7 @@ class BusinessIntentRouterTest extends TestCase
         $this->assertStringNotContainsString('4500.00', $catalog->answer);
         $this->assertStringNotContainsString('Archived Shoes', $catalog->answer);
         $this->assertSame('product_pricing', $pricing->intent);
-        $this->assertStringContainsString('Black Sneakers — 4500.00 PKR', $pricing->answer);
+        $this->assertStringContainsString('Black Sneakers · Footwear — 4500.00 PKR', $pricing->answer);
     }
 
     private function tenant(string $slug): Tenant
