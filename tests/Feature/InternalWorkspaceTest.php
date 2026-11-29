@@ -14,12 +14,7 @@ class InternalWorkspaceTest extends TestCase
 
     public function test_internal_workspace_is_not_billable_and_is_protected_from_ordinary_lifecycle_changes(): void
     {
-        $internal = Tenant::query()->create([
-            'name' => 'Junction Systems',
-            'slug' => 'junction-systems',
-            'is_internal' => true,
-            'internal_key' => 'junction-systems',
-        ]);
+        $internal = $this->internalWorkspace();
         $customer = Tenant::query()->create(['name' => 'Customer', 'slug' => 'customer']);
 
         $this->assertFalse($internal->isBillableCustomer());
@@ -127,6 +122,19 @@ class InternalWorkspaceTest extends TestCase
 
         $nonOwner = $this->user('ordinary-user@example.test');
         $this->actingAs($nonOwner)->get('/platform/internal-workspace')->assertForbidden();
+    }
+
+    private function internalWorkspace(): Tenant
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Junction Systems',
+            'slug' => 'junction-systems',
+        ]);
+        $tenant->is_internal = true;
+        $tenant->internal_key = 'junction-systems';
+        $tenant->save();
+
+        return $tenant;
     }
 
     private function user(string $email): User
