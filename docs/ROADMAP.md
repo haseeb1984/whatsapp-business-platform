@@ -683,3 +683,21 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Latest verified full CI before this checkpoint: run [46260391698](https://github.com/actions/runs/46260391698) — SQLite 326 passed/5 skipped; PostgreSQL 16 330 passed/1 skipped; migration rollback/replay, frontend build, 33 lazy-loaded Inertia chunks, Composer audit and npm production audit passed.
 - [ ] The current regex correction was committed after that CI run; require a fresh branch CI run before treating it as verified.
 - [ ] Production acceptance remains outstanding: Neon/Hostinger migration and smoke checks, live Meta/Google/SMTP integration tests, backup/restore, security acceptance, Embedded Signup and WABA billing ownership verification. No payment gateway or live WhatsApp traffic is enabled by this change.
+
+
+## Retail WhatsApp order-intake first slice — 2026-11-30
+
+- [x] Add a tenant-scoped commerce conversation state machine for retail businesses: product list, single product selection, quantity, delivery address, order summary and explicit customer confirmation.
+- [x] Route inbound retail messages through the commerce handler before appointment booking and FAQ/AI fallback. Non-retail business types continue through their existing workflows.
+- [x] Persist per-conversation order state with tenant-scoped foreign keys, expiry and encrypted delivery address/reply snapshots.
+- [x] Make repeated inbound job delivery idempotent using the inbound provider message ID and cached response; order creation and stock changes share one database transaction.
+- [x] Re-check stock under a product row lock at final confirmation; deduct tracked stock only after explicit YES/HAAN confirmation. Untracked products do not change stock.
+- [x] Snapshot whether each order item actually deducted inventory. On business cancellation, restore only those quantities, once, even if the product's tracking setting has since changed.
+- [x] Encrypt order delivery address, customer name and phone at rest.
+- [x] Support English and common Roman Urdu/Urdu order-start and confirmation phrases.
+- [x] Add regression tests for single-item retail ordering, duplicate confirmation/job retry, oversell prevention, non-retail isolation, Roman Urdu order intent, and idempotent stock restoration.
+- [x] Full CI passed on commit 28aacb1b66aba1949697d6cb0b47916f1f3d3d1c: https://github.com/actions/runs/46322531840. SQLite: 331 passed, 5 skipped, 1,868 assertions. PostgreSQL 16: 335 passed, 1 skipped, 1,901 assertions. Both migration rollback/replay checks, frontend build, 33 lazy-loaded Inertia chunks, npm production audit and Composer audit passed.
+- [ ] Remaining commerce scope: multi-item cart, customer order changes/cancellation after placement, business order notifications, delivery fee and pickup/delivery configuration, payment integration (disabled pending approval), restaurant menu/modifier/reservation flows, and operational stock adjustment/return workflows.
+- [ ] Production acceptance remains separate: live Neon/Hostinger migration and smoke tests, Meta webhook/send/receive, Google Calendar and tenant SMTP end-to-end checks, backup/restore and security acceptance. No deployment, payment activation or live WhatsApp traffic was performed.
+
+**Scope note:** This is a first usable retail order-intake slice, not a claim that all e-commerce or restaurant workflows are complete. Each customer order currently contains one product line and records a pending order without collecting payment.
