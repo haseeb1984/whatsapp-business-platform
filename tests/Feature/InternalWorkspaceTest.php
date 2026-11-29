@@ -42,7 +42,7 @@ class InternalWorkspaceTest extends TestCase
             $internal->internal_key = null;
             $internal->save();
             $this->fail('Internal workspace key changes should be rejected.');
-        } catch (\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
             $this->assertSame(409, $exception->getStatusCode());
         }
 
