@@ -109,11 +109,14 @@ class BusinessDashboardTest extends TestCase
                 ->component('Dashboard')
                 ->where('tenant.id', $tenant->id)
                 ->where('tenant.name', 'Primary Workspace')
+                ->where('tenant.business_type', 'retail')
                 ->where('metrics.customers', 1)
                 ->where('metrics.open_conversations', 1)
                 ->where('metrics.waiting_for_staff', 1)
                 ->where('metrics.active_services', 1)
                 ->where('metrics.active_staff', 1)
+                ->where('metrics.active_products', 0)
+                ->where('metrics.orders', 0)
                 ->where('ai_usage.available', true)
                 ->where('ai_usage.today_available', true)
                 ->where('ai_usage.today_requests', 7)
@@ -139,6 +142,7 @@ class BusinessDashboardTest extends TestCase
 
         $tenant = Tenant::query()->create([
             'name' => 'Primary Workspace',
+            'business_type' => 'retail',
             'slug' => $slug,
             'timezone' => 'Asia/Karachi',
         ]);
