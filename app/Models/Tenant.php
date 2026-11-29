@@ -23,7 +23,7 @@ class Tenant extends Model
                 abort(409, 'The first-party workspace marker cannot be removed.');
             }
 
-            if ($tenant->isDirty('internal_key') && $tenant->getOriginal('internal_key') !== 'junction-systems') {
+            if ($tenant->isDirty('internal_key') && $tenant->internal_key !== 'junction-systems') {
                 abort(409, 'The first-party workspace key is protected.');
             }
         });
