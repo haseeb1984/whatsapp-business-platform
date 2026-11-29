@@ -651,8 +651,11 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Record permanent BYOP commercial requirements for per-tenant Groq, SMTP, Google Calendar and WhatsApp Business accounts.
 - [x] Record central Meta Developer App vs client-owned WABA ownership and client-side Meta billing requirement.
 - [x] Record free self-service and one-time assisted onboarding packages (PKR 2,000 / 3,500 / 5,000) with Platform Owner-managed catalog requirement.
-- [x] Implement tenant-scoped encrypted Groq credential storage, settings UI, test-connection flow and tenant-specific provider routing (automated regression tests still pending).
+- [x] Implement tenant-scoped encrypted Groq credential storage, settings UI, test-connection flow and tenant-specific provider routing.
+- [x] Scope Groq rate-limit cooldown cache keys per tenant so one business cannot throttle another business.
+- [x] Add regression tests for encrypted provider credentials, browser secret non-disclosure, credential removal and cross-tenant Groq cooldown isolation.
 - [x] Implement tenant-scoped encrypted SMTP settings, self-service settings UI, and a rate-limited test-email flow to the signed-in user.
+- [x] Add regression tests for SMTP credential encryption, browser secret non-disclosure and credential removal.
 - [ ] Route all tenant-originated transactional/queued email through tenant-specific transports and add queue tenant-context isolation tests.
 - [x] Implement database-backed onboarding package defaults, Platform Owner editing screen, and public one-time onboarding pricing page.
 - [x] Connect package selection to a public assisted onboarding request form and immutable one-time fee/currency/package snapshots; payment collection remains disabled.
@@ -663,4 +666,4 @@ This roadmap distinguishes planned work from implemented work.
 - [ ] Add cross-tenant secret isolation, provider routing, setup-fee and billing-state regression tests.
 - [ ] Run full CI and production-safe acceptance checks; do not enable payment gateway, paid provider usage or live WhatsApp traffic without approval.
 
-**Status:** Requirements/commercial documentation, tenant Groq settings, tenant SMTP settings/test-email flow, editable onboarding package catalog, public assisted onboarding request form, immutable fee snapshots and Platform Owner request management are committed on branch `feature/client-owned-integrations-onboarding-pricing`. This branch's newly added assisted onboarding migration, routes and React pages have not yet passed CI or production execution. Groq and SMTP automated regression tests remain pending; SMTP routing for all tenant-originated transactional/queued mail is still pending. Existing per-tenant Google Calendar OAuth and manual WABA connection are already present; Embedded Signup and WABA billing ownership verification are not yet implemented.
+**Status:** Requirements/commercial documentation, tenant Groq settings, tenant SMTP settings/test-email flow, editable onboarding package catalog, public assisted onboarding request form, immutable fee snapshots and Platform Owner request management are committed on branch `feature/client-owned-integrations-onboarding-pricing`. Groq cooldown isolation and tenant provider credential regression tests are committed. Full CI has been enabled for feature branches but the latest run must be checked before claiming a pass. SMTP routing for all tenant-originated transactional/queued mail remains pending. The assisted onboarding migration, routes and React pages still require CI and production execution. Existing per-tenant Google Calendar OAuth and manual WABA connection are already present; Embedded Signup and WABA billing ownership verification are not yet implemented.
