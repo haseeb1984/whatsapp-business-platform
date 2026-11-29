@@ -85,7 +85,9 @@ class CommerceConversationHandler
     {
         return preg_match('/^\s*(order|buy|purchase|shop)\s*$/i', $message) === 1
             || preg_match('/\b(place|make|start)\s+(an?\s+)?order\b/i', $message) === 1
-            || preg_match('/\b(i want to buy|i would like to buy|i\'d like to buy|i want to order)\b/i', $message) === 1;
+            || preg_match('/\b(i want to buy|i would like to buy|i\'d like to buy|i want to order)\b/i', $message) === 1
+            || preg_match('/\b(order karna|order dena|mujhe order|kharidna|khareedna|kharidna hai|khareedna hai)\b/iu', $message) === 1
+            || preg_match('/(آرڈر کرنا|آرڈر دینا|خریدنا ہے|خریدنا چاہتا|خریدنا چاہتی)/u', $message) === 1;
     }
 
     private function chooseProduct(CommerceOrderSession $session, string $message): string
@@ -156,11 +158,11 @@ class CommerceConversationHandler
     private function confirmOrder(Conversation $conversation, CommerceOrderSession $session, string $message): string
     {
         $answer = strtoupper(trim($message));
-        if (in_array($answer, ['NO', 'N', 'CANCEL'], true)) {
+        if (in_array($answer, ['NO', 'N', 'CANCEL', 'NAHI', 'NAHIN', 'NAHI CHAHIYE', 'نہیں'], true)) {
             $session->forceFill(['state' => 'cancelled'])->save();
             return 'Your order was not placed. Send “order” whenever you are ready.';
         }
-        if (! in_array($answer, ['YES', 'Y', 'CONFIRM'], true)) {
+        if (! in_array($answer, ['YES', 'Y', 'CONFIRM', 'HAAN', 'HAN', 'JI', 'JEE', 'ہاں', 'جی'], true)) {
             return 'Please reply YES to place the order or NO to cancel.';
         }
 
