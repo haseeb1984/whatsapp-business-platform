@@ -11,7 +11,7 @@ class Tenant extends Model
     protected static function booted(): void
     {
         static::updating(function (Tenant $tenant): void {
-            if (! $tenant->is_internal) {
+            if (! (bool) $tenant->getOriginal('is_internal')) {
                 return;
             }
 
