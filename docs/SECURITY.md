@@ -27,6 +27,14 @@
 - Redact Authorization headers, tokens, phone numbers where possible, and message content from logs.
 - Use separate credentials for development, staging, and production.
 
+## 3A. Tenant-owned provider credentials
+- Groq API keys and SMTP credentials are tenant-owned secrets. Store them encrypted at rest, scope every read/write to the active tenant, and never include raw values in Inertia props, logs, audit payloads, exports, or platform-admin screens.
+- Use a masked credential-presence/status response; allow replacement without revealing the stored secret. A failed validation must not overwrite a previously working credential.
+- Build SMTP transports per tenant at send time. Never mutate the process-wide default mailer with tenant-controlled values; prevent tenant A credentials from being reused by tenant B in long-lived requests/jobs.
+- AI provider selection must resolve credentials from the verified tenant context; fail closed when no tenant key is configured and do not silently fall back to a Junction Systems key.
+- Assisted onboarding staff must use least-privilege, time-bounded access and must not retain plaintext credentials after configuration.
+- Add cross-tenant tests for secret retrieval, provider routing, queued email, and AI jobs; add log-redaction tests.
+
 ## 4. Webhook security
 
 - Meta webhook POST now verifies HMAC-SHA256 over the raw request body with constant-time comparison, enforces a 1 MiB payload limit, and rejects invalid signatures before parsing.
