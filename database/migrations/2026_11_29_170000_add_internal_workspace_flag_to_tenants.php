@@ -9,12 +9,15 @@ return new class extends Migration {
     {
         Schema::table('tenants', function (Blueprint $table): void {
             $table->boolean('is_internal')->default(false)->index();
+            $table->string('internal_key', 40)->nullable()->unique();
         });
     }
 
     public function down(): void
     {
         Schema::table('tenants', function (Blueprint $table): void {
+            $table->dropUnique(['internal_key']);
+            $table->dropColumn('internal_key');
             $table->dropIndex(['is_internal']);
             $table->dropColumn('is_internal');
         });
