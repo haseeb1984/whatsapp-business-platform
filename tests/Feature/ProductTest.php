@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
@@ -61,6 +63,32 @@ class ProductTest extends TestCase
         $this->actingAs($user)->get('/business/products')->assertForbidden();
         $this->post('/business/products', $this->attributes('Invalid stock') + ['track_inventory' => true, 'stock_quantity' => -1])
             ->assertForbidden();
+    }
+
+
+    public function test_product_referenced_by_order_history_is_archived_instead_of_deleted(): void
+    {
+        [$user, $tenant] = $this->workspace('products-history@example.test');
+        $product = TenantContext::runForTenant($tenant->id, function () {
+            $product = Product::query()->create($this->attributes('Historical Product'));
+            $order = Order::query()->create([
+                'order_number' => 'ORD-HISTORY-001', 'status' => 'pending',
+                'total_amount' => '100.00', 'currency' => 'PKR',
+            ]);
+            OrderItem::query()->create([
+                'order_id' => $order->id, 'product_id' => $product->id,
+                'product_name' => $product->name, 'quantity' => 1,
+                'unit_price' => '100.00', 'line_total' => '100.00',
+            ]);
+            return $product;
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->delete('/business/products/'.$product->id)->assertRedirect();
+
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id, 'tenant_id' => $tenant->id, 'active' => false,
+        ]);
     }
 
     private function attributes(string $name): array
