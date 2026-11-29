@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Exceptions\AiProviderException;
 use App\Services\AI\GroqProvider;
+use App\Models\Tenant;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Carbon;
@@ -20,8 +23,14 @@ class GroqProviderTelemetryTest extends TestCase
     {
         parent::setUp();
 
+        $tenant = Tenant::query()->create([
+            'name' => 'Groq Test Workspace',
+            'slug' => 'groq-test-workspace',
+            'settings' => ['groq_api_key_encrypted' => Crypt::encryptString('test-groq-secret')],
+        ]);
+        app()->instance(TenantContext::class, new TenantContext($tenant, 'business_admin'));
+
         config([
-            'services.groq.api_key' => 'test-groq-secret',
             'services.groq.model' => 'test-model',
             'services.groq.base_url' => 'https://api.groq.com/openai/v1',
             'services.groq.timeout' => 5,
@@ -190,7 +199,7 @@ class GroqProviderTelemetryTest extends TestCase
         }
 
         Http::assertSentCount(1);
-        $this->assertTrue(Cache::get('groq:rate_limit_cooldown'));
+        $this->assertTrue(Cache::get('groq:rate_limit_cooldown:tenant:'.app(TenantContext::class)->id()));
     }
 
 }
