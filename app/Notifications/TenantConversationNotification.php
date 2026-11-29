@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Channels\TenantMailChannel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -55,7 +56,7 @@ abstract class TenantConversationNotification extends Notification implements Sh
 
         $channels = ['database'];
         if (filter_var($preferences[$this->preferenceKey()] ?? true, FILTER_VALIDATE_BOOLEAN)) {
-            $channels[] = 'mail';
+            $channels[] = TenantMailChannel::class;
         }
 
         return $channels;
