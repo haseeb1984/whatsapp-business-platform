@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Crypt;
 use Tests\TestCase;
 
 class TenantInvitationTest extends TestCase
@@ -190,6 +191,13 @@ class TenantInvitationTest extends TestCase
         $tenant = Tenant::query()->create([
             'name' => 'Invitation Workspace',
             'slug' => str_replace(['@', '.'], '-', $email),
+            'settings' => ['smtp' => [
+                'host' => 'smtp.example.test',
+                'username' => 'workspace@example.test',
+                'password_encrypted' => Crypt::encryptString('test-smtp-password'),
+                'from_address' => 'workspace@example.test',
+                'from_name' => 'Invitation Workspace',
+            ]],
         ]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
 
