@@ -180,6 +180,22 @@ class TenantInvitationTest extends TestCase
         $this->assertDatabaseCount('tenant_invitations', 0);
     }
 
+
+    public function test_staff_invitation_is_rejected_until_the_workspace_configures_its_own_smtp(): void
+    {
+        Notification::fake();
+        [$admin, $tenant] = $this->workspace('invite-no-smtp@example.test');
+        $tenant->settings = [];
+        $tenant->save();
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/invitations', ['email' => 'new.member@example.test', 'role' => 'staff'])
+            ->assertSessionHasErrors('email');
+
+        $this->assertDatabaseCount('tenant_invitations', 0);
+        Notification::assertNothingSent();
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create([
