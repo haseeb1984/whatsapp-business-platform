@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\Product;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -44,21 +46,40 @@ class OrderController extends Controller
             'status' => ['required', Rule::in(['pending', 'confirmed', 'processing', 'fulfilled', 'cancelled'])],
         ]);
 
-        $transitions = [
-            'pending' => ['confirmed', 'cancelled'],
-            'confirmed' => ['processing', 'cancelled'],
-            'processing' => ['fulfilled', 'cancelled'],
-            'fulfilled' => [],
-            'cancelled' => [],
-        ];
-        if ($validated['status'] !== $order->status && ! in_array($validated['status'], $transitions[$order->status] ?? [], true)) {
-            throw ValidationException::withMessages(['status' => 'This order status transition is not allowed.']);
-        }
+        DB::transaction(function () use ($order, $validated): void {
+            $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+            $transitions = [
+                'pending' => ['confirmed', 'cancelled'],
+                'confirmed' => ['processing', 'cancelled'],
+                'processing' => ['fulfilled', 'cancelled'],
+                'fulfilled' => [],
+                'cancelled' => [],
+            ];
 
-        $order->forceFill([
-            'status' => $validated['status'],
-            'fulfilled_at' => $validated['status'] === 'fulfilled' ? ($order->fulfilled_at ?? now()) : null,
-        ])->save();
+            if ($validated['status'] !== $lockedOrder->status
+                && ! in_array($validated['status'], $transitions[$lockedOrder->status] ?? [], true)) {
+                throw ValidationException::withMessages(['status' => 'This order status transition is not allowed.']);
+            }
+
+            if ($validated['status'] === 'cancelled' && $lockedOrder->stock_released_at === null) {
+                foreach ($lockedOrder->items as $item) {
+                    if (! $item->product_id) {
+                        continue;
+                    }
+
+                    $product = Product::query()->lockForUpdate()->find($item->product_id);
+                    if ($product && $product->track_inventory) {
+                        $product->increment('stock_quantity', $item->quantity);
+                    }
+                }
+                $lockedOrder->stock_released_at = now();
+            }
+
+            $lockedOrder->forceFill([
+                'status' => $validated['status'],
+                'fulfilled_at' => $validated['status'] === 'fulfilled' ? ($lockedOrder->fulfilled_at ?? now()) : null,
+            ])->save();
+        });
 
         return back()->with('success', 'Order status updated.');
     }
