@@ -5,6 +5,8 @@ use App\Http\Controllers\BusinessProfileController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Platform\DashboardController as PlatformDashboardController;
 use App\Http\Controllers\Platform\OnboardingPackageController;
+use App\Http\Controllers\Platform\AssistedOnboardingAdminController;
+use App\Http\Controllers\AssistedOnboardingController;
 use App\Http\Controllers\BusinessHoursController;
 use App\Http\Controllers\BusinessHolidayController;
 use App\Http\Controllers\ServiceController;
@@ -31,7 +33,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-Route::get('/onboarding-pricing', function () { return Inertia::render('Public/OnboardingPricing', ['packages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features'])]); })->name('public.onboarding-pricing');\nRoute::get('/assisted-onboarding', [AssistedOnboardingController::class, 'create'])->name('public.assisted-onboarding.create');\nRoute::post('/assisted-onboarding', [AssistedOnboardingController::class, 'store'])->middleware('throttle:5,60')->name('public.assisted-onboarding.store');
+Route::get('/onboarding-pricing', function () { return Inertia::render('Public/OnboardingPricing', ['packages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features'])]); })->name('public.onboarding-pricing');
+Route::get('/assisted-onboarding', [AssistedOnboardingController::class, 'create'])->name('public.assisted-onboarding.create');
+Route::post('/assisted-onboarding', [AssistedOnboardingController::class, 'store'])->middleware('throttle:5,60')->name('public.assisted-onboarding.store');
 
 Route::get('/health/ready', ReadinessController::class)->middleware('throttle:30,1')->name('health.ready');
 
@@ -81,7 +85,9 @@ Route::middleware('auth')->group(function (): void {
     Route::middleware(['verified', 'platform.admin', 'audit'])->group(function (): void {
         Route::get('/platform', [PlatformDashboardController::class, 'index'])->name('platform.dashboard');
         Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');
-        Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');\n        Route::get('/platform/assisted-onboarding', [AssistedOnboardingAdminController::class, 'index'])->name('platform.assisted-onboarding.index');\n        Route::put('/platform/assisted-onboarding/{onboardingRequest}', [AssistedOnboardingAdminController::class, 'update'])->middleware('throttle:20,1')->name('platform.assisted-onboarding.update');
+        Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');
+        Route::get('/platform/assisted-onboarding', [AssistedOnboardingAdminController::class, 'index'])->name('platform.assisted-onboarding.index');
+        Route::put('/platform/assisted-onboarding/{onboardingRequest}', [AssistedOnboardingAdminController::class, 'update'])->middleware('throttle:20,1')->name('platform.assisted-onboarding.update');
         Route::get('/platform/tenants/export', [PlatformDashboardController::class, 'exportTenants'])->name('platform.tenants.export');
     });
 });
