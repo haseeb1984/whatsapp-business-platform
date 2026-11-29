@@ -17,8 +17,8 @@ return new class extends Migration {
             $table->decimal('shipping_amount', 12, 2)->default(0);
             $table->decimal('total_amount', 12, 2)->default(0);
             $table->char('currency', 3)->default('PKR');
-            $table->string('customer_name', 160)->nullable();
-            $table->string('customer_phone', 32)->nullable();
+            $table->text('customer_name')->nullable();
+            $table->text('customer_phone')->nullable();
             $table->text('shipping_address')->nullable();
             $table->text('customer_note')->nullable();
             $table->timestampTz('placed_at')->nullable();
