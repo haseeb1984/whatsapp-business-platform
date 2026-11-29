@@ -17,6 +17,7 @@ class BusinessProfileController extends Controller
     {
         return Inertia::render('Business/Profile/Edit', [
             'profile' => BusinessProfile::query()->first(),
+            'businessType' => app(TenantContext::class)->tenant()->business_type,
             'timezones' => timezone_identifiers_list(),
         ]);
     }
@@ -24,6 +25,7 @@ class BusinessProfileController extends Controller
     public function update(Request $request): RedirectResponse
     {
         $validated = $request->validate([
+            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic'])],
             'display_name' => ['required', 'string', 'max:160'],
             'description' => ['nullable', 'string', 'max:5000'],
             'email' => ['nullable', 'email', 'max:254'],
@@ -45,6 +47,7 @@ class BusinessProfileController extends Controller
 
             $tenant = app(TenantContext::class)->tenant();
             $tenant->forceFill([
+                'business_type' => $validated['business_type'],
                 'timezone' => $validated['timezone'],
                 'locale' => $validated['locale'],
             ])->save();
