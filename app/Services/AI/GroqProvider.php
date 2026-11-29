@@ -14,7 +14,14 @@ class GroqProvider implements AiProviderInterface
 {
     public function generate(array $messages, array $options = []): string
     {
-        $apiKey = config('services.groq.api_key');
+        $apiKey = null;
+        if (app()->bound(TenantContext::class)) {
+            $tenantSettings = app(TenantContext::class)->tenant()->settings ?? [];
+            $encryptedKey = is_array($tenantSettings) ? ($tenantSettings['groq_api_key_encrypted'] ?? null) : null;
+            if (is_string($encryptedKey) && $encryptedKey !== '') {
+                try { $apiKey = Crypt::decryptString($encryptedKey); } catch (\\Throwable) { $apiKey = null; }
+            }
+        }
         $model = config('services.groq.model');
         $baseUrl = rtrim((string) config('services.groq.base_url'), '/');
 
