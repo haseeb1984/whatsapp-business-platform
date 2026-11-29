@@ -26,6 +26,7 @@ return new class extends Migration {
             $table->timestamps();
             $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
             $table->foreign(['tenant_id', 'customer_id'])->references('tenant_id', 'id')->on('customers')->restrictOnDelete();
+            $table->unique(['tenant_id', 'id']);
             $table->unique(['tenant_id', 'order_number']);
             $table->index(['tenant_id', 'status', 'placed_at']);
         });
