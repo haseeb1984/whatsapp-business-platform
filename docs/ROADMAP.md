@@ -629,3 +629,19 @@ This roadmap distinguishes planned work from implemented work.
 - PR #63 documentation changes passed full PR-head CI [run 45759112244](https://github.com/actions/runs/45759112244) and were squash-merged as `cf1b0ef5e2619aebc2cb1cd13051584ffee0a8a5`. A separate workflow run on the squash-merge commit has not been confirmed; do not label the PR-head run as post-merge CI.
 - `main` and `work` were fast-forward synchronized at `cf1b0ef5e2619aebc2cb1cd13051584ffee0a8a5` and verified identical.
 - This is documentation/release-evidence maintenance only. Live Neon/Hostinger/Meta/Google/SMTP, staging load/recovery, backup/restore and deployment acceptance remain outstanding.
+
+
+## Client-owned integrations and assisted onboarding — feature branch
+
+- [x] Record permanent BYOP commercial requirements for per-tenant Groq, SMTP, Google Calendar and WhatsApp Business accounts.
+- [x] Record central Meta Developer App vs client-owned WABA ownership and client-side Meta billing requirement.
+- [x] Record free self-service and one-time assisted onboarding packages (PKR 2,000 / 3,500 / 5,000) with Platform Owner-managed catalog requirement.
+- [ ] Implement tenant-scoped encrypted Groq credential storage, settings UI, test-connection flow and tenant-specific provider routing.
+- [ ] Implement tenant-scoped encrypted SMTP settings, safe per-tenant mail transport, test-email flow and queued-job isolation.
+- [ ] Implement configurable onboarding package catalog in Platform Owner dashboard and public pricing/registration display.
+- [ ] Implement assisted setup request/workflow, manual payment status, audit trail and access revocation.
+- [ ] Implement Meta Embedded Signup and verify WABA billing/payment ownership before live traffic.
+- [ ] Add cross-tenant secret isolation, provider routing, setup-fee and billing-state regression tests.
+- [ ] Run full CI and production-safe acceptance checks; do not enable payment gateway, paid provider usage or live WhatsApp traffic without approval.
+
+**Status:** Requirements and commercial documentation committed on branch `feature/client-owned-integrations-onboarding-pricing`. The implementation checkboxes above remain open until code, UI, migrations and tests are verified. Existing per-tenant Google Calendar OAuth and manual WABA connection are already present; Embedded Signup and WABA billing ownership verification are not yet implemented.
