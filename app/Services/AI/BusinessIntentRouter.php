@@ -43,6 +43,15 @@ class BusinessIntentRouter
                 : $this->services(false, $language);
         }
 
+        if (in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
+            && $this->matches($message, [
+                '/\\b(product|products|item|items|catalog|catalogue|menu|stock|inventory|sell|selling)\\b/u',
+                '/\\b(kya milta|kya available|kya hai aap ke paas|kya becht|kon se items)\\b/u',
+                '/(مصنوعات|پروڈکٹس|اشیاء|مینو|اسٹاک|انوینٹری)/u',
+            ])) {
+            return $this->products(false, $language);
+        }
+
         if ($this->matches($message, [
             '/\b(open|opening|hours|timing|timings|close|closing|working hours)\b/u',
             '/\b(kab khult|kab band|khulay|khule|band hot|timing|timings kya|kis waqt|kab open|kab close|auqat|waqt)\b/u',
