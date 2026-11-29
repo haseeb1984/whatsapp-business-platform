@@ -9,6 +9,8 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Carbon\CarbonImmutable;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Crypt;
 
 class GroqProvider implements AiProviderInterface
 {
