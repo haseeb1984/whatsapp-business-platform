@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\BusinessProfileController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Platform\DashboardController as PlatformDashboardController;
+use App\Http\Controllers\Platform\InternalWorkspaceController;
 use App\Http\Controllers\Platform\OnboardingPackageController;
 use App\Http\Controllers\Platform\AssistedOnboardingAdminController;
 use App\Http\Controllers\AssistedOnboardingController;
