@@ -16,7 +16,7 @@ return new class extends Migration {
             $table->unsignedInteger('quantity')->nullable();
             $table->text('shipping_address')->nullable();
             $table->uuid('order_id')->nullable();
-            $table->uuid('last_inbound_message_id')->nullable();
+            $table->string('last_inbound_message_id', 191)->nullable();
             $table->text('last_reply')->nullable();
             $table->timestampTz('expires_at');
             $table->timestamps();
