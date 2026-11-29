@@ -15,13 +15,14 @@ This roadmap distinguishes planned work from implemented work.
 
 - [x] Specify Junction Systems as a first-party business workspace using the same tenant-isolated product workflows.
 - [x] Add `tenants.is_internal` marker with a default of false and expose it on the Tenant model.
-- [ ] Add owner-only, audited provisioning and explicit internal-user membership management; public registration must not set this flag.
+- [x] Add Platform Owner-only provisioning route and screen; assign an existing account as explicit business admin, while public registration cannot set the internal flag.
+- [ ] Add automated authorization, duplicate-provisioning and audit regression tests.
 - [ ] Add safe workspace switching between Platform Operations and the Junction Systems Business Workspace.
 - [ ] Exempt internal workspace from customer billing, onboarding fees and ordinary suspension/deletion paths.
 - [ ] Distinguish internal usage from external customer/revenue metrics while retaining infrastructure cost visibility.
 - [ ] Add regression tests for tenant isolation, role boundaries, lifecycle protection and billing exemption; run migration rollback/replay and full CI.
 
-**Status:** Requirement and architecture are documented; the internal marker migration and model cast are committed. No internal workspace has been provisioned, and owner-only management, protected lifecycle behavior, UI switching and automated verification remain pending.
+**Status:** Requirement and architecture are documented; the internal marker migration/model cast and owner-only provisioning screen/controller are committed. Provisioning is not yet executed. Workspace switching uses the existing membership-validated selector; internal billing/lifecycle exemptions and automated verification remain pending.
 
 ## Milestone 1 — Laravel application bootstrap
 - [x] Add Laravel 13 project manifest and application entry points.
