@@ -16,14 +16,15 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Specify Junction Systems as a first-party business workspace using the same tenant-isolated product workflows.
 - [x] Add `tenants.is_internal` marker with a default of false and expose it on the Tenant model.
 - [x] Add Platform Owner-only provisioning route and screen; assign an existing account as explicit business admin, while public registration cannot set the internal flag.
-- [ ] Add automated authorization, duplicate-provisioning and audit regression tests.
+- [x] Add automated regression coverage for owner-only provisioning, duplicate provisioning, workspace membership visibility, internal billing predicate, and ordinary lifecycle protection.
+- [ ] Run the new regression tests in CI and add explicit audit-event assertions.
 - [x] Add safe workspace switching through the existing active-membership-validated workspace selector; label the Junction Systems workspace distinctly.
 - [ ] Wire the internal-tenant billing exemption into an actual subscription/invoice workflow when that workflow exists; the Tenant model now exposes `isBillableCustomer()` as the canonical predicate.
 - [x] Protect the internal workspace against ordinary suspension, internal-marker removal and Eloquent deletion.
 - [x] Exclude internal workspace from customer tenant counts and show it separately in Platform Operations; retain shared infrastructure/usage health metrics.
 - [ ] Add regression tests for tenant isolation, role boundaries, lifecycle protection and billing exemption; run migration rollback/replay and full CI.
 
-**Status:** Requirement and architecture are documented; the internal marker migration/model cast and owner-only provisioning screen/controller are committed. Provisioning is not yet executed. Workspace switching uses the existing membership-validated selector and labels the internal workspace distinctly. Platform Operations excludes it from customer tenant counts/listing. Tenant model guards prevent ordinary suspension, conversion and Eloquent deletion. The billing predicate exists but no subscription/invoice workflow is yet wired to it. Provisioning is not yet executed; automated verification and migration replay remain pending.
+**Status:** Requirement and architecture are documented; the internal marker migration/model cast and owner-only provisioning screen/controller are committed. Provisioning is not yet executed. Workspace switching uses the existing membership-validated selector and labels the internal workspace distinctly. Platform Operations excludes it from customer tenant counts/listing. Tenant model guards prevent ordinary suspension, conversion and Eloquent deletion. The billing predicate exists but no subscription/invoice workflow is yet wired to it. Provisioning is not yet executed; Regression tests are now committed but have not yet been executed; migration rollback/replay and full CI remain pending.
 
 ## Milestone 1 — Laravel application bootstrap
 - [x] Add Laravel 13 project manifest and application entry points.
