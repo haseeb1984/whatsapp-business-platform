@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\BusinessHoliday;
 use App\Models\BusinessHour;
 use App\Models\BusinessProfile;
+use App\Models\Product;
 use App\Models\Service;
 use App\Models\Tenant;
 use App\Services\AI\BusinessIntentRouter;
@@ -284,6 +285,37 @@ class BusinessIntentRouterTest extends TestCase
         $this->assertStringContainsString('Peer: 10:00–18:00', $result->answer);
         $this->assertStringContainsString('Mangal: Band', $result->answer);
         $this->assertStringContainsString('Timezone: Asia/Karachi.', $result->answer);
+    }
+
+
+    public function test_retail_product_catalogue_and_prices_are_answered_from_active_tenant_inventory_only(): void
+    {
+        $tenant = $this->tenant('intent-retail-catalog');
+        $tenant->forceFill(['business_type' => 'retail'])->save();
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            Product::query()->create([
+                'name' => 'Black Sneakers', 'sku' => 'SHOE-01', 'category' => 'Footwear',
+                'price_amount' => '4500.00', 'currency' => 'PKR', 'track_inventory' => true,
+                'stock_quantity' => 4, 'low_stock_threshold' => 2, 'active' => true,
+            ]);
+            Product::query()->create([
+                'name' => 'Archived Shoes', 'price_amount' => '1.00', 'currency' => 'PKR',
+                'track_inventory' => true, 'stock_quantity' => 99, 'active' => false,
+            ]);
+        });
+
+        $catalog = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('Show me your products', 'en'));
+        $pricing = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('How much do your products cost?', 'en'));
+
+        $this->assertSame('answered', $catalog->status);
+        $this->assertSame('product_catalog', $catalog->intent);
+        $this->assertStringContainsString('Black Sneakers', $catalog->answer);
+        $this->assertStringContainsString('4 in stock', $catalog->answer);
+        $this->assertStringNotContainsString('4500.00', $catalog->answer);
+        $this->assertStringNotContainsString('Archived Shoes', $catalog->answer);
+        $this->assertSame('product_pricing', $pricing->intent);
+        $this->assertStringContainsString('Black Sneakers — 4500.00 PKR', $pricing->answer);
     }
 
     private function tenant(string $slug): Tenant
