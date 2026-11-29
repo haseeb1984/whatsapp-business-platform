@@ -32,6 +32,10 @@ A reusable multi-tenant WhatsApp Business automation platform using the official
 
 Redis, Docker, WebSockets and always-running queue workers are not assumed to be available on Hostinger Business shared hosting.
 
+## Commercial model
+
+Each tenant brings its own Groq key, SMTP account, Google Calendar account and WhatsApp Business Account. Junction Systems owns the central Meta Developer App, while applicable WhatsApp message charges remain payable through the client's own WABA billing arrangement. Self-service setup is free; assisted onboarding is a one-time fee with launch defaults of PKR 2,000 / 3,500 / 5,000, configurable by the Platform Owner. See [Commercial Model](docs/COMMERCIAL-MODEL.md). No payment gateway, paid plan or live WhatsApp traffic is activated without explicit approval.
+
 ## Product goal
 
 One application and one codebase serve multiple independent businesses. Each tenant configures its own WhatsApp connection, business profile, FAQs, services, staff, calendars, hours, policies and users. Onboarding is configuration-driven; separate bot codebases or deployments are not required.
@@ -41,6 +45,7 @@ One application and one codebase serve multiple independent businesses. Each ten
 | Document | Purpose |
 |---|---|
 | [Requirements](docs/REQUIREMENTS.md) | Product scope and acceptance requirements |
+| [Commercial model](docs/COMMERCIAL-MODEL.md) | Client-owned providers, billing separation and onboarding packages |
 | [Architecture](docs/ARCHITECTURE.md) | Components, deployment topology and runtime constraints |
 | [Database](docs/DATABASE.md) | Tenant model, entities, constraints and indexes |
 | [WhatsApp](docs/WHATSAPP.md) | Meta webhooks, signatures, idempotency and messaging |
