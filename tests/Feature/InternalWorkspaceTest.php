@@ -81,6 +81,10 @@ class InternalWorkspaceTest extends TestCase
                 ->has('tenants.data', 1)
                 ->where('tenants.data.0.name', 'Customer Workspace')
                 ->where('tenants.data.0.is_internal', false));
+
+        $export = $this->actingAs($admin)->get('/platform/tenants/export');
+        $export->assertOk();
+        $this->assertStringNotContainsString('Junction Systems', $export->streamedContent());
     }
 
     public function test_only_platform_owner_can_provision_internal_workspace_for_an_existing_user(): void
