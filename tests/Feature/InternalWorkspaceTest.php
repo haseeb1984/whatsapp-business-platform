@@ -120,7 +120,7 @@ class InternalWorkspaceTest extends TestCase
 
     private function internalWorkspace(): Tenant
     {
-        $tenant = Tenant::query()->create([
+        $tenant = new Tenant([
             'name' => 'Junction Systems',
             'slug' => 'junction-systems',
         ]);
