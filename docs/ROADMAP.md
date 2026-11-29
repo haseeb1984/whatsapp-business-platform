@@ -19,10 +19,10 @@ This roadmap distinguishes planned work from implemented work.
 - [ ] Add automated authorization, duplicate-provisioning and audit regression tests.
 - [ ] Add safe workspace switching between Platform Operations and the Junction Systems Business Workspace.
 - [ ] Exempt internal workspace from customer billing, onboarding fees and ordinary suspension/deletion paths.
-- [ ] Distinguish internal usage from external customer/revenue metrics while retaining infrastructure cost visibility.
+- [x] Exclude internal workspace from customer tenant counts and show it separately in Platform Operations; retain shared infrastructure/usage health metrics.
 - [ ] Add regression tests for tenant isolation, role boundaries, lifecycle protection and billing exemption; run migration rollback/replay and full CI.
 
-**Status:** Requirement and architecture are documented; the internal marker migration/model cast and owner-only provisioning screen/controller are committed. Provisioning is not yet executed. Workspace switching uses the existing membership-validated selector; internal billing/lifecycle exemptions and automated verification remain pending.
+**Status:** Requirement and architecture are documented; the internal marker migration/model cast and owner-only provisioning screen/controller are committed. Provisioning is not yet executed. Workspace switching uses the existing membership-validated selector, and Platform Operations now labels/counts the internal workspace separately from customer tenants. Internal billing/lifecycle exemptions and automated verification remain pending.
 
 ## Milestone 1 — Laravel application bootstrap
 - [x] Add Laravel 13 project manifest and application entry points.
