@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Contracts\AiProviderInterface;
 use App\Models\BookingPolicy;
+use App\Models\Product;
 use App\Models\BusinessHour;
 use App\Models\Service;
 use App\Models\Staff;
@@ -219,6 +220,43 @@ class BusinessToolAssistantTest extends TestCase
 
         $this->assertSame('not_handled', $result->status);
         $this->assertNull($result->answer);
+    }
+
+
+    public function test_ai_product_search_is_allowlisted_active_and_tenant_scoped(): void
+    {
+        $tenantA = $this->tenant('business-tools-products-a');
+        $tenantB = $this->tenant('business-tools-products-b');
+        $tenantA->forceFill(['business_type' => 'retail'])->save();
+        $tenantB->forceFill(['business_type' => 'retail'])->save();
+
+        TenantContext::runForTenant($tenantA->id, function (): void {
+            Product::query()->create([
+                'name' => 'Black Sneakers', 'sku' => 'SHOE-01', 'category' => 'Footwear',
+                'price_amount' => '4500.00', 'currency' => 'PKR', 'track_inventory' => true,
+                'stock_quantity' => 4, 'active' => true,
+            ]);
+            Product::query()->create([
+                'name' => 'Archived Sneakers', 'price_amount' => '1.00', 'currency' => 'PKR', 'active' => false,
+            ]);
+        });
+        TenantContext::runForTenant($tenantB->id, fn () => Product::query()->create([
+            'name' => 'Black Sneakers private tenant', 'price_amount' => '99999.00', 'currency' => 'PKR', 'active' => true,
+        ]));
+
+        $assistant = $this->assistant([
+            'decision' => 'tool',
+            'tool' => 'search_products',
+            'arguments' => ['query' => 'SHOE-01'],
+        ]);
+        $result = TenantContext::runForTenant($tenantA->id, fn () => $assistant->answer('Do you have SHOE-01?', 'en'));
+
+        $this->assertSame('answered', $result->status);
+        $this->assertSame('product_search', $result->intent);
+        $this->assertStringContainsString('Black Sneakers — 4500.00 PKR', $result->answer);
+        $this->assertStringContainsString('4 in stock', $result->answer);
+        $this->assertStringNotContainsString('Archived Sneakers', $result->answer);
+        $this->assertStringNotContainsString('private tenant', $result->answer);
     }
 
     private function assistant(array $decision): BusinessToolAssistant
