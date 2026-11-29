@@ -39,6 +39,15 @@ class InternalWorkspaceTest extends TestCase
 
         $internal->refresh();
         try {
+            $internal->internal_key = null;
+            $internal->save();
+            $this->fail('Internal workspace key changes should be rejected.');
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $internal->refresh();
+        try {
             $internal->delete();
             $this->fail('Internal workspace deletion should be rejected.');
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
