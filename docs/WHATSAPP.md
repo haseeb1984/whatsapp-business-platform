@@ -6,6 +6,13 @@ Use Meta's official WhatsApp Business Platform Cloud API. No WhatsApp Web, QR-lo
 
 Start development with a Meta test business/phone number. The first setup screen stores a tenant's Phone Number ID, WABA ID and access token encrypted at rest. A Meta Graph API verification action checks the configured phone number and confirms it appears under the configured WABA before setting the connection active. Embedded Signup is not implemented yet.
 
+## 1A. Account ownership and billing
+- Junction Systems owns one central Meta Developer App for the platform.
+- Each client connects its own WABA and phone number through the platform onboarding flow. The Meta Embedded Signup flow is currently not implemented; until it is delivered, manual connection setup is the supported path.
+- The client must retain ownership of the WABA and its Meta billing/payment method. Applicable message charges must be billed by Meta to the client's own WABA/payment arrangement, not to Junction Systems merely because the central app is used.
+- Before enabling live traffic, verify the WABA business ownership, phone-number mapping, billing/payment arrangement and the applicable Meta pricing category/country. If client-side billing cannot be confirmed, keep live sending disabled and escalate for manual review.
+- Test/sandbox traffic and live production traffic must be clearly distinguished in the UI.
+
 ## 2. Tenant connection mapping
 
 Persist the verified relationship between tenant, WABA/business account, and phone_number_id. Incoming webhook events are routed to a tenant only by matching a known active, Meta-verified phone_number_id. If no unique active mapping exists, quarantine the event and alert platform operations; never guess a tenant.
