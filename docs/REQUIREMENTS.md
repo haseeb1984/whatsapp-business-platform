@@ -97,6 +97,24 @@ Each tenant can configure business name, contact details, timezone, locale, addr
 - Track AI usage, messages, bookings, and tenant-level quotas.
 - Make reminder scheduling idempotent and cancellation-aware.
 
+### FR-12 Client-owned provider accounts (BYOP)
+- Each tenant must be able to configure and use its own Groq API key; AI requests and provider usage must be attributed to that tenant's key/account.
+- Each tenant must be able to configure its own SMTP provider credentials and sender identity; outbound tenant email must use that tenant's mail transport rather than a shared platform SMTP account.
+- Each tenant connects its own Google account through the platform's central OAuth client; OAuth tokens and calendar selection remain tenant-scoped.
+- Junction Systems owns the central Meta Developer App used for onboarding, while every tenant connects its own WhatsApp Business Account (WABA) and phone number.
+- Applicable WhatsApp messaging charges must be billed through the client's own WABA/payment arrangement. Central Meta App ownership must not silently make Junction Systems the payer.
+- Platform-level views may show connection status and safe usage metadata, but must never reveal tenant secrets or mix tenant provider expenses with Junction WA subscription revenue.
+- Self-service configuration is optional: a client may request Junction Systems assisted setup. The client remains the owner/payer of all external provider accounts and usage.
+
+### FR-13 Onboarding and setup fees
+- Self-service registration and configuration remain available without an assisted-setup fee.
+- Offer a one-time **Onboarding & Setup Fee**, separate from recurring subscription charges.
+- Initial suggested packages: Basic PKR 2,000; Standard PKR 3,500; Complete PKR 5,000. Platform Owner must be able to edit package names, scope, prices, currency, and availability without a code deployment.
+- The setup fee is charged once per onboarding/package purchase, not monthly or annually. Do not silently re-charge existing tenants.
+- Third-party provider usage, Meta messaging charges, hosting and subscription fees must be itemized separately.
+- No payment gateway, paid provider plan, paid API usage, or live WhatsApp traffic may be activated without the relevant explicit owner/client approval.
+- Assisted setup must support a secure handover process: collect credentials through protected forms/OAuth where possible, never ask clients to send secrets in plain chat/email, test connections, and remove temporary staff access when no longer needed.
+
 ## 4. Non-functional requirements
 
 - **Security:** encrypted secrets, least privilege, CSRF protection, secure sessions, signature verification, rate limiting, audit logging, and data minimization.
