@@ -26,9 +26,12 @@ use App\Http\Controllers\NotificationPreferencesController;
 use App\Http\Controllers\NotificationInboxController;
 use App\Http\Controllers\AiProviderSettingsController;
 use App\Http\Controllers\SmtpSettingsController;
+use App\Models\OnboardingPackage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+
+Route::get('/onboarding-pricing', function () { return Inertia::render('Public/OnboardingPricing', ['packages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features'])]); })->name('public.onboarding-pricing');
 
 Route::get('/health/ready', ReadinessController::class)->middleware('throttle:30,1')->name('health.ready');
 
