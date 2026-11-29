@@ -24,6 +24,7 @@ use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\NotificationPreferencesController;
 use App\Http\Controllers\NotificationInboxController;
 use App\Http\Controllers\AiProviderSettingsController;
+use App\Http\Controllers\SmtpSettingsController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -115,6 +116,10 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
         Route::post('/business/faqs', [FaqController::class, 'store'])->name('business.faqs.store');
         Route::put('/business/faqs/{faq}', [FaqController::class, 'update'])->name('business.faqs.update');
         Route::delete('/business/faqs/{faq}', [FaqController::class, 'destroy'])->name('business.faqs.destroy');
+        Route::get('/business/integrations/email', [SmtpSettingsController::class, 'index'])->name('business.integrations.email.index');
+        Route::put('/business/integrations/email/smtp', [SmtpSettingsController::class, 'update'])->middleware('throttle:10,1')->name('business.integrations.email.smtp.update');
+        Route::post('/business/integrations/email/smtp/test', [SmtpSettingsController::class, 'test'])->middleware('throttle:3,1')->name('business.integrations.email.smtp.test');
+        Route::delete('/business/integrations/email/smtp', [SmtpSettingsController::class, 'destroy'])->middleware('throttle:5,1')->name('business.integrations.email.smtp.destroy');
         Route::get('/business/integrations/ai', [AiProviderSettingsController::class, 'index'])->name('business.integrations.ai.index');
         Route::put('/business/integrations/ai/groq', [AiProviderSettingsController::class, 'update'])->middleware('throttle:10,1')->name('business.integrations.ai.groq.update');
         Route::post('/business/integrations/ai/groq/test', [AiProviderSettingsController::class, 'test'])->middleware('throttle:5,1')->name('business.integrations.ai.groq.test');
