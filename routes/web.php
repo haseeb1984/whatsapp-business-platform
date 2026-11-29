@@ -114,6 +114,10 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
         Route::post('/business/faqs', [FaqController::class, 'store'])->name('business.faqs.store');
         Route::put('/business/faqs/{faq}', [FaqController::class, 'update'])->name('business.faqs.update');
         Route::delete('/business/faqs/{faq}', [FaqController::class, 'destroy'])->name('business.faqs.destroy');
+        Route::get('/business/integrations/ai', [AiProviderSettingsController::class, 'index'])->name('business.integrations.ai.index');
+        Route::put('/business/integrations/ai/groq', [AiProviderSettingsController::class, 'update'])->middleware('throttle:10,1')->name('business.integrations.ai.groq.update');
+        Route::post('/business/integrations/ai/groq/test', [AiProviderSettingsController::class, 'test'])->middleware('throttle:5,1')->name('business.integrations.ai.groq.test');
+        Route::delete('/business/integrations/ai/groq', [AiProviderSettingsController::class, 'destroy'])->middleware('throttle:5,1')->name('business.integrations.ai.groq.destroy');
         Route::get('/business/calendar', [GoogleCalendarConnectionController::class, 'index'])->name('business.calendar.index');
         Route::get('/business/calendar/calendars', [GoogleCalendarConnectionController::class, 'calendars'])->name('business.calendar.calendars');
         Route::put('/business/calendar/default', [GoogleCalendarConnectionController::class, 'updateDefaultCalendar'])->middleware('throttle:20,1')->name('business.calendar.default.update');
