@@ -31,7 +31,10 @@ class GroqProvider implements AiProviderInterface
             throw new AiProviderException('Groq is not configured.', false);
         }
 
-        if (Cache::get('groq:rate_limit_cooldown', false) === true) {
+        $tenantId = app(TenantContext::class)->id();
+        $cooldownKey = 'groq:rate_limit_cooldown:tenant:'.$tenantId;
+
+        if (Cache::get($cooldownKey, false) === true) {
             app(AiUsageRecorder::class)->record('groq', $model, 'rate_limited_cooldown');
             Log::warning('Groq request skipped during rate-limit cooldown.', [
                 'provider' => 'groq', 'model' => $model,
@@ -76,7 +79,7 @@ class GroqProvider implements AiProviderInterface
                 if ($status === 429) {
                     $cooldownSeconds = $this->rateLimitCooldownSeconds($response);
                     if ($cooldownSeconds > 0) {
-                        Cache::put('groq:rate_limit_cooldown', true, now()->addSeconds($cooldownSeconds));
+                        Cache::put($cooldownKey, true, now()->addSeconds($cooldownSeconds));
                     }
                 }
                 app(AiUsageRecorder::class)->record(
