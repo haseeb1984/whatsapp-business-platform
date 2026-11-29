@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class InternalWorkspaceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_internal_workspace_is_not_billable_and_is_protected_from_ordinary_lifecycle_changes(): void
+    {
+        $internal = Tenant::query()->create([
+            'name' => 'Junction Systems',
+            'slug' => 'junction-systems',
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+        ]);
+        $customer = Tenant::query()->create(['name' => 'Customer', 'slug' => 'customer']);
+
+        $this->assertFalse($internal->isBillableCustomer());
+        $this->assertTrue($customer->isBillableCustomer());
+
+        try {
+            $internal->status = 'suspended';
+            $internal->save();
+            $this->fail('Internal workspace suspension should be rejected.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $internal->refresh();
+        try {
+            $internal->is_internal = false;
+            $internal->save();
+            $this->fail('Internal marker removal should be rejected.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $internal->refresh();
+        try {
+            $internal->delete();
+            $this->fail('Internal workspace deletion should be rejected.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertDatabaseHas('tenants', ['id' => $internal->id, 'is_internal' => true, 'status' => 'active']);
+    }
+
+    public function test_internal_workspace_appears_only_for_its_active_member_in_workspace_selector(): void
+    {
+        $user = $this->user('internal-admin@example.test');
+        $internal = Tenant::query()->create([
+            'name' => 'Junction Systems',
+            'slug' => 'junction-systems',
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+        ]);
+        $other = Tenant::query()->create(['name' => 'Customer Workspace', 'slug' => 'customer-workspace']);
+        $internal->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $other->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'suspended']);
+
+        $this->actingAs($user)->get('/workspaces')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Workspaces/Index')
+                ->has('workspaces', 1)
+                ->where('workspaces.0.id', $internal->id)
+                ->where('workspaces.0.is_internal', true));
+    }
+
+    public function test_platform_dashboard_counts_internal_workspace_separately_and_hides_it_from_customer_list(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        Tenant::query()->create(['name' => 'Customer Workspace', 'slug' => 'customer-workspace']);
+        Tenant::query()->create([
+            'name' => 'Junction Systems',
+            'slug' => 'junction-systems',
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+        ]);
+
+        $this->actingAs($admin)->get('/platform')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('metrics.tenants_total', 1)
+                ->where('metrics.tenants_active', 1)
+                ->where('metrics.internal_workspaces', 1)
+                ->has('tenants.data', 1)
+                ->where('tenants.data.0.name', 'Customer Workspace')
+                ->where('tenants.data.0.is_internal', false));
+    }
+
+    public function test_only_platform_owner_can_provision_internal_workspace_for_an_existing_user(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $owner = $this->user('junction-owner@example.test');
+
+        $this->actingAs($admin)->post('/platform/internal-workspace', [
+            'business_name' => 'Junction Systems',
+            'owner_email' => $owner->email,
+            'timezone' => 'Asia/Karachi',
+        ])->assertRedirect(route('platform.internal-workspace.index'));
+
+        $workspace = Tenant::query()->where('internal_key', 'junction-systems')->firstOrFail();
+        $this->assertTrue($workspace->is_internal);
+        $this->assertDatabaseHas('tenant_user', [
+            'tenant_id' => $workspace->id,
+            'user_id' => $owner->id,
+            'role' => 'business_admin',
+            'status' => 'active',
+        ]);
+
+        $this->actingAs($admin)->post('/platform/internal-workspace', [
+            'business_name' => 'Junction Systems',
+            'owner_email' => $owner->email,
+            'timezone' => 'Asia/Karachi',
+        ])->assertConflict();
+
+        $nonOwner = $this->user('ordinary-user@example.test');
+        $this->actingAs($nonOwner)->get('/platform/internal-workspace')->assertForbidden();
+    }
+
+    private function user(string $email): User
+    {
+        $user = User::query()->create([
+            'name' => 'Workspace Test User',
+            'email' => $email,
+            'password' => 'StrongPassword123',
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+
+        return $user;
+    }
+}
