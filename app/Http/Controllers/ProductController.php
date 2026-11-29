@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Models\OrderItem;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,11 @@ class ProductController extends Controller
 
     public function destroy(Product $product): RedirectResponse
     {
+        if (OrderItem::query()->where('product_id', $product->id)->exists()) {
+            $product->forceFill(['active' => false])->save();
+            return back()->with('success', 'Product archived because it is referenced by order history.');
+        }
+
         $product->delete();
         return back()->with('success', 'Product removed.');
     }
