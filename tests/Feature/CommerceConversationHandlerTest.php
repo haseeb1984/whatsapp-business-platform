@@ -81,6 +81,26 @@ class CommerceConversationHandlerTest extends TestCase
         });
     }
 
+    public function test_roman_urdu_order_intent_and_confirmation_are_supported(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-roman-urdu');
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+            return [
+                $handler->handle($conversation, 'Mujhe order dena hai', 'wamid-roman-start'),
+                $handler->handle($conversation, '1', 'wamid-roman-product'),
+                $handler->handle($conversation, '1', 'wamid-roman-quantity'),
+                $handler->handle($conversation, 'House 9, Karachi', 'wamid-roman-address'),
+                $handler->handle($conversation, 'Haan', 'wamid-roman-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Available products:', $replies[0]);
+        $this->assertStringContainsString('order has been placed', $replies[4]);
+        $this->assertDatabaseCount('orders', 1);
+    }
+
     public function test_order_flow_is_not_started_for_non_retail_businesses(): void
     {
         $tenant = Tenant::query()->create(['name' => 'Salon', 'slug' => 'commerce-salon', 'business_type' => 'salon_beauty']);
