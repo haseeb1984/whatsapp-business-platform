@@ -40,6 +40,7 @@ const adminActions = [
     ['Staff & availability', '/business/staff'],
     ['FAQs & AI answers', '/business/faqs'],
     ['AI provider settings', '/business/integrations/ai'],
+    ['Email / SMTP settings', '/business/integrations/email'],
     ['WhatsApp connection', '/business/whatsapp'],
     ['Google Calendar', '/business/calendar'],
 ];
