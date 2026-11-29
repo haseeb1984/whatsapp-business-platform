@@ -18,6 +18,7 @@ class BusinessProfileTest extends TestCase
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
 
         $payload = [
+            'business_type' => 'salon_beauty',
             'display_name' => 'Northside Studio',
             'description' => 'Hair and beauty services.',
             'email' => 'hello@example.test',
@@ -35,6 +36,7 @@ class BusinessProfileTest extends TestCase
         ]);
         $this->assertDatabaseHas('tenants', [
             'id' => $tenant->id,
+            'business_type' => 'salon_beauty',
             'timezone' => 'Asia/Karachi',
             'locale' => 'en',
         ]);
@@ -83,6 +85,7 @@ class BusinessProfileTest extends TestCase
 
         $this->actingAs($userA)->withSession(['current_tenant_id' => $tenantA->id]);
         $this->put('/business/profile', [
+            'business_type' => 'retail',
             'display_name' => 'Tenant A profile',
             'timezone' => 'Asia/Karachi',
             'locale' => 'en',
