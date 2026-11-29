@@ -106,6 +106,15 @@ Each tenant can configure business name, contact details, timezone, locale, addr
 - Platform-level views may show connection status and safe usage metadata, but must never reveal tenant secrets or mix tenant provider expenses with Junction WA subscription revenue.
 - Self-service configuration is optional: a client may request Junction Systems assisted setup. The client remains the owner/payer of all external provider accounts and usage.
 
+### FR-15 Business-type-aware workflows and retail catalogue
+
+- A tenant selects its business type: retail/e-commerce, salon/beauty, restaurant/food, professional services, or clinic/healthcare.
+- Workspace navigation and operational metrics must reflect the selected business type; retail businesses must not be forced to configure appointment staff/hours as a prerequisite to using product workflows.
+- Retail tenants can manage a tenant-isolated product catalogue with SKU, category, approved descriptions, price/currency, active state, and optional inventory quantity/low-stock threshold.
+- Retail tenants can review tenant-isolated customer orders and update order fulfilment status. Order items retain product name, SKU and unit-price snapshots so historical orders remain understandable after catalogue edits.
+- Product availability, stock and pricing presented by AI must come only from the active tenant catalogue and inventory data; never invent stock, price or delivery promises.
+- WhatsApp order intake, inventory reservation/decrement, cancellation/restock and restaurant menu/modifier/reservation workflows require separate implementation and automated concurrency/security tests before being represented as live capabilities.
+
 ### FR-14 First-party internal workspace (Junction Systems)
 
 - Junction Systems must be able to operate Junction WA as a normal business customer using a dedicated first-party workspace in the same application and deployment.
@@ -145,7 +154,7 @@ Each tenant can configure business name, contact details, timezone, locale, addr
 - Separate codebases or deployments per business.
 - Autonomous AI actions outside explicitly allowlisted workflows.
 - Guaranteed instant background processing on shared hosting.
-- Voice calling, payment collection, ecommerce order fulfillment, and arbitrary third-party CRM integrations unless separately approved and specified.
+- Voice calling, payment collection, automated ecommerce order fulfillment/dispatch, and arbitrary third-party CRM integrations unless separately approved and specified. Basic product catalogue and order review/status management are in scope; autonomous fulfilment is not.
 - White-label/reseller licensing unless separately defined.
 
 ## 6. Acceptance principles
