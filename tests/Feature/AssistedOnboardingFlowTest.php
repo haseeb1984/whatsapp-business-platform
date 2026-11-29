@@ -111,6 +111,47 @@ class AssistedOnboardingFlowTest extends TestCase
         ])->assertForbidden();
     }
 
+
+    public function test_platform_owner_can_edit_package_catalog_and_public_pricing_hides_inactive_packages(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $package = $this->package('basic');
+
+        $this->actingAs($admin)->put('/platform/onboarding-packages/'.$package->id, [
+            'name' => 'Basic Plus',
+            'description' => 'Updated assisted setup scope',
+            'price' => 2500,
+            'currency' => 'PKR',
+            'features' => ['Business profile', 'FAQ setup'],
+            'is_active' => false,
+            'sort_order' => 5,
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('onboarding_packages', [
+            'id' => $package->id,
+            'name' => 'Basic Plus',
+            'price' => '2500.00',
+            'is_active' => false,
+            'sort_order' => 5,
+        ]);
+
+        $this->get('/onboarding-pricing')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Public/OnboardingPricing')
+            ->has('packages', 0));
+
+        $ordinary = $this->user('ordinary-package-user@example.test');
+        $this->actingAs($ordinary)->put('/platform/onboarding-packages/'.$package->id, [
+            'name' => 'Tampered',
+            'description' => null,
+            'price' => 1,
+            'currency' => 'PKR',
+            'features' => ['Tampered'],
+            'is_active' => true,
+            'sort_order' => 0,
+        ])->assertForbidden();
+    }
+
     private function package(string $slug = 'standard'): OnboardingPackage
     {
         return OnboardingPackage::query()->create([
