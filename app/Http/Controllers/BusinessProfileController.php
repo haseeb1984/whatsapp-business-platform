@@ -40,9 +40,9 @@ class BusinessProfileController extends Controller
             $profile = BusinessProfile::query()->first();
 
             if ($profile) {
-                $profile->fill($validated)->save();
+                $profile->fill(array_diff_key($validated, ['business_type' => true]))->save();
             } else {
-                BusinessProfile::query()->create($validated);
+                BusinessProfile::query()->create(array_diff_key($validated, ['business_type' => true]));
             }
 
             $tenant = app(TenantContext::class)->tenant();
