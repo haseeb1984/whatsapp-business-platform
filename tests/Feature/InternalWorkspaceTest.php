@@ -51,12 +51,7 @@ class InternalWorkspaceTest extends TestCase
     public function test_internal_workspace_appears_only_for_its_active_member_in_workspace_selector(): void
     {
         $user = $this->user('internal-admin@example.test');
-        $internal = Tenant::query()->create([
-            'name' => 'Junction Systems',
-            'slug' => 'junction-systems',
-            'is_internal' => true,
-            'internal_key' => 'junction-systems',
-        ]);
+        $internal = $this->internalWorkspace();
         $other = Tenant::query()->create(['name' => 'Customer Workspace', 'slug' => 'customer-workspace']);
         $internal->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
         $other->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'suspended']);
@@ -75,12 +70,7 @@ class InternalWorkspaceTest extends TestCase
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
         $admin = $this->user('platform-admin@example.test');
         Tenant::query()->create(['name' => 'Customer Workspace', 'slug' => 'customer-workspace']);
-        Tenant::query()->create([
-            'name' => 'Junction Systems',
-            'slug' => 'junction-systems',
-            'is_internal' => true,
-            'internal_key' => 'junction-systems',
-        ]);
+        $this->internalWorkspace();
 
         $this->actingAs($admin)->get('/platform')
             ->assertOk()
