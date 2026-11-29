@@ -105,7 +105,7 @@ class BusinessIntentRouter
             if ($includePrices) {
                 $line .= ' — '.$product->price_amount.' '.$product->currency;
             }
-            if ($product->track_inventory) {
+            if ($product->track_inventory && $product->stock_quantity !== null) {
                 $stock = (int) $product->stock_quantity;
                 $line .= $stock > 0
                     ? ' · '.$this->copy($language, $stock.' in stock', 'اسٹاک میں '.$stock, 'stock mein '.$stock)
