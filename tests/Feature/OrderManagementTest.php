@@ -66,6 +66,47 @@ class OrderManagementTest extends TestCase
             ->get('/business/orders')->assertForbidden();
     }
 
+    public function test_cancelling_a_retail_order_restores_only_deducted_stock_once(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-restock@example.test');
+        [$order, $product] = TenantContext::runForTenant($tenant->id, function (): array {
+            $product = Product::query()->create([
+                'sku' => 'RESTOCK-1',
+                'name' => 'Restock Product',
+                'price_amount' => '500.00',
+                'currency' => 'PKR',
+                'track_inventory' => true,
+                'stock_quantity' => 8,
+                'active' => true,
+            ]);
+            $order = Order::query()->create([
+                'order_number' => 'ORD-RESTOCK-1',
+                'status' => 'pending',
+                'subtotal_amount' => '1000.00',
+                'total_amount' => '1000.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'quantity' => 2,
+                'unit_price' => '500.00',
+                'line_total' => '1000.00',
+                'inventory_deducted' => true,
+            ]);
+            return [$order, $product];
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'cancelled'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'cancelled'])->assertRedirect();
+
+        $this->assertSame(10, TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->stock_quantity));
+        $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->stock_released_at));
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create(['name' => 'Order User', 'email' => $email, 'password' => 'StrongPassword123']);
