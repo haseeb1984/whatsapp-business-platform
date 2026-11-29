@@ -44,7 +44,7 @@ return new class extends Migration {
             $table->timestamps();
             $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
             $table->foreign(['tenant_id', 'order_id'])->references('tenant_id', 'id')->on('orders')->cascadeOnDelete();
-            $table->foreign(['tenant_id', 'product_id'])->references('tenant_id', 'id')->on('products')->nullOnDelete();
+            $table->foreign(['tenant_id', 'product_id'])->references('tenant_id', 'id')->on('products')->restrictOnDelete();
             $table->index(['tenant_id', 'order_id']);
         });
     }
