@@ -13,6 +13,10 @@ class TenantMailChannel extends MailChannel
 {
     public function send($notifiable, Notification $notification)
     {
+        if (! $notifiable->routeNotificationFor('mail', $notification)) {
+            return null;
+        }
+
         $tenantId = $notification->tenantId ?? null;
         if (! is_string($tenantId) || $tenantId === '') {
             throw new RuntimeException('Tenant mail notification is missing its tenant context.');
