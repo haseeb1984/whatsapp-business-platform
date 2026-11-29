@@ -661,6 +661,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Connect package selection to a public assisted onboarding request form and immutable one-time fee/currency/package snapshots; payment collection remains disabled.
 - [x] Implement Platform Owner request management for review, scheduling, status, internal notes and manual fee status; routes use platform-admin authorization and audit middleware.
 - [x] Add automated validation, authorization, no-payment-collection and immutable fee-snapshot regression tests for assisted onboarding.
+- [x] Add Platform Owner package-catalog update authorization and inactive-package public visibility tests.
 - [ ] Add abuse-limit and audit-event assertions for public assisted onboarding and Platform Owner updates.
 - [ ] Add auditable temporary-access grants and revocation workflow for assisted integration setup.
 - [ ] Implement Meta Embedded Signup and verify WABA billing/payment ownership before live traffic.
