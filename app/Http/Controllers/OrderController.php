@@ -68,8 +68,10 @@ class OrderController extends Controller
                     }
 
                     $product = Product::query()->lockForUpdate()->find($item->product_id);
-                    if ($product && $product->track_inventory) {
-                        $product->increment('stock_quantity', $item->quantity);
+                    if ($product) {
+                        $product->forceFill([
+                            'stock_quantity' => (int) ($product->stock_quantity ?? 0) + $item->quantity,
+                        ])->save();
                     }
                 }
                 $lockedOrder->stock_released_at = now();
