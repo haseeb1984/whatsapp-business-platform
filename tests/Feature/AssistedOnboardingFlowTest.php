@@ -138,7 +138,8 @@ class AssistedOnboardingFlowTest extends TestCase
 
         $this->get('/onboarding-pricing')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Public/OnboardingPricing')
-            ->has('packages', 0));
+            ->has('packages', 3)
+            ->where('packages', fn ($packages) => collect($packages)->pluck('id')->doesntContain($package->id)));
 
         $ordinary = $this->user('ordinary-package-user@example.test');
         $this->actingAs($ordinary)->put('/platform/onboarding-packages/'.$package->id, [
