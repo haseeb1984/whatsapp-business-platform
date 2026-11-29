@@ -6,12 +6,14 @@ use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Notifications\Channels\TenantMailChannel;
 use App\Notifications\ConversationAssignedNotification;
 use App\Notifications\ConversationHandoverNotification;
 use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -75,9 +77,17 @@ class NotificationPreferencesTest extends TestCase
     public function test_queued_notification_channels_respect_preferences_and_active_membership(): void
     {
         [$user, $tenant] = $this->workspace('notification-channel-preferences');
+        $tenant->settings = ['smtp' => [
+            'host' => 'smtp.notification.example.test',
+            'username' => 'notifications@example.test',
+            'password_encrypted' => Crypt::encryptString('test-smtp-password'),
+            'from_address' => 'notifications@example.test',
+            'from_name' => 'Notification Workspace',
+        ]];
+        $tenant->save();
         $notification = new ConversationAssignedNotification($tenant->id, $tenant->name, 'conversation-id');
 
-        $this->assertSame(['database', 'mail'], $notification->via($user));
+        $this->assertSame(['database', TenantMailChannel::class], $notification->via($user));
 
         DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
             ->update(['notification_preferences' => json_encode([
@@ -87,7 +97,7 @@ class NotificationPreferencesTest extends TestCase
 
         $this->assertSame(['database'], $notification->via($user));
         $handover = new ConversationHandoverNotification($tenant->id, $tenant->name, 'conversation-id');
-        $this->assertSame(['database', 'mail'], $handover->via($user));
+        $this->assertSame(['database', TenantMailChannel::class], $handover->via($user));
 
         DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
             ->update(['status' => 'suspended']);
