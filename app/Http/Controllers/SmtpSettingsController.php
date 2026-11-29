@@ -93,7 +93,7 @@ class SmtpSettingsController extends Controller
             'transport' => 'smtp',
             'host' => $smtp['host'],
             'port' => (int) ($smtp['port'] ?? 587),
-            'encryption' => ($smtp['encryption'] ?? 'tls') === 'none' ? null : $smtp['encryption'],
+            'scheme' => ($smtp['encryption'] ?? 'tls') === 'none' ? null : $smtp['encryption'],
             'username' => $smtp['username'],
             'password' => $password,
             'timeout' => 10,
