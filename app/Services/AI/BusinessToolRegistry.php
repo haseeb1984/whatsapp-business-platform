@@ -54,6 +54,58 @@ class BusinessToolRegistry
     /**
      * @param  array<string, mixed>  $arguments
      */
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function searchProducts(array $arguments, string $locale): BusinessIntentResult
+    {
+        if (! in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)) {
+            return $this->notHandled('unsupported_business_catalog');
+        }
+
+        if (array_keys($arguments) !== ['query']
+            || ! is_string($arguments['query'])
+            || mb_strlen(trim($arguments['query'])) < 2
+            || mb_strlen(trim($arguments['query'])) > 100) {
+            return $this->notHandled('invalid_tool_arguments');
+        }
+
+        $term = mb_strtolower(trim($arguments['query']));
+        $escaped = addcslashes($term, '%_\\');
+        $products = Product::query()->where('active', true)
+            ->where(function ($query) use ($escaped): void {
+                $pattern = '%'.$escaped.'%';
+                $query->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(sku, '')) LIKE ?", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(category, '')) LIKE ?", [$pattern]);
+            })
+            ->orderBy('name')->limit(5)->get();
+
+        if ($products->isEmpty()) {
+            return $this->notHandled('product_not_found');
+        }
+
+        $language = str_starts_with(mb_strtolower(str_replace('_', '-', $locale)), 'ur-latn')
+            ? 'roman'
+            : (str_starts_with(mb_strtolower($locale), 'ur') ? 'ur' : 'en');
+        $heading = match ($language) {
+            'ur' => 'متعلقہ مصنوعات:',
+            'roman' => 'Milti julti products:',
+            default => 'Matching products:',
+        };
+        $lines = [$heading];
+        foreach ($products as $product) {
+            $line = $product->name.' — '.$product->price_amount.' '.$product->currency;
+            if ($product->track_inventory && $product->stock_quantity !== null) {
+                $stock = (int) $product->stock_quantity;
+                $line .= $stock > 0 ? ' · '.$stock.' in stock' : ' · out of stock';
+            }
+            $lines[] = $line;
+        }
+
+        return new BusinessIntentResult('answered', implode("\n", $lines), 'product_search');
+    }
+
     private function searchServices(array $arguments, string $locale): BusinessIntentResult
     {
         if (array_keys($arguments) !== ['query']
