@@ -156,7 +156,7 @@ class AssistedOnboardingFlowTest extends TestCase
     {
         return OnboardingPackage::query()->create([
             'name' => $slug === 'standard' ? 'Standard' : ucfirst($slug),
-            'slug' => $slug,
+            'slug' => 'test-'.$slug,
             'description' => 'Assisted setup package',
             'price' => $slug === 'standard' ? 3500 : 5000,
             'currency' => 'PKR',
