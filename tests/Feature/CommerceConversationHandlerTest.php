@@ -1,0 +1,132 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\CommerceOrderSession;
+use App\Models\Conversation;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\Tenant;
+use App\Services\Commerce\CommerceConversationHandler;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class CommerceConversationHandlerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_retail_customer_can_place_a_stock_tracked_order_and_duplicate_delivery_is_idempotent(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-order-flow');
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+            return [
+                $handler->handle($conversation, 'order', 'wamid-order-start'),
+                $handler->handle($conversation, '1', 'wamid-order-product'),
+                $handler->handle($conversation, '2', 'wamid-order-quantity'),
+                $handler->handle($conversation, 'House 12, Street 4, Karachi', 'wamid-order-address'),
+                $handler->handle($conversation, 'YES', 'wamid-order-confirm'),
+                $handler->handle($conversation, 'YES', 'wamid-order-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Available products:', $replies[0]);
+        $this->assertStringContainsString('How many', $replies[1]);
+        $this->assertStringContainsString('delivery address', $replies[2]);
+        $this->assertStringContainsString('Reply YES', $replies[3]);
+        $this->assertStringContainsString('order has been placed', $replies[4]);
+        $this->assertSame($replies[4], $replies[5]);
+
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseHas('orders', [
+            'tenant_id' => $tenant->id,
+            'status' => 'pending',
+            'total_amount' => '2000.00',
+            'shipping_address' => null,
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'stock_quantity' => 8]);
+        $this->assertDatabaseHas('order_items', [
+            'tenant_id' => $tenant->id,
+            'product_id' => $product->id,
+            'quantity' => 2,
+            'inventory_deducted' => true,
+        ]);
+        $session = TenantContext::runForTenant($tenant->id, fn () => CommerceOrderSession::query()->firstOrFail());
+        $this->assertSame('completed', $session->state);
+        $this->assertNotNull($session->order_id);
+    }
+
+    public function test_stock_is_checked_again_at_confirmation_to_prevent_overselling(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-stock-race');
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation, $product): void {
+            $handler = app(CommerceConversationHandler::class);
+            $handler->handle($conversation, 'order', 'wamid-race-start');
+            $handler->handle($conversation, '1', 'wamid-race-product');
+            $handler->handle($conversation, '2', 'wamid-race-quantity');
+            $handler->handle($conversation, 'House 12, Street 4, Karachi', 'wamid-race-address');
+
+            $product->refresh()->forceFill(['stock_quantity' => 1])->save();
+            $reply = $handler->handle($conversation, 'YES', 'wamid-race-confirm');
+
+            $this->assertStringContainsString('no longer in stock', strtolower($reply));
+            $this->assertSame(0, Order::query()->count());
+            $this->assertSame(1, $product->fresh()->stock_quantity);
+        });
+    }
+
+    public function test_order_flow_is_not_started_for_non_retail_businesses(): void
+    {
+        $tenant = Tenant::query()->create(['name' => 'Salon', 'slug' => 'commerce-salon', 'business_type' => 'salon_beauty']);
+        [$conversation] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+            return [Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ])];
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'order', 'wamid-salon-order'));
+
+        $this->assertNull($reply);
+        $this->assertDatabaseCount('commerce_order_sessions', 0);
+    }
+
+    private function retailConversation(string $slug): array
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Retail Shop',
+            'slug' => $slug,
+            'business_type' => 'retail',
+        ]);
+
+        return TenantContext::runForTenant($tenant->id, function () use ($tenant): array {
+            $customer = Customer::query()->create([
+                'whatsapp_wa_id' => '923001234567',
+                'display_name' => 'Test Customer',
+            ]);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $product = Product::query()->create([
+                'sku' => 'SKU-TEST',
+                'name' => 'Test Product',
+                'price_amount' => '1000.00',
+                'currency' => 'PKR',
+                'track_inventory' => true,
+                'stock_quantity' => 10,
+                'active' => true,
+            ]);
+            return [$tenant, $conversation, $product];
+        });
+    }
+}
