@@ -18,7 +18,7 @@ export default function OnboardingPricing() {
                     <p className="mt-5 text-3xl font-bold">{item.currency} {Number(item.price).toLocaleString()}</p>
                     <p className="text-xs text-slate-500">One-time fee · not recurring</p>
                     <ul className="mt-5 space-y-2 text-sm">{item.features.map((feature, index) => <li key={index} className="flex gap-2"><span aria-hidden="true">✓</span><span>{feature}</span></li>)}</ul>
-                    <a href="/register" className="mt-6 inline-flex rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Create free account</a>
+                    <div className="mt-6 flex flex-wrap gap-2"><a href="/register" className="inline-flex rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Create free account</a><a href="/assisted-onboarding" className="inline-flex rounded-lg border border-blue-200 px-4 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50">Request assisted setup</a></div>
                 </article>)}
             </div>
             <p className="mt-8 text-sm text-slate-500">These fees cover assisted onboarding only. Groq, email, Google, WhatsApp/Meta and other third-party usage charges remain payable directly by your business to those providers. Package selection does not trigger a payment or activate a paid service.</p>
