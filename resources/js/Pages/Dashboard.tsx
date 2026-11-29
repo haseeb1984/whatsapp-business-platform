@@ -37,6 +37,8 @@ const adminActions = [
     ['Opening hours', '/business/hours'],
     ['Holidays', '/business/holidays'],
     ['Services & pricing', '/business/services'],
+    ['Products & inventory', '/business/products'],
+    ['Orders', '/business/orders'],
     ['Staff & availability', '/business/staff'],
     ['FAQs & AI answers', '/business/faqs'],
     ['AI provider settings', '/business/integrations/ai'],
