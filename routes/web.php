@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\BusinessProfileController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Platform\DashboardController as PlatformDashboardController;
+use App\Http\Controllers\Platform\OnboardingPackageController;
 use App\Http\Controllers\BusinessHoursController;
 use App\Http\Controllers\BusinessHolidayController;
 use App\Http\Controllers\ServiceController;
@@ -76,6 +77,8 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/workspaces/switch', [WorkspaceController::class, 'switch'])->middleware('throttle:20,1')->name('workspaces.switch');
     Route::middleware(['verified', 'platform.admin', 'audit'])->group(function (): void {
         Route::get('/platform', [PlatformDashboardController::class, 'index'])->name('platform.dashboard');
+        Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');
+        Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');
         Route::get('/platform/tenants/export', [PlatformDashboardController::class, 'exportTenants'])->name('platform.tenants.export');
     });
 });
