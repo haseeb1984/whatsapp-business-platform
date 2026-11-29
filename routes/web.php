@@ -84,6 +84,8 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/workspaces/switch', [WorkspaceController::class, 'switch'])->middleware('throttle:20,1')->name('workspaces.switch');
     Route::middleware(['verified', 'platform.admin', 'audit'])->group(function (): void {
         Route::get('/platform', [PlatformDashboardController::class, 'index'])->name('platform.dashboard');
+        Route::get('/platform/internal-workspace', [InternalWorkspaceController::class, 'index'])->name('platform.internal-workspace.index');
+        Route::post('/platform/internal-workspace', [InternalWorkspaceController::class, 'store'])->middleware('throttle:3,60')->name('platform.internal-workspace.store');
         Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');
         Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');
         Route::get('/platform/assisted-onboarding', [AssistedOnboardingAdminController::class, 'index'])->name('platform.assisted-onboarding.index');
