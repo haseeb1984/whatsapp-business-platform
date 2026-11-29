@@ -63,7 +63,7 @@ class OrderController extends Controller
 
             if ($validated['status'] === 'cancelled' && $lockedOrder->stock_released_at === null) {
                 foreach ($lockedOrder->items as $item) {
-                    if (! $item->product_id) {
+                    if (! $item->product_id || ! $item->inventory_deducted) {
                         continue;
                     }
 
