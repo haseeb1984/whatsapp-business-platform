@@ -23,6 +23,7 @@ use App\Http\Controllers\WorkspaceController;
 use App\Http\Controllers\ReadinessController;
 use App\Http\Controllers\NotificationPreferencesController;
 use App\Http\Controllers\NotificationInboxController;
+use App\Http\Controllers\AiProviderSettingsController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
