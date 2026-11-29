@@ -41,3 +41,15 @@ The fee is one-time per selected onboarding package. It is separate from recurri
 - Until an approved payment method is integrated, setup fees may be recorded as manually invoiced/offline-paid by an authorized operator; the payment state must be explicit and auditable.
 - No paid third-party plan, paid API usage, Meta live traffic or other billable activation without the relevant approval.
 - Keep Junction WA subscription revenue, one-time onboarding revenue, and client-owned provider expenses in separate ledger/reporting categories.
+
+
+## 5. Junction Systems as a first-party workspace
+
+Junction Systems operates its own dedicated internal workspace in Junction WA using the same business product, tenant context, integrations and workflows as external customers. It is a first-party tenant, not a separate deployment or an administrative shortcut into customer data.
+
+- The internal workspace is provisioned by an authorized Platform Owner and has explicit business-admin membership for approved Junction Systems users.
+- It is exempt from customer subscription charges and one-time onboarding/setup fees. Do not generate customer invoices or treat its exemption as a discount code available to other tenants.
+- Junction Systems owns and pays for its own Groq, SMTP, Google Calendar and WhatsApp provider usage. Central hosting/database costs remain platform operating expenses.
+- Report its AI, messaging, email and calendar usage as internal operating costs, separately from external customer revenue and customer usage metrics.
+- The internal workspace is protected from ordinary customer suspension/deletion and billing-delinquency workflows. Exceptional changes require explicit, audited Platform Owner authorization.
+- Access to its business records requires normal active workspace membership. Platform Owner privileges do not automatically confer access to its conversations, contacts, credentials or other business content.
