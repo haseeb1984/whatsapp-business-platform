@@ -16,7 +16,19 @@ class ProductController extends Controller
     public function index(): Response
     {
         return Inertia::render('Business/Products/Index', [
-            'products' => Product::query()->orderBy('name')->get(),
+            'products' => Product::query()->orderBy('name')->get()->map(fn (Product $product): array => [
+                'id' => $product->id,
+                'sku' => $product->sku,
+                'name' => $product->name,
+                'category' => $product->category,
+                'description' => $product->description,
+                'price_amount' => $product->price_amount,
+                'currency' => $product->currency,
+                'track_inventory' => $product->track_inventory,
+                'stock_quantity' => $product->stock_quantity,
+                'low_stock_threshold' => $product->low_stock_threshold,
+                'active' => $product->active,
+            ])->all(),
         ]);
     }
 
