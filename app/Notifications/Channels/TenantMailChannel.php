@@ -73,7 +73,9 @@ class TenantMailChannel extends MailChannel
             );
         } finally {
             $manager->purge($mailerName);
-            config()->forget('mail.mailers.'.$mailerName);
+            $mailers = config('mail.mailers', []);
+            unset($mailers[$mailerName]);
+            config(['mail.mailers' => $mailers]);
         }
     }
 }
