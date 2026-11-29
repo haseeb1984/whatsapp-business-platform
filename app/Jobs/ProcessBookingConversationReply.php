@@ -8,6 +8,7 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Booking\BookingConversationHandler;
+use App\Services\Commerce\CommerceConversationHandler;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
@@ -41,10 +42,11 @@ class ProcessBookingConversationReply implements ShouldQueue
 
     public function handle(
         BookingConversationHandler $booking,
+        CommerceConversationHandler $commerce,
         AppointmentCalendarOrchestrator $calendar,
         WhatsAppMessageService $messenger,
     ): void {
-        TenantContext::runForTenant($this->tenantId, function () use ($booking, $calendar, $messenger): void {
+        TenantContext::runForTenant($this->tenantId, function () use ($booking, $commerce, $calendar, $messenger): void {
             $context = DB::transaction(function (): ?array {
                 $conversation = Conversation::query()->lockForUpdate()->find($this->conversationId);
                 if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
@@ -74,11 +76,19 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
-            $reply = $booking->handle(
+            $reply = $commerce->handle(
                 $context['conversation'],
                 $context['inbound']->body,
                 $context['inbound']->id,
             );
+
+            if ($reply === null) {
+                $reply = $booking->handle(
+                    $context['conversation'],
+                    $context['inbound']->body,
+                    $context['inbound']->id,
+                );
+            }
 
             if ($reply === null) {
                 GenerateAutomatedFaqReply::dispatch(
