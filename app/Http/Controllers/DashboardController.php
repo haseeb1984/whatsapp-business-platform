@@ -88,7 +88,7 @@ class DashboardController extends Controller
             ])->all();
 
         return Inertia::render('Dashboard', [
-            'tenant' => ['id' => $tenant->id, 'name' => $tenant->name, 'timezone' => $timezone],
+            'tenant' => ['id' => $tenant->id, 'name' => $tenant->name, 'timezone' => $timezone, 'business_type' => $tenant->business_type],
             'current_user_role' => $context->role(),
             'ai_usage' => $aiUsage,
             'metrics' => [
