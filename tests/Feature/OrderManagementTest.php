@@ -42,7 +42,7 @@ class OrderManagementTest extends TestCase
 
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertRedirect();
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'tenant_id' => $tenant->id, 'status' => 'fulfilled']);
-        $this->assertNotNull($order->fresh()->fulfilled_at);
+        $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->fulfilled_at));
     }
 
     public function test_order_records_are_isolated_and_staff_cannot_manage_orders(): void
