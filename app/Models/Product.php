@@ -1,0 +1,29 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+
+class Product extends Model
+{
+    use HasUuids;
+    use BelongsToTenant;
+
+    protected $fillable = [
+        'sku', 'name', 'category', 'description', 'price_amount', 'currency',
+        'track_inventory', 'stock_quantity', 'low_stock_threshold', 'active',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'price_amount' => 'decimal:2',
+            'track_inventory' => 'boolean',
+            'stock_quantity' => 'integer',
+            'low_stock_threshold' => 'integer',
+            'active' => 'boolean',
+        ];
+    }
+}
