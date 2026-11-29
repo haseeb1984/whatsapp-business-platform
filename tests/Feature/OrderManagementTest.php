@@ -40,6 +40,8 @@ class OrderManagementTest extends TestCase
             ->where('orders.0.order_number', 'ORD-2026-0001')
             ->where('orders.0.items.0.product_name', 'Black Sneakers'));
 
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertSessionHasErrors('status');
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending']);
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'processing'])->assertRedirect();
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertRedirect();
