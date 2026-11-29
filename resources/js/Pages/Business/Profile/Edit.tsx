@@ -12,11 +12,12 @@ type Profile = {
     timezone: string;
     locale: string;
 };
-type Props = { profile: Profile | null; timezones: string[] };
+type Props = { profile: Profile | null; timezones: string[]; businessType: string };
 
 export default function EditBusinessProfile() {
-    const { profile, timezones } = usePage<Props>().props;
+    const { profile, timezones, businessType } = usePage<Props>().props;
     const { data, setData, put, processing, errors } = useForm({
+        business_type: businessType ?? 'professional_services',
         display_name: profile?.display_name ?? '',
         description: profile?.description ?? '',
         email: profile?.email ?? '',
@@ -42,6 +43,7 @@ export default function EditBusinessProfile() {
                 <p className="mt-2 text-slate-600">Configure the business identity and regional settings used by the virtual receptionist.</p>
                 <form onSubmit={submit} className="mt-8 space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                     <FormErrorSummary errors={errors} />
+                    <Field label="Business type" error={errors.business_type}><select className={fieldClass} value={data.business_type} onChange={e => setData('business_type', e.target.value)}><option value="retail">Retail / E-commerce</option><option value="salon_beauty">Salon / Beauty</option><option value="restaurant">Restaurant / Food</option><option value="professional_services">Professional services</option><option value="clinic">Clinic / Healthcare</option></select></Field>
                     <Field label="Business display name" error={errors.display_name}><input className={fieldClass} value={data.display_name} onChange={e => setData('display_name', e.target.value)} required maxLength={160} /></Field>
                     <Field label="Description" error={errors.description}><textarea className={fieldClass} rows={4} value={data.description} onChange={e => setData('description', e.target.value)} maxLength={5000} /></Field>
                     <div className="grid gap-5 sm:grid-cols-2">
