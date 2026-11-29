@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 class Tenant extends Model
 {
     use HasUuids;
-    protected $fillable = ['name','slug','status','timezone','locale','settings'];
+    protected $fillable = ['name','business_type','slug','status','timezone','locale','settings'];
     protected function casts(): array { return ['settings' => 'array', 'is_internal' => 'boolean']; }
     protected static function booted(): void
     {
