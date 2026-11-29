@@ -1,0 +1,63 @@
+<?php
+
+namespace App\\Http\\Controllers;
+
+use App\\Http\\Controllers\\Controller;
+use App\\Models\\AssistedOnboardingRequest;
+use App\\Models\\OnboardingPackage;
+use Illuminate\\Http\\RedirectResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\RateLimiter;
+use Illuminate\\Validation\\Rule;
+use Inertia\\Inertia;
+use Inertia\\Response;
+
+class AssistedOnboardingController extends Controller
+{
+    public function create(): Response
+    {
+        return Inertia::render('Public/AssistedOnboarding', [
+            'packages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')
+                ->get(['id', 'name', 'price', 'currency', 'description']),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $key = 'assisted-onboarding:'.sha1((string) $request->ip());
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            abort(429, 'Too many requests. Please try again later.');
+        }
+
+        $validated = $request->validate([
+            'package_id' => ['required', 'uuid', Rule::exists('onboarding_packages', 'id')->where('is_active', true)],
+            'contact_name' => ['required', 'string', 'max:120'],
+            'business_name' => ['required', 'string', 'max:160'],
+            'email' => ['required', 'email', 'max:255'],
+            'phone' => ['required', 'string', 'max:40'],
+            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic', 'other'])],
+            'requirements' => ['nullable', 'string', 'max:3000'],
+            'consent_to_contact' => ['accepted'],
+        ]);
+
+        $package = OnboardingPackage::query()->whereKey($validated['package_id'])->where('is_active', true)->firstOrFail();
+        AssistedOnboardingRequest::query()->create([
+            'onboarding_package_id' => $package->id,
+            'package_name_snapshot' => $package->name,
+            'setup_fee_snapshot' => $package->price,
+            'currency_snapshot' => $package->currency,
+            'contact_name' => $validated['contact_name'],
+            'business_name' => $validated['business_name'],
+            'email' => strtolower($validated['email']),
+            'phone' => $validated['phone'],
+            'business_type' => $validated['business_type'],
+            'requirements' => $validated['requirements'] ?? null,
+            'consent_to_contact' => true,
+            'status' => 'requested',
+            'payment_status' => 'pending',
+        ]);
+        RateLimiter::hit($key, 3600);
+
+        return back()->with('success', 'Your assisted onboarding request has been received. No payment has been collected. Junction Systems will contact you to confirm scope and next steps.');
+    }
+}
