@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Product;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class ProductController extends Controller
+{
+    public function index(): Response
+    {
+        return Inertia::render('Business/Products/Index', [
+            'products' => Product::query()->orderBy('name')->get(),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        Product::query()->create($this->validated($request));
+        return back()->with('success', 'Product created.');
+    }
+
+    public function update(Request $request, Product $product): RedirectResponse
+    {
+        $product->fill($this->validated($request, $product))->save();
+        return back()->with('success', 'Product updated.');
+    }
+
+    public function destroy(Product $product): RedirectResponse
+    {
+        $product->delete();
+        return back()->with('success', 'Product removed.');
+    }
+
+    private function validated(Request $request, ?Product $product = null): array
+    {
+        $tenantId = app(TenantContext::class)->id();
+        $skuRule = Rule::unique('products', 'sku')->where(fn ($query) => $query->where('tenant_id', $tenantId));
+        if ($product) $skuRule->ignore($product->id);
+
+        $validated = $request->validate([
+            'sku' => ['nullable', 'string', 'max:80', $skuRule],
+            'name' => ['required', 'string', 'max:160'],
+            'category' => ['nullable', 'string', 'max:120'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'price_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+            'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
+            'track_inventory' => ['required', 'boolean'],
+            'stock_quantity' => ['nullable', 'required_if:track_inventory,true', 'integer', 'min:0', 'max:100000000'],
+            'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'active' => ['required', 'boolean'],
+        ]);
+
+        if (! $validated['track_inventory']) {
+            $validated['stock_quantity'] = null;
+            $validated['low_stock_threshold'] = 0;
+        }
+        $validated['sku'] = $validated['sku'] ?: null;
+        return $validated;
+    }
+}
