@@ -114,6 +114,7 @@ export default function PlatformDashboard() {
                             <p className="mt-2 text-sm text-slate-400">Global tenant, integration and queue health · Read-only console</p>
                         </div>
                         <div className="flex gap-2">
+                            <button onClick={() => router.get('/platform/internal-workspace')} className="rounded-lg border border-emerald-700 px-3 py-2 text-sm text-emerald-200 hover:bg-emerald-950">Junction Systems workspace</button>
                             <button onClick={() => router.get('/platform/onboarding-packages')} className="rounded-lg border border-violet-700 px-3 py-2 text-sm text-violet-200 hover:bg-violet-950">Onboarding fees</button>
                             <button onClick={() => router.get('/platform/assisted-onboarding')} className="rounded-lg border border-violet-700 px-3 py-2 text-sm text-violet-200 hover:bg-violet-950">Assisted setup requests</button>
                             <button onClick={() => router.get('/workspaces')} className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">Business workspaces</button>
