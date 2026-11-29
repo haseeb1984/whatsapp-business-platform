@@ -46,8 +46,9 @@ class CommerceConversationHandlerTest extends TestCase
             'tenant_id' => $tenant->id,
             'status' => 'pending',
             'total_amount' => '2000.00',
-            'shipping_address' => null,
         ]);
+        $storedOrder = TenantContext::runForTenant($tenant->id, fn () => Order::query()->firstOrFail());
+        $this->assertSame('House 12, Street 4, Karachi', $storedOrder->shipping_address);
         $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'stock_quantity' => 8]);
         $this->assertDatabaseHas('order_items', [
             'tenant_id' => $tenant->id,
