@@ -112,7 +112,7 @@ class InternalWorkspaceTest extends TestCase
             'business_name' => 'Junction Systems',
             'owner_email' => $owner->email,
             'timezone' => 'Asia/Karachi',
-        ])->assertConflict();
+        ])->assertStatus(409);
 
         $nonOwner = $this->user('ordinary-user@example.test');
         $this->actingAs($nonOwner)->get('/platform/internal-workspace')->assertForbidden();
