@@ -27,6 +27,8 @@ class Order extends Model
             'total_amount' => 'decimal:2',
             'placed_at' => 'immutable_datetime',
             'shipping_address' => 'encrypted',
+            'customer_name' => 'encrypted',
+            'customer_phone' => 'encrypted',
             'fulfilled_at' => 'immutable_datetime',
             'stock_released_at' => 'immutable_datetime',
         ];
