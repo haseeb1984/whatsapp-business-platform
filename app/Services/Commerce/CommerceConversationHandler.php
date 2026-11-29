@@ -207,7 +207,7 @@ class CommerceConversationHandler
             'sku' => $product->sku,
             'quantity' => $quantity,
             'unit_price' => $unitPrice,
-            'line_total' => $subtotal,
+            'line_total' => $subtotal,\n            'inventory_deducted' => $product->track_inventory,
         ]);
 
         if ($product->track_inventory) {
