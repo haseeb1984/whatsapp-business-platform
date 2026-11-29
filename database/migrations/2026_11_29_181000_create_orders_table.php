@@ -25,7 +25,7 @@ return new class extends Migration {
             $table->timestampTz('fulfilled_at')->nullable();
             $table->timestamps();
             $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
-            $table->foreign(['tenant_id', 'customer_id'])->references('tenant_id', 'id')->on('customers')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'customer_id'])->references(['tenant_id', 'id'])->on('customers')->restrictOnDelete();
             $table->unique(['tenant_id', 'id']);
             $table->unique(['tenant_id', 'order_number']);
             $table->index(['tenant_id', 'status', 'placed_at']);
@@ -43,8 +43,8 @@ return new class extends Migration {
             $table->decimal('line_total', 12, 2);
             $table->timestamps();
             $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
-            $table->foreign(['tenant_id', 'order_id'])->references('tenant_id', 'id')->on('orders')->cascadeOnDelete();
-            $table->foreign(['tenant_id', 'product_id'])->references('tenant_id', 'id')->on('products')->restrictOnDelete();
+            $table->foreign(['tenant_id', 'order_id'])->references(['tenant_id', 'id'])->on('orders')->cascadeOnDelete();
+            $table->foreign(['tenant_id', 'product_id'])->references(['tenant_id', 'id'])->on('products')->restrictOnDelete();
             $table->index(['tenant_id', 'order_id']);
         });
     }
