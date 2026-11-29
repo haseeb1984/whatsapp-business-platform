@@ -118,6 +118,7 @@ class DashboardController extends Controller
             : round((float) $aiProviderHealth->avg_latency_ms, 1);
 
         $tenantQuery = Tenant::query()
+            ->where('is_internal', false)
             ->withCount('users')
             ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(function ($search) use ($term): void {
                 $search->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%'])
