@@ -4,6 +4,8 @@ namespace App\Services\AI;
 
 use App\Models\BookingPolicy;
 use App\Models\Service;
+use App\Models\Product;
+use App\Support\Tenancy\TenantContext;
 use App\Models\Staff;
 use App\Services\Booking\AppointmentAvailabilityService;
 use Throwable;
@@ -29,6 +31,10 @@ class BusinessToolRegistry
         }
 
         return match ($tool) {
+            'list_products' => $arguments === [] && in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
+                ? $this->intents->route('products', $locale)
+                : $this->notHandled('unsupported_business_catalog'),
+            'search_products' => $this->searchProducts($arguments, $locale),
             'list_services' => $arguments === []
                 ? $this->intents->route('services', $locale)
                 : $this->notHandled('invalid_tool_arguments'),
