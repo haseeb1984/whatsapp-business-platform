@@ -30,7 +30,7 @@ class InternalWorkspaceController extends Controller
         ]);
 
         DB::transaction(function () use ($validated): void {
-            $workspace = Tenant::query()->where('is_internal', true)->lockForUpdate()->first();
+            $workspace = Tenant::query()->where('internal_key', 'junction-systems')->lockForUpdate()->first();
             abort_if($workspace, 409, 'The first-party workspace has already been provisioned.');
 
             $owner = User::query()->where('email', mb_strtolower($validated['owner_email']))->lockForUpdate()->firstOrFail();
@@ -50,6 +50,7 @@ class InternalWorkspaceController extends Controller
                 'settings' => [],
             ]);
             $workspace->is_internal = true;
+            $workspace->internal_key = 'junction-systems';
             $workspace->save();
 
             $workspace->users()->syncWithoutDetaching([
