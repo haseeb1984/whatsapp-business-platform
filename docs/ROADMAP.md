@@ -660,9 +660,11 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Implement database-backed onboarding package defaults, Platform Owner editing screen, and public one-time onboarding pricing page.
 - [x] Connect package selection to a public assisted onboarding request form and immutable one-time fee/currency/package snapshots; payment collection remains disabled.
 - [x] Implement Platform Owner request management for review, scheduling, status, internal notes and manual fee status; routes use platform-admin authorization and audit middleware.
-- [ ] Add automated validation, abuse-limit, authorization, audit and immutable fee-snapshot regression tests.
+- [x] Add automated validation, authorization, no-payment-collection and immutable fee-snapshot regression tests for assisted onboarding.
+- [ ] Add abuse-limit and audit-event assertions for public assisted onboarding and Platform Owner updates.
 - [ ] Add auditable temporary-access grants and revocation workflow for assisted integration setup.
 - [ ] Implement Meta Embedded Signup and verify WABA billing/payment ownership before live traffic.
+- [ ] Implement business-type-specific retail/e-commerce catalog, inventory and order workflows, plus restaurant menu/order workflows. Current app models and routes remain primarily service/staff/appointment oriented; accepting a business type on the assisted-onboarding form does not mean those workflows are implemented.
 - [ ] Add cross-tenant secret isolation, provider routing, setup-fee and billing-state regression tests.
 - [ ] Refresh `composer.lock` to patched Symfony releases and require `composer audit --locked` to pass. CI currently stops before PHP tests because the lockfile contains vulnerable `symfony/http-kernel v7.4.23`, `symfony/mailer v7.4.22` and `symfony/routing v7.4.23` (5 advisories reported on 2026-11-29). Suggested maintainer command: `composer update symfony/http-kernel symfony/mailer symfony/routing --with-all-dependencies`, then rerun the full CI pipeline.
 - [ ] Run full CI and production-safe acceptance checks; do not enable payment gateway, paid provider usage or live WhatsApp traffic without approval.
