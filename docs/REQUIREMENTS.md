@@ -106,6 +106,19 @@ Each tenant can configure business name, contact details, timezone, locale, addr
 - Platform-level views may show connection status and safe usage metadata, but must never reveal tenant secrets or mix tenant provider expenses with Junction WA subscription revenue.
 - Self-service configuration is optional: a client may request Junction Systems assisted setup. The client remains the owner/payer of all external provider accounts and usage.
 
+### FR-14 First-party internal workspace (Junction Systems)
+
+- Junction Systems must be able to operate Junction WA as a normal business customer using a dedicated first-party workspace in the same application and deployment.
+- The internal workspace uses the same business features, workflows, integrations, tenant-scoped storage and authorization paths as external customer workspaces; avoid privileged bypasses or hard-coded business behavior.
+- The workspace is explicitly marked as platform-owned/internal (`is_internal`) and is provisioned/managed only by authorized Platform Owners. Public registration must never be able to set or modify this flag.
+- Internal workspace membership is explicit and least-privilege. Platform Owner status alone must not silently grant access to internal conversations or business records; authorized users must switch into the workspace through normal membership checks.
+- Internal workspace data remains strictly isolated from every external tenant. Platform operations views may show safe aggregate metadata, but business content remains available only through authorized workspace membership and audited support access.
+- Internal workspace is exempt from customer subscription and assisted-onboarding fees; do not create customer invoices or suspend it through ordinary subscription delinquency workflows.
+- It owns and configures its own Groq key, SMTP account, Google Calendar connection and WABA/phone number, and bears the associated provider usage costs. Junction Systems still pays central hosting/database costs.
+- Protect the internal workspace from accidental deletion, suspension or conversion into an ordinary customer tenant. Any exceptional lifecycle change must require an explicit, audited Platform Owner action.
+- Support workspace switching between Platform Operations and Junction Systems Business Workspace without weakening role boundaries or tenant context validation.
+- Internal workspace usage must be distinguishable in analytics and excluded from external customer revenue/tenant counts where appropriate, while remaining included in infrastructure and operational cost reporting.
+
 ### FR-13 Onboarding and setup fees
 - Self-service registration and configuration remain available without an assisted-setup fee.
 - Offer a one-time **Onboarding & Setup Fee**, separate from recurring subscription charges.
