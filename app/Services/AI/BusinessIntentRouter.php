@@ -45,7 +45,7 @@ class BusinessIntentRouter
 
         if (in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
             && $this->matches($message, [
-                '/\\b(product|products|item|items|catalog|catalogue|menu|stock|inventory|sell|selling)\\b/u',
+                '/\b(product|products|item|items|catalog|catalogue|menu|stock|inventory|sell|selling)\b/u',
                 '/\\b(kya milta|kya available|kya hai aap ke paas|kya becht|kon se items)\\b/u',
                 '/(مصنوعات|پروڈکٹس|اشیاء|مینو|اسٹاک|انوینٹری)/u',
             ])) {
@@ -147,8 +147,8 @@ class BusinessIntentRouter
         $tenant = app(TenantContext::class)->tenant();
         $timezone = $tenant->timezone ?: 'UTC';
         $today = CarbonImmutable::now($timezone);
-        $isToday = $this->matches($message, ['/\\b(today|now|currently|right now|aaj|aj)\\b/u', '/(آج|ابھی)/u']);
-        $isTomorrow = $this->matches($message, ['/\\b(tomorrow|kal)\\b/u', '/(کل)/u']);
+        $isToday = $this->matches($message, ['/\b(today|now|currently|right now|aaj|aj)\b/u', '/(آج|ابھی)/u']);
+        $isTomorrow = $this->matches($message, ['/\b(tomorrow|kal)\b/u', '/(کل)/u']);
 
         if ($isToday || $isTomorrow) {
             $date = $isTomorrow ? $today->addDay() : $today;
