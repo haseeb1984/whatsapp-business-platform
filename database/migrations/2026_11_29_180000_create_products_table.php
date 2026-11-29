@@ -22,6 +22,7 @@ return new class extends Migration {
             $table->boolean('active')->default(true);
             $table->timestamps();
             $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
+            $table->unique(['tenant_id', 'id']);
             $table->unique(['tenant_id', 'sku']);
             $table->index(['tenant_id', 'active', 'name']);
         });
