@@ -3,6 +3,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 type PageProps = {
     metrics: {
         tenants_total: number;
+        internal_workspaces: number;
         tenants_active: number;
         tenants_suspended: number;
         users_total: number;
@@ -40,6 +41,7 @@ type PageProps = {
         name: string;
         slug: string;
         status: string;
+        is_internal: boolean;
         timezone: string;
         users: number;
         whatsapp_connections: number;
@@ -69,7 +71,8 @@ export default function PlatformDashboard() {
     if (filters.status) exportQuery.set('status', filters.status);
     const exportHref = '/platform/tenants/export' + (exportQuery.toString() ? '?' + exportQuery.toString() : '');
     const cards = [
-        ['Total tenants', metrics.tenants_total],
+        ['Customer tenants', metrics.tenants_total],
+        ['Internal workspaces', metrics.internal_workspaces],
         ['Active tenants', metrics.tenants_active],
         ['Suspended tenants', metrics.tenants_suspended],
         ['Registered users', metrics.users_total],
@@ -162,7 +165,7 @@ export default function PlatformDashboard() {
                                 <thead className="border-b border-slate-800 text-xs uppercase tracking-wide text-slate-500"><tr><th className="py-3 pr-4">Workspace</th><th className="py-3 pr-4">Status</th><th className="py-3 pr-4">Users</th><th className="py-3 pr-4">WhatsApp</th><th className="py-3 pr-4">Calendar</th><th className="py-3 pr-4">Messages</th><th className="py-3 pr-4">Conversations</th><th className="py-3 pr-4">Appointments</th><th className="py-3 pr-4">AI attempts · 30d</th><th className="py-3 pr-4">AI tokens · 30d</th><th className="py-3">Timezone</th></tr></thead>
                                 <tbody className="divide-y divide-slate-800">
                                     {tenants.data.map(tenant => <tr key={tenant.id}>
-                                        <td className="py-3 pr-4"><p className="font-semibold text-slate-200">{tenant.name}</p><p className="mt-1 text-xs text-slate-500">{tenant.slug}</p></td>
+                                        <td className="py-3 pr-4"><p className="font-semibold text-slate-200">{tenant.name}</p><p className="mt-1 text-xs text-slate-500">{tenant.slug}{tenant.is_internal ? ' · Junction Systems internal' : ''}</p></td>
                                         <td className="py-3 pr-4"><span className={tenant.status === 'active' ? 'rounded-full bg-emerald-950 px-2 py-1 text-xs text-emerald-300' : 'rounded-full bg-amber-950 px-2 py-1 text-xs text-amber-300'}>{tenant.status}</span></td>
                                         <td className="py-3 pr-4 tabular-nums">{tenant.users}</td>
                                         <td className="py-3 pr-4 tabular-nums">{tenant.whatsapp_connections}</td>
