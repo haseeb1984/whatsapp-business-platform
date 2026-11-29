@@ -6,6 +6,7 @@ use App\Models\Order;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -42,6 +43,17 @@ class OrderController extends Controller
         $validated = $request->validate([
             'status' => ['required', Rule::in(['pending', 'confirmed', 'processing', 'fulfilled', 'cancelled'])],
         ]);
+
+        $transitions = [
+            'pending' => ['confirmed', 'cancelled'],
+            'confirmed' => ['processing', 'cancelled'],
+            'processing' => ['fulfilled', 'cancelled'],
+            'fulfilled' => [],
+            'cancelled' => [],
+        ];
+        if ($validated['status'] !== $order->status && ! in_array($validated['status'], $transitions[$order->status] ?? [], true)) {
+            throw ValidationException::withMessages(['status' => 'This order status transition is not allowed.']);
+        }
 
         $order->forceFill([
             'status' => $validated['status'],
