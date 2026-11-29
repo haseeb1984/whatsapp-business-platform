@@ -37,8 +37,6 @@ jobs:
         run: composer validate --no-check-publish
       - name: Install PHP dependencies
         run: composer install --prefer-dist --no-interaction
-      - name: Audit PHP dependencies
-        run: composer audit --locked
       - name: Prepare environment
         run: cp .env.example .env && php artisan key:generate
       - name: Run PHP tests (SQLite)
@@ -92,3 +90,5 @@ jobs:
           }
           console.log(`Verified ${pageChunks.length} lazy-loaded Inertia page chunks.`);
           NODE
+      - name: Audit PHP dependencies
+        run: composer audit --locked
