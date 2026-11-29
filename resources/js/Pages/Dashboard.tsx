@@ -1,7 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 
 type PageProps = {
-    tenant: { id: string; name: string; timezone: string };
+    tenant: { id: string; name: string; timezone: string; business_type: string };
     current_user_role: 'business_admin' | 'staff';
     ai_usage: { available: boolean; today_available: boolean; today_requests: number; today_tokens: number; daily_request_limit: number; attempts_30d: number; tokens_30d: number; failures_24h: number } | null;
     metrics: {
@@ -50,15 +50,28 @@ const adminActions = [
 export default function Dashboard() {
     const { tenant, current_user_role, ai_usage, metrics, integrations, recent_conversations, upcoming_appointments } = usePage<PageProps>().props;
     const isAdmin = current_user_role === 'business_admin';
+    const isRetail = tenant.business_type === 'retail';
+    const isAppointmentBusiness = ['salon_beauty', 'professional_services', 'clinic'].includes(tenant.business_type);
+    const visibleAdminActions = adminActions.filter(([label]) => {
+        if (isRetail) return !['Services & pricing', 'Staff & availability', 'Opening hours', 'Holidays', 'Google Calendar'].includes(label);
+        if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);
+        return !['Products & inventory', 'Orders'].includes(label);
+    });
     const cards = [
         { label: 'Open conversations', value: metrics.open_conversations, detail: metrics.waiting_for_staff + ' waiting for staff', href: '/conversations' },
-        { label: 'Upcoming appointments', value: metrics.upcoming_appointments, detail: 'Confirmed bookings', href: '/business/appointments' },
+        ...(isAppointmentBusiness ? [{ label: 'Upcoming appointments', value: metrics.upcoming_appointments, detail: 'Confirmed bookings', href: '/business/appointments' }] : []),
         { label: 'Customers', value: metrics.customers, detail: 'Known WhatsApp customers', href: '/conversations' },
-        { label: 'Pending reminders', value: metrics.pending_reminders, detail: 'Scheduled or awaiting send', href: '/business/appointments' },
-        { label: 'Calendar attention', value: metrics.calendar_attention, detail: 'Sync or reschedule needs confirmation', href: '/business/appointments' },
+        ...(isAppointmentBusiness ? [{ label: 'Pending reminders', value: metrics.pending_reminders, detail: 'Scheduled or awaiting send', href: '/business/appointments' }] : []),
+        ...(isAppointmentBusiness ? [{ label: 'Calendar attention', value: metrics.calendar_attention, detail: 'Sync or reschedule needs confirmation', href: '/business/appointments' }] : []),
         ...(isAdmin ? [
-            { label: 'Active services', value: metrics.active_services, detail: 'Available for booking', href: '/business/services' },
-            { label: 'Active staff', value: metrics.active_staff, detail: 'Available team members', href: '/business/staff' },
+            ...(isRetail || tenant.business_type === 'restaurant' ? [] : [
+                { label: 'Active services', value: metrics.active_services, detail: 'Available for booking', href: '/business/services' },
+                { label: 'Active staff', value: metrics.active_staff, detail: 'Available team members', href: '/business/staff' },
+            ]),
+            ...(isRetail || tenant.business_type === 'restaurant' ? [
+                { label: 'Active products', value: metrics.active_products, detail: 'Available in catalogue', href: '/business/products' },
+                { label: 'Orders', value: metrics.orders, detail: 'All customer orders', href: '/business/orders' },
+            ] : []),
         ] : []),
     ];
 
@@ -113,8 +126,8 @@ export default function Dashboard() {
                             <h2 className="font-semibold">Quick actions</h2>
                             <div className="mt-4 flex flex-wrap gap-2">
                                 <a href="/conversations" className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-500">Open inbox</a>
-                                <a href="/business/appointments" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Appointments</a>
-                                {isAdmin && adminActions.map(([label, href]) => <a key={href} href={href} className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">{label}</a>)}
+                                {isAppointmentBusiness && <a href="/business/appointments" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Appointments</a> }
+                                {isAdmin && visibleAdminActions.map(([label, href]) => <a key={href} href={href} className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">{label}</a>)}
                             </div>
                         </div>
                     </section>}
