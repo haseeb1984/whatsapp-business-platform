@@ -1,0 +1,138 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AssistedOnboardingRequest;
+use App\Models\OnboardingPackage;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AssistedOnboardingFlowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_public_request_captures_one_time_package_snapshot_without_collecting_payment(): void
+    {
+        $package = $this->package();
+        $this->get('/onboarding-pricing')->assertOk();
+        $this->get('/assisted-onboarding')->assertOk();
+
+        $this->from('/assisted-onboarding')->post('/assisted-onboarding', [
+            'package_id' => $package->id,
+            'contact_name' => 'Business Contact',
+            'business_name' => 'Example Retail',
+            'email' => 'contact@example.test',
+            'phone' => '+923001234567',
+            'business_type' => 'retail',
+            'requirements' => 'Catalog and order automation',
+            'consent_to_contact' => true,
+        ])->assertRedirect('/assisted-onboarding')->assertSessionHas('success');
+
+        $request = AssistedOnboardingRequest::query()->firstOrFail();
+        $this->assertSame($package->id, $request->onboarding_package_id);
+        $this->assertSame('Standard', $request->package_name_snapshot);
+        $this->assertSame('3500.00', $request->setup_fee_snapshot);
+        $this->assertSame('PKR', $request->currency_snapshot);
+        $this->assertSame('requested', $request->status);
+        $this->assertSame('pending', $request->payment_status);
+        $this->assertTrue($request->consent_to_contact);
+
+        $package->update(['name' => 'Renamed package', 'price' => 9000, 'currency' => 'USD']);
+        $request->refresh();
+        $this->assertSame('Standard', $request->package_name_snapshot);
+        $this->assertSame('3500.00', $request->setup_fee_snapshot);
+        $this->assertSame('PKR', $request->currency_snapshot);
+    }
+
+    public function test_inactive_package_and_missing_contact_consent_are_rejected(): void
+    {
+        $package = $this->package();
+        $package->update(['is_active' => false]);
+
+        $payload = [
+            'package_id' => $package->id,
+            'contact_name' => 'Business Contact',
+            'business_name' => 'Example Retail',
+            'email' => 'contact@example.test',
+            'phone' => '+923001234567',
+            'business_type' => 'retail',
+            'consent_to_contact' => true,
+        ];
+        $this->post('/assisted-onboarding', $payload)->assertSessionHasErrors('package_id');
+        $this->assertDatabaseCount('assisted_onboarding_requests', 0);
+
+        $active = $this->package('complete');
+        unset($payload['consent_to_contact']);
+        $payload['package_id'] = $active->id;
+        $this->post('/assisted-onboarding', $payload)->assertSessionHasErrors('consent_to_contact');
+        $this->assertDatabaseCount('assisted_onboarding_requests', 0);
+    }
+
+    public function test_only_platform_owner_can_manage_assisted_request_status_and_manual_payment_record(): void
+    {
+        $package = $this->package();
+        $request = AssistedOnboardingRequest::query()->create([
+            'onboarding_package_id' => $package->id,
+            'package_name_snapshot' => $package->name,
+            'setup_fee_snapshot' => $package->price,
+            'currency_snapshot' => $package->currency,
+            'contact_name' => 'Business Contact',
+            'business_name' => 'Example Retail',
+            'email' => 'contact@example.test',
+            'phone' => '+923001234567',
+            'business_type' => 'retail',
+            'consent_to_contact' => true,
+            'status' => 'requested',
+            'payment_status' => 'pending',
+        ]);
+
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $this->actingAs($admin)->put('/platform/assisted-onboarding/'.$request->id, [
+            'status' => 'reviewing',
+            'payment_status' => 'paid',
+            'internal_notes' => 'Payment recorded manually after confirmation.',
+            'scheduled_at' => null,
+        ])->assertRedirect();
+
+        $request->refresh();
+        $this->assertSame('reviewing', $request->status);
+        $this->assertSame('paid', $request->payment_status);
+        $this->assertSame('Payment recorded manually after confirmation.', $request->internal_notes);
+        $this->assertNull($request->completed_at);
+
+        $ordinary = $this->user('ordinary@example.test');
+        $this->actingAs($ordinary)->put('/platform/assisted-onboarding/'.$request->id, [
+            'status' => 'completed',
+            'payment_status' => 'waived',
+            'internal_notes' => null,
+            'scheduled_at' => null,
+        ])->assertForbidden();
+    }
+
+    private function package(string $slug = 'standard'): OnboardingPackage
+    {
+        return OnboardingPackage::query()->create([
+            'name' => $slug === 'standard' ? 'Standard' : ucfirst($slug),
+            'slug' => $slug,
+            'description' => 'Assisted setup package',
+            'price' => $slug === 'standard' ? 3500 : 5000,
+            'currency' => 'PKR',
+            'features' => ['Setup'],
+            'is_active' => true,
+            'sort_order' => 10,
+        ]);
+    }
+
+    private function user(string $email): User
+    {
+        $user = User::query()->create([
+            'name' => 'Platform User',
+            'email' => $email,
+            'password' => 'StrongPassword123',
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        return $user;
+    }
+}
