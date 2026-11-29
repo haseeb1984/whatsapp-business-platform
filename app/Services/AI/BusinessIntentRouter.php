@@ -114,7 +114,7 @@ class BusinessIntentRouter
             $lines[] = $line;
         }
 
-        return new BusinessIntentResult('answered', implode("\\n", $lines), $includePrices ? 'product_pricing' : 'product_catalog');
+        return new BusinessIntentResult('answered', implode("\n", $lines), $includePrices ? 'product_pricing' : 'product_catalog');
     }
 
     private function services(bool $includePrices, string $language): BusinessIntentResult
