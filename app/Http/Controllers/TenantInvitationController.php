@@ -59,6 +59,7 @@ class TenantInvitationController extends Controller
 
         $tenant = $invitation->tenant()->firstOrFail();
         Notification::route('mail', $email)->notify(new TenantStaffInvitation(
+            $tenant->id,
             $tenant->name,
             $request->user()->name,
             $invitation->role,
