@@ -637,11 +637,13 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Record central Meta Developer App vs client-owned WABA ownership and client-side Meta billing requirement.
 - [x] Record free self-service and one-time assisted onboarding packages (PKR 2,000 / 3,500 / 5,000) with Platform Owner-managed catalog requirement.
 - [x] Implement tenant-scoped encrypted Groq credential storage, settings UI, test-connection flow and tenant-specific provider routing (automated regression tests still pending).
-- [ ] Implement tenant-scoped encrypted SMTP settings, safe per-tenant mail transport, test-email flow and queued-job isolation.
-- [ ] Implement configurable onboarding package catalog in Platform Owner dashboard and public pricing/registration display.
+- [x] Implement tenant-scoped encrypted SMTP settings, self-service settings UI, and a rate-limited test-email flow to the signed-in user.
+- [ ] Route all tenant-originated transactional/queued email through tenant-specific transports and add queue tenant-context isolation tests.
+- [x] Implement database-backed onboarding package defaults, Platform Owner editing screen, and public one-time onboarding pricing page.
+- [ ] Connect package selection to assisted onboarding requests and immutable one-time fee snapshots; payment collection remains disabled.
 - [ ] Implement assisted setup request/workflow, manual payment status, audit trail and access revocation.
 - [ ] Implement Meta Embedded Signup and verify WABA billing/payment ownership before live traffic.
 - [ ] Add cross-tenant secret isolation, provider routing, setup-fee and billing-state regression tests.
 - [ ] Run full CI and production-safe acceptance checks; do not enable payment gateway, paid provider usage or live WhatsApp traffic without approval.
 
-**Status:** Requirements/commercial documentation plus the first Groq BYOP code slice are committed on branch `feature/client-owned-integrations-onboarding-pricing`. The implementation checkboxes above remain open until code, UI, migrations and tests are verified. Groq now reads the encrypted key from the active tenant context and exposes save/test/remove controls. SMTP BYOP is not yet implemented. Existing per-tenant Google Calendar OAuth and manual WABA connection are already present; Embedded Signup and WABA billing ownership verification are not yet implemented.
+**Status:** Requirements/commercial documentation, tenant Groq settings, SMTP settings/test-email flow, and editable/public onboarding package catalog are committed on branch `feature/client-owned-integrations-onboarding-pricing`. The implementation checkboxes above remain open until code, UI, migrations and tests are verified. Groq reads the encrypted key from the active tenant context and exposes save/test/remove controls. SMTP credentials are encrypted per tenant and can be tested by sending a test message to the signed-in user; routing all product notifications/queued mail through tenant SMTP is still pending. Existing per-tenant Google Calendar OAuth and manual WABA connection are already present; Embedded Signup and WABA billing ownership verification are not yet implemented.
