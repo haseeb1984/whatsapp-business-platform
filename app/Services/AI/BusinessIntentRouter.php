@@ -5,6 +5,7 @@ namespace App\Services\AI;
 use App\Models\BusinessHoliday;
 use App\Models\BusinessHour;
 use App\Models\BusinessProfile;
+use App\Models\Product;
 use App\Models\Service;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -27,7 +28,9 @@ class BusinessIntentRouter
             '/\b(kitnay ka|kitnay ki|kitne ka|kitne ki|qeemat kya|price kya|rate kya|charges kitne)\b/u',
             '/(قیمت|کتنے|کتنی|فیس|چارجز|دام)/u',
         ])) {
-            return $this->services(true, $language);
+            return in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
+                ? $this->products(true, $language)
+                : $this->services(true, $language);
         }
 
         if ($this->matches($message, [
@@ -35,7 +38,9 @@ class BusinessIntentRouter
             '/\b(kya services|konsi service|kaun si service|konsi services|kon kon si|kya kya|services hain|kya offer)\b/u',
             '/(سروس|سروسز|خدمات|کون سی سہولت|کون سی سروسز|کون کون سی سروسز|کیا سروسز ہیں|کیا کیا کرتے)/u',
         ])) {
-            return $this->services(false, $language);
+            return in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
+                ? $this->products(false, $language)
+                : $this->services(false, $language);
         }
 
         if ($this->matches($message, [
@@ -66,6 +71,41 @@ class BusinessIntentRouter
         }
 
         return false;
+    }
+
+
+    private function products(bool $includePrices, string $language): BusinessIntentResult
+    {
+        $products = Product::query()->where('active', true)->orderBy('name')->limit(12)->get();
+        if ($products->isEmpty()) {
+            return new BusinessIntentResult('not_handled', null, 'products_not_configured');
+        }
+
+        $heading = match ($language) {
+            'ur' => $includePrices ? 'ہماری موجودہ مصنوعات اور قیمتیں:' : 'ہماری دستیاب مصنوعات:',
+            'roman' => $includePrices ? 'Hamari mojooda products aur qeematain:' : 'Hamari available products:',
+            default => $includePrices ? 'Our current products and prices:' : 'Our available products:',
+        };
+        $lines = [$heading];
+
+        foreach ($products as $product) {
+            $line = $product->name;
+            if ($product->category) {
+                $line .= ' · '.$product->category;
+            }
+            if ($includePrices) {
+                $line .= ' — '.$product->price_amount.' '.$product->currency;
+            }
+            if ($product->track_inventory) {
+                $stock = (int) $product->stock_quantity;
+                $line .= $stock > 0
+                    ? ' · '.$this->copy($language, $stock.' in stock', 'اسٹاک میں '.$stock, 'stock mein '.$stock)
+                    : ' · '.$this->copy($language, 'out of stock', 'اسٹاک ختم', 'stock khatam');
+            }
+            $lines[] = $line;
+        }
+
+        return new BusinessIntentResult('answered', implode("\\n", $lines), $includePrices ? 'product_pricing' : 'product_catalog');
     }
 
     private function services(bool $includePrices, string $language): BusinessIntentResult
