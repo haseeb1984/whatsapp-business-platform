@@ -1,0 +1,81 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Product;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class ProductTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_business_admin_can_create_update_and_remove_a_product(): void
+    {
+        [$user, $tenant] = $this->workspace('products-admin@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $payload = [
+            'sku' => 'SKU-100',
+            'name' => 'Black Sneakers',
+            'category' => 'Footwear',
+            'description' => 'Everyday shoes',
+            'price_amount' => '4500.00',
+            'currency' => 'PKR',
+            'track_inventory' => true,
+            'stock_quantity' => 12,
+            'low_stock_threshold' => 3,
+            'active' => true,
+        ];
+
+        $this->post('/business/products', $payload)->assertRedirect();
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $this->assertSame(12, $product->stock_quantity);
+        $this->assertTrue($product->track_inventory);
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'name' => 'Black Running Sneakers', 'stock_quantity' => 8])->assertRedirect();
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'name' => 'Black Running Sneakers', 'stock_quantity' => 8]);
+
+        $this->delete('/business/products/'.$product->id)->assertRedirect();
+        $this->assertDatabaseMissing('products', ['id' => $product->id]);
+    }
+
+    public function test_products_are_isolated_between_tenants_and_foreign_products_are_not_mutable(): void
+    {
+        [$userA, $tenantA] = $this->workspace('products-a@example.test');
+        [, $tenantB] = $this->workspace('products-b@example.test');
+        $foreign = TenantContext::runForTenant($tenantB->id, fn () => Product::query()->create($this->attributes('Private Tenant B Product')));
+
+        $this->assertSame(0, TenantContext::runForTenant($tenantA->id, fn () => Product::query()->count()));
+        $this->actingAs($userA)->withSession(['current_tenant_id' => $tenantA->id]);
+        $this->put('/business/products/'.$foreign->id, [...$this->attributes('Tampered'), 'price_amount' => '1'])->assertNotFound();
+        $this->delete('/business/products/'.$foreign->id)->assertNotFound();
+        $this->assertDatabaseHas('products', ['id' => $foreign->id, 'name' => 'Private Tenant B Product']);
+    }
+
+    public function test_staff_cannot_manage_products_and_inventory_is_validated(): void
+    {
+        [$user] = $this->workspace('products-staff@example.test', 'staff');
+        $this->actingAs($user)->get('/business/products')->assertForbidden();
+        $this->post('/business/products', $this->attributes('Invalid stock') + ['track_inventory' => true, 'stock_quantity' => -1])
+            ->assertForbidden();
+    }
+
+    private function attributes(string $name): array
+    {
+        return ['sku' => null, 'name' => $name, 'category' => null, 'description' => null,
+            'price_amount' => '100.00', 'currency' => 'PKR', 'track_inventory' => false,
+            'stock_quantity' => null, 'low_stock_threshold' => 0, 'active' => true];
+    }
+
+    private function workspace(string $email, string $role = 'business_admin'): array
+    {
+        $user = User::query()->create(['name' => 'Product User', 'email' => $email, 'password' => 'StrongPassword123']);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $tenant = Tenant::query()->create(['name' => 'Product Workspace', 'slug' => str_replace(['@', '.'], '-', $email)]);
+        $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        return [$user, $tenant];
+    }
+}
