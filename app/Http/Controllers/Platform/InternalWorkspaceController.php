@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Http\Controllers\Platform;
+
+use App\Http\Controllers\Controller;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class InternalWorkspaceController extends Controller
+{
+    public function index(): Response
+    {
+        return Inertia::render('Platform/InternalWorkspace', [
+            'workspace' => Tenant::query()->where('is_internal', true)->first(['id', 'name', 'slug', 'status', 'created_at']),
+        ]);
+    }
+
+    public function store(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'business_name' => ['required', 'string', 'max:160'],
+            'owner_email' => ['required', 'email', 'max:255', 'exists:users,email'],
+            'timezone' => ['required', 'timezone'],
+        ]);
+
+        DB::transaction(function () use ($validated): void {
+            $workspace = Tenant::query()->where('is_internal', true)->lockForUpdate()->first();
+            abort_if($workspace, 409, 'The first-party workspace has already been provisioned.');
+
+            $owner = User::query()->where('email', mb_strtolower($validated['owner_email']))->lockForUpdate()->firstOrFail();
+            $baseSlug = Str::slug($validated['business_name']) ?: 'junction-systems';
+            $slug = $baseSlug;
+            $suffix = 2;
+            while (Tenant::query()->where('slug', $slug)->exists()) {
+                $slug = $baseSlug.'-'.$suffix++;
+            }
+
+            $workspace = new Tenant([
+                'name' => $validated['business_name'],
+                'slug' => $slug,
+                'status' => 'active',
+                'timezone' => $validated['timezone'],
+                'locale' => 'en',
+                'settings' => [],
+            ]);
+            $workspace->is_internal = true;
+            $workspace->save();
+
+            $workspace->users()->syncWithoutDetaching([
+                $owner->id => ['role' => 'business_admin', 'status' => 'active'],
+            ]);
+        });
+
+        return redirect()->route('platform.internal-workspace.index')->with('success', 'Junction Systems internal workspace provisioned.');
+    }
+}
