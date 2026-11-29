@@ -40,6 +40,8 @@ class OrderManagementTest extends TestCase
             ->where('orders.0.order_number', 'ORD-2026-0001')
             ->where('orders.0.items.0.product_name', 'Black Sneakers'));
 
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'processing'])->assertRedirect();
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertRedirect();
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'tenant_id' => $tenant->id, 'status' => 'fulfilled']);
         $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->fulfilled_at));
