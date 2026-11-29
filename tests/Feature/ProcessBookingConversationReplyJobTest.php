@@ -9,6 +9,7 @@ use App\Models\Message;
 use App\Models\Tenant;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Booking\BookingConversationHandler;
+use App\Services\Commerce\CommerceConversationHandler;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -45,14 +46,16 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
 
         $booking = Mockery::mock(BookingConversationHandler::class);
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
         $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
         $messenger = Mockery::mock(WhatsAppMessageService::class);
         $booking->shouldNotReceive('handle');
+        $commerce->shouldNotReceive('handle');
         $calendar->shouldNotReceive('confirm');
         $messenger->shouldNotReceive('sendText');
 
         (new ProcessBookingConversationReply($other->id, $conversation->id, $inbound->id))
-            ->handle($booking, $calendar, $messenger);
+            ->handle($booking, $commerce, $calendar, $messenger);
 
         $this->assertDatabaseCount('messages', 1);
         $this->assertFalse(app()->bound(TenantContext::class), 'A completed booking job must not leak tenant context.');
