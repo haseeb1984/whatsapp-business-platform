@@ -1,16 +1,16 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Http\\Client\\ConnectionException;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Crypt;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Validation\\ValidationException;
-use Inertia\\Inertia;
-use Inertia\\Response;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class AiProviderSettingsController extends Controller
 {
@@ -58,7 +58,7 @@ class AiProviderSettingsController extends Controller
                 ->get(rtrim((string) config('services.groq.base_url'), '/').'/models');
         } catch (ConnectionException) {
             throw ValidationException::withMessages(['groq' => 'Groq could not be reached. Check your network and try again.']);
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             throw ValidationException::withMessages(['groq' => 'The saved Groq credential could not be validated. Replace the key and try again.']);
         }
 
