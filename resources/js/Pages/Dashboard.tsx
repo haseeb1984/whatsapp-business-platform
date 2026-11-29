@@ -11,6 +11,8 @@ type PageProps = {
         upcoming_appointments: number;
         calendar_attention: number;
         active_services: number;
+        active_products: number;
+        orders: number;
         active_staff: number;
         pending_reminders: number;
     };
