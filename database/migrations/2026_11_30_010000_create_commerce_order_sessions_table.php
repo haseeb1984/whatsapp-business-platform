@@ -23,7 +23,7 @@ return new class extends Migration {
             $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
             $table->foreign(['tenant_id', 'conversation_id'])->references(['tenant_id', 'id'])->on('conversations')->cascadeOnDelete();
             $table->foreign(['tenant_id', 'product_id'])->references(['tenant_id', 'id'])->on('products')->restrictOnDelete();
-            $table->foreign(['tenant_id', 'order_id'])->references(['tenant_id', 'id'])->on('orders')->nullOnDelete();
+            $table->foreign(['tenant_id', 'order_id'])->references(['tenant_id', 'id'])->on('orders')->restrictOnDelete();
             $table->unique(['tenant_id', 'conversation_id']);
             $table->index(['tenant_id', 'state', 'expires_at']);
         });
