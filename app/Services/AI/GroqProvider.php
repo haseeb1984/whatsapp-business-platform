@@ -21,7 +21,7 @@ class GroqProvider implements AiProviderInterface
             $tenantSettings = app(TenantContext::class)->tenant()->settings ?? [];
             $encryptedKey = is_array($tenantSettings) ? ($tenantSettings['groq_api_key_encrypted'] ?? null) : null;
             if (is_string($encryptedKey) && $encryptedKey !== '') {
-                try { $apiKey = Crypt::decryptString($encryptedKey); } catch (\\Throwable) { $apiKey = null; }
+                try { $apiKey = Crypt::decryptString($encryptedKey); } catch (\Throwable) { $apiKey = null; }
             }
         }
         $model = config('services.groq.model');
