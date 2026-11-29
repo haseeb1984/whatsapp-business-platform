@@ -323,6 +323,7 @@ class DashboardController extends Controller
         ]);
 
         $query = Tenant::query()
+            ->where('is_internal', false)
             ->withCount('users')
             ->when($filters['q'] ?? null, fn ($builder, $term) => $builder->where(function ($search) use ($term): void {
                 $search->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%'])
