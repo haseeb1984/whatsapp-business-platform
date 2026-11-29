@@ -9,6 +9,16 @@ class BusinessToolAssistant
 {
     private const TOOLS = [
         [
+            'name' => 'list_products',
+            'description' => 'List active products or menu items from the current retail or restaurant workspace catalogue, including only configured price and tracked stock.',
+            'arguments' => [],
+        ],
+        [
+            'name' => 'search_products',
+            'description' => 'Search the current retail or restaurant workspace product catalogue by product name, SKU or category. Return only active catalogue records and tracked stock values.',
+            'arguments' => ['query' => ['type' => 'string', 'min_length' => 2, 'max_length' => 100]],
+        ],
+        [
             'name' => 'list_services',
             'description' => 'List the active services and their configured prices and durations.',
             'arguments' => [],
