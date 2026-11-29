@@ -27,6 +27,7 @@ class Order extends Model
             'total_amount' => 'decimal:2',
             'placed_at' => 'immutable_datetime',
             'fulfilled_at' => 'immutable_datetime',
+            'stock_released_at' => 'immutable_datetime',
         ];
     }
 
