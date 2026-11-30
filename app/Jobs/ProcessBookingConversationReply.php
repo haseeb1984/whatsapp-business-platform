@@ -82,12 +82,17 @@ class ProcessBookingConversationReply implements ShouldQueue
                 $context['inbound']->id,
             );
 
+            // Calendar confirmation is a booking-only side effect. A retail
+            // commerce reply must never confirm or rewrite an unrelated
+            // pending appointment in the same conversation.
+            $handledByBooking = false;
             if ($reply === null) {
                 $reply = $booking->handle(
                     $context['conversation'],
                     $context['inbound']->body,
                     $context['inbound']->id,
                 );
+                $handledByBooking = $reply !== null;
             }
 
             if ($reply === null) {
@@ -105,7 +110,7 @@ class ProcessBookingConversationReply implements ShouldQueue
                 ? Appointment::query()->find($session->appointment_id)
                 : null;
 
-            if ($appointment && $appointment->status === 'pending_hold') {
+            if ($handledByBooking && $appointment && $appointment->status === 'pending_hold') {
                 try {
                     $calendar->confirm($appointment->id);
                 } catch (Throwable) {
