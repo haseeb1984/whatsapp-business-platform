@@ -58,7 +58,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         $messenger->shouldReceive('sendText')->once()->with(
             Mockery::type(Conversation::class),
             'Your order has been placed.',
-            \\App\\Enums\\MessageActor::Automation,
+            \App\Enums\MessageActor::Automation,
             $inbound->id,
         );
 
