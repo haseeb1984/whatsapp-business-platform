@@ -109,7 +109,12 @@ class InternalWorkspaceTest extends TestCase
         ])->assertRedirect(route('platform.internal-workspace.index'));
 
         $workspace = Tenant::query()->where('internal_key', 'junction-systems')->firstOrFail();
-        $this->assertTrue($workspace->is_internal);\n        $this->assertSame('professional_services', $workspace->business_type);
+        $this->assertTrue($workspace->is_internal);
+        $this->assertSame('professional_services', $workspace->business_type);
+        $this->assertDatabaseMissing('tenant_user', [
+            'tenant_id' => $workspace->id,
+            'user_id' => $admin->id,
+        ]);
         $this->assertDatabaseHas('tenant_user', [
             'tenant_id' => $workspace->id,
             'user_id' => $owner->id,
