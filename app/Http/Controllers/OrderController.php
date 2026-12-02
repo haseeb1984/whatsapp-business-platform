@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Services\Commerce\OrderActivityNotificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,6 +46,7 @@ class OrderController extends Controller
         $validated = $request->validate([
             'status' => ['required', Rule::in(['pending', 'confirmed', 'processing', 'fulfilled', 'cancelled'])],
         ]);
+        $previousStatus = $order->status;
 
         DB::transaction(function () use ($order, $validated): void {
             $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
@@ -82,6 +84,11 @@ class OrderController extends Controller
                 'fulfilled_at' => $validated['status'] === 'fulfilled' ? ($lockedOrder->fulfilled_at ?? now()) : null,
             ])->save();
         });
+
+        if ($previousStatus !== $validated['status']) {
+            $updatedOrder = Order::query()->findOrFail($order->id);
+            app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
+        }
 
         return back()->with('success', 'Order status updated.');
     }
