@@ -50,6 +50,9 @@ class WhatsAppConnectionTest extends TestCase
             'https://graph.facebook.com/v24.0/987654321098765/phone_numbers*' => Http::response([
                 'data' => [['id' => '123456789012345']],
             ], 200),
+            'https://graph.facebook.com/v24.0/987654321098765/subscribed_apps' => Http::response([
+                'success' => true,
+            ], 200),
         ]);
 
         [$user, $tenant] = $this->workspace('wa-verify@example.test');
