@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\Product;
 use App\Services\Commerce\OrderActivityNotificationService;
+use App\Services\Commerce\OrderCustomerStatusNotificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -88,6 +89,7 @@ class OrderController extends Controller
         if ($previousStatus !== $validated['status']) {
             $updatedOrder = Order::query()->findOrFail($order->id);
             app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
+            app(OrderCustomerStatusNotificationService::class)->notify($updatedOrder);
         }
 
         return back()->with('success', 'Order status updated.');
