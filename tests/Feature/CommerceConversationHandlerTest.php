@@ -28,6 +28,7 @@ class CommerceConversationHandlerTest extends TestCase
                 $handler->handle($conversation, 'order', 'wamid-order-start'),
                 $handler->handle($conversation, '1', 'wamid-order-product'),
                 $handler->handle($conversation, '2', 'wamid-order-quantity'),
+                $handler->handle($conversation, 'DONE', 'wamid-order-done'),
                 $handler->handle($conversation, 'House 12, Street 4, Karachi', 'wamid-order-address'),
                 $handler->handle($conversation, 'YES', 'wamid-order-confirm'),
                 $handler->handle($conversation, 'YES', 'wamid-order-confirm'),
@@ -36,10 +37,11 @@ class CommerceConversationHandlerTest extends TestCase
 
         $this->assertStringContainsString('Available products:', $replies[0]);
         $this->assertStringContainsString('How many', $replies[1]);
-        $this->assertStringContainsString('delivery address', $replies[2]);
-        $this->assertStringContainsString('Reply YES', $replies[3]);
-        $this->assertStringContainsString('order has been placed', $replies[4]);
-        $this->assertSame($replies[4], $replies[5]);
+        $this->assertStringContainsString('DONE', $replies[2]);
+        $this->assertStringContainsString('delivery address', $replies[3]);
+        $this->assertStringContainsString('Reply YES', $replies[4]);
+        $this->assertStringContainsString('order has been placed', $replies[5]);
+        $this->assertSame($replies[5], $replies[6]);
 
         $this->assertDatabaseCount('orders', 1);
         $this->assertDatabaseHas('orders', [
@@ -61,6 +63,37 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertNotNull($session->order_id);
     }
 
+    public function test_customer_can_add_multiple_products_to_one_cart_and_stock_is_deducted(): void
+    {
+        [$tenant,$conversation,$first]=$this->retailConversation('commerce-multi-cart');
+        $second=TenantContext::runForTenant($tenant->id,fn()=>Product::query()->create([
+            'sku'=>'SKU-SECOND','name'=>'Second Product','price_amount'=>'500.00','currency'=>'PKR',
+            'track_inventory'=>true,'stock_quantity'=>5,'active'=>true,
+        ]));
+        $replies=TenantContext::runForTenant($tenant->id,function() use($conversation): array {
+            $h=app(CommerceConversationHandler::class);
+            return [
+                $h->handle($conversation,'order','wamid-multi-start'),
+                $h->handle($conversation,'1','wamid-multi-p1'),
+                $h->handle($conversation,'2','wamid-multi-q1'),
+                $h->handle($conversation,'2','wamid-multi-p2'),
+                $h->handle($conversation,'3','wamid-multi-q2'),
+                $h->handle($conversation,'DONE','wamid-multi-done'),
+                $h->handle($conversation,'House 20, Karachi','wamid-multi-address'),
+                $h->handle($conversation,'YES','wamid-multi-confirm'),
+            ];
+        });
+        $this->assertStringContainsString('Added Test Product x 2',$replies[2]);
+        $this->assertStringContainsString('Added Second Product x 3',$replies[4]);
+        $this->assertStringContainsString('Subtotal: 3500.00 PKR',$replies[6]);
+        $this->assertStringContainsString('order has been placed',$replies[7]);
+        $this->assertDatabaseCount('orders',1);
+        $this->assertDatabaseCount('order_items',2);
+        $this->assertDatabaseHas('products',['id'=>$first->id,'stock_quantity'=>8]);
+        $this->assertDatabaseHas('products',['id'=>$second->id,'stock_quantity'=>2]);
+        $this->assertDatabaseHas('orders',['tenant_id'=>$tenant->id,'subtotal_amount'=>'3500.00']);
+    }
+
     public function test_stock_is_checked_again_at_confirmation_to_prevent_overselling(): void
     {
         [$tenant, $conversation, $product] = $this->retailConversation('commerce-stock-race');
@@ -70,6 +103,7 @@ class CommerceConversationHandlerTest extends TestCase
             $handler->handle($conversation, 'order', 'wamid-race-start');
             $handler->handle($conversation, '1', 'wamid-race-product');
             $handler->handle($conversation, '2', 'wamid-race-quantity');
+            $handler->handle($conversation, 'DONE', 'wamid-race-done');
             $handler->handle($conversation, 'House 12, Street 4, Karachi', 'wamid-race-address');
 
             $product->refresh()->forceFill(['stock_quantity' => 1])->save();
@@ -91,13 +125,14 @@ class CommerceConversationHandlerTest extends TestCase
                 $handler->handle($conversation, 'Mujhe order dena hai', 'wamid-roman-start'),
                 $handler->handle($conversation, '1', 'wamid-roman-product'),
                 $handler->handle($conversation, '1', 'wamid-roman-quantity'),
+                $handler->handle($conversation, 'DONE', 'wamid-roman-done'),
                 $handler->handle($conversation, 'House 9, Karachi', 'wamid-roman-address'),
                 $handler->handle($conversation, 'Haan', 'wamid-roman-confirm'),
             ];
         });
 
         $this->assertStringContainsString('Available products:', $replies[0]);
-        $this->assertStringContainsString('order has been placed', $replies[4]);
+        $this->assertStringContainsString('order has been placed', $replies[5]);
         $this->assertDatabaseCount('orders', 1);
     }
 
