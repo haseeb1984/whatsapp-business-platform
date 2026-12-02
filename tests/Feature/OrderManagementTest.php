@@ -63,6 +63,11 @@ class OrderManagementTest extends TestCase
         ]));
 
         Notification::fake();
+        $customerNotifier = \Mockery::mock(OrderCustomerStatusNotificationService::class);
+        $customerNotifier->shouldReceive('notify')->once()->with(\Mockery::on(
+            fn (Order $updatedOrder): bool => $updatedOrder->id === $order->id && $updatedOrder->status === 'confirmed',
+        ));
+        $this->app->instance(OrderCustomerStatusNotificationService::class, $customerNotifier);
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
