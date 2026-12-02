@@ -1,19 +1,20 @@
 <?php
 
-namespace App\Http\Controllers;
+namespace App\\Http\\Controllers;
 
-use App\Support\Tenancy\TenantContext;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Inertia\Inertia;
-use Inertia\Response;
+use App\\Support\\Tenancy\\TenantContext;
+use Illuminate\\Http\\RedirectResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\DB;
+use Inertia\\Inertia;
+use Inertia\\Response;
 
 class NotificationPreferencesController extends Controller
 {
     private const DEFAULTS = [
         'email_conversation_assignments' => true,
         'email_handover_requests' => true,
+        'email_order_activity' => true,
     ];
 
     public function edit(Request $request): Response
@@ -28,12 +29,13 @@ class NotificationPreferencesController extends Controller
         $validated = $request->validate([
             'email_conversation_assignments' => ['required', 'boolean'],
             'email_handover_requests' => ['required', 'boolean'],
+            'email_order_activity' => ['required', 'boolean'],
         ]);
 
-        $preferences = [
-            'email_conversation_assignments' => filter_var($validated['email_conversation_assignments'], FILTER_VALIDATE_BOOLEAN),
-            'email_handover_requests' => filter_var($validated['email_handover_requests'], FILTER_VALIDATE_BOOLEAN),
-        ];
+        $preferences = [];
+        foreach (array_keys(self::DEFAULTS) as $key) {
+            $preferences[$key] = filter_var($validated[$key], FILTER_VALIDATE_BOOLEAN);
+        }
 
         DB::table('tenant_user')
             ->where('tenant_id', app(TenantContext::class)->id())
@@ -47,9 +49,7 @@ class NotificationPreferencesController extends Controller
         return back()->with('success', 'Notification preferences updated.');
     }
 
-    /**
-     * @return array<string, bool>
-     */
+    /** @return array<string, bool> */
     private function preferences(int $userId): array
     {
         $stored = DB::table('tenant_user')
@@ -65,9 +65,11 @@ class NotificationPreferencesController extends Controller
             $stored = [];
         }
 
-        return [
-            'email_conversation_assignments' => (bool) ($stored['email_conversation_assignments'] ?? self::DEFAULTS['email_conversation_assignments']),
-            'email_handover_requests' => (bool) ($stored['email_handover_requests'] ?? self::DEFAULTS['email_handover_requests']),
-        ];
+        $preferences = [];
+        foreach (self::DEFAULTS as $key => $default) {
+            $preferences[$key] = (bool) ($stored[$key] ?? $default);
+        }
+
+        return $preferences;
     }
 }
