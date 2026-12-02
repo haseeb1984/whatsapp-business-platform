@@ -29,7 +29,7 @@ class InternalWorkspaceController extends Controller
             'timezone' => ['required', 'timezone'],
         ]);
 
-        DB::transaction(function () use ($validated): void {
+        try {\n            DB::transaction(function () use ($validated): void {
             $workspace = Tenant::query()->where('internal_key', 'junction-systems')->lockForUpdate()->first();
             abort_if($workspace, 409, 'The first-party workspace has already been provisioned.');
 
@@ -42,7 +42,7 @@ class InternalWorkspaceController extends Controller
             }
 
             $workspace = new Tenant([
-                'name' => $validated['business_name'],
+                'name' => $validated['business_name'],\n                'business_type' => 'professional_services',
                 'slug' => $slug,
                 'status' => 'active',
                 'timezone' => $validated['timezone'],
