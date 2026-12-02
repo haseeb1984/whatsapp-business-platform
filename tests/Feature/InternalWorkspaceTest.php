@@ -1,15 +1,15 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Models\Tenant;
-use App\Models\User;
-use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Inertia\Testing\AssertableInertia as Assert;
-use Tests\TestCase;
+use App\\Models\\Tenant;
+use App\\Models\\User;
+use Illuminate\\Database\\QueryException;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Str;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Inertia\\Testing\\AssertableInertia as Assert;
+use Tests\\TestCase;
 
 class InternalWorkspaceTest extends TestCase
 {
@@ -27,7 +27,7 @@ class InternalWorkspaceTest extends TestCase
             $internal->status = 'suspended';
             $internal->save();
             $this->fail('Internal workspace suspension should be rejected.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
             $this->assertSame(409, $exception->getStatusCode());
         }
 
@@ -36,7 +36,7 @@ class InternalWorkspaceTest extends TestCase
             $internal->is_internal = false;
             $internal->save();
             $this->fail('Internal marker removal should be rejected.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
             $this->assertSame(409, $exception->getStatusCode());
         }
 
@@ -45,7 +45,7 @@ class InternalWorkspaceTest extends TestCase
             $internal->internal_key = null;
             $internal->save();
             $this->fail('Internal workspace key changes should be rejected.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
             $this->assertSame(409, $exception->getStatusCode());
         }
 
@@ -53,7 +53,7 @@ class InternalWorkspaceTest extends TestCase
         try {
             $internal->delete();
             $this->fail('Internal workspace deletion should be rejected.');
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
             $this->assertSame(409, $exception->getStatusCode());
         }
 
@@ -135,27 +135,30 @@ class InternalWorkspaceTest extends TestCase
         $this->actingAs($nonOwner)->get('/platform/internal-workspace')->assertForbidden();
     }
 
-
     public function test_database_rejects_a_second_internal_workspace_even_if_model_events_are_bypassed(): void
     {
         $this->internalWorkspace();
 
         try {
-            DB::table('tenants')->insert([
-                'id' => (string) Str::uuid(),
-                'name' => 'Duplicate Internal Workspace',
-                'slug' => 'duplicate-internal-workspace',
-                'is_internal' => true,
-                'status' => 'active',
-                'timezone' => 'UTC',
-                'locale' => 'en',
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            DB::transaction(function (): void {
+                DB::table('tenants')->insert([
+                    'id' => (string) Str::uuid(),
+                    'name' => 'Duplicate Internal Workspace',
+                    'slug' => 'duplicate-internal-workspace',
+                    'is_internal' => true,
+                    'status' => 'active',
+                    'timezone' => 'UTC',
+                    'locale' => 'en',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            });
             $this->fail('The database should enforce a single internal workspace.');
         } catch (QueryException) {
-            $this->assertSame(1, Tenant::query()->where('is_internal', true)->count());
+            // The nested transaction rolls back to a savepoint on PostgreSQL.
         }
+
+        $this->assertSame(1, Tenant::query()->where('is_internal', true)->count());
     }
 
     private function internalWorkspace(): Tenant
