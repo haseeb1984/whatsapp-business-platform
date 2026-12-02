@@ -62,7 +62,7 @@ class NotificationInboxController extends Controller
     private function safeInternalUrl(mixed $url): ?string
     {
         if (! is_string($url) || ! str_starts_with($url, '/') || str_starts_with($url, '//')
-            || str_contains($url, '\\\\') || parse_url($url, PHP_URL_SCHEME) !== null
+            || str_contains($url, '\\') || parse_url($url, PHP_URL_SCHEME) !== null
             || parse_url($url, PHP_URL_HOST) !== null) {
             return null;
         }
