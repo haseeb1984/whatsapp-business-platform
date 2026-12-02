@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\TestCase;
@@ -139,10 +141,16 @@ class InternalWorkspaceTest extends TestCase
         $this->internalWorkspace();
 
         try {
-            Tenant::query()->create([
+            DB::table('tenants')->insert([
+                'id' => (string) Str::uuid(),
                 'name' => 'Duplicate Internal Workspace',
                 'slug' => 'duplicate-internal-workspace',
                 'is_internal' => true,
+                'status' => 'active',
+                'timezone' => 'UTC',
+                'locale' => 'en',
+                'created_at' => now(),
+                'updated_at' => now(),
             ]);
             $this->fail('The database should enforce a single internal workspace.');
         } catch (QueryException) {
