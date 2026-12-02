@@ -6,6 +6,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\ConversationAssignedNotification;
 use App\Notifications\ConversationHandoverNotification;
+use App\Notifications\OrderActivityNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -70,6 +71,35 @@ class NotificationInboxTest extends TestCase
         $this->post('/business/notifications/read-all')->assertRedirect();
         $this->assertNotNull($user->notifications()->findOrFail($tenantANotification->id)->read_at);
         $this->assertNull($user->notifications()->findOrFail($tenantBNotification->id)->read_at);
+    }
+
+
+    public function test_order_notifications_show_status_and_order_link_in_the_active_workspace_inbox(): void
+    {
+        $user = $this->user('inbox-order@example.test');
+        $tenant = $this->tenant('inbox-order-workspace');
+        $tenant->users()->attach($user->id, [
+            'role' => 'business_admin',
+            'status' => 'active',
+        ]);
+
+        Notification::sendNow($user, new OrderActivityNotification(
+            $tenant->id,
+            'order-123',
+            'JWA-261202-ABC123',
+            'updated',
+            'confirmed',
+        ));
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/business/notifications/inbox')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Business/Notifications/Inbox')
+                ->has('notifications', 1)
+                ->where('notifications.0.order_id', 'order-123')
+                ->where('notifications.0.status', 'confirmed')
+                ->where('notifications.0.url', route('business.orders.index')));
     }
 
     public function test_in_app_notifications_are_stored_even_when_email_delivery_is_disabled(): void
