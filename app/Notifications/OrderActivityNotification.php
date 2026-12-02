@@ -52,7 +52,7 @@ class OrderActivityNotification extends Notification implements ShouldQueue
             },
             'message' => $message,
             'status' => $this->status,
-            'url' => route('business.orders.index'),
+            'url' => '/business/orders',
         ];
     }
 }
