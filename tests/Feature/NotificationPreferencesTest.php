@@ -108,6 +108,34 @@ class NotificationPreferencesTest extends TestCase
         $this->assertSame([], $handover->via($user));
     }
 
+    public function test_order_activity_email_uses_only_the_active_tenant_smtp_and_member_preference(): void
+    {
+        [$user, $tenant] = $this->workspace('order-email-preferences');
+        $tenant->settings = ['smtp' => [
+            'host' => 'smtp.order.example.test',
+            'username' => 'orders@example.test',
+            'password_encrypted' => Crypt::encryptString('tenant-order-password'),
+            'from_address' => 'orders@example.test',
+            'from_name' => 'Order Workspace',
+        ]];
+        $tenant->save();
+
+        $notification = new OrderActivityNotification($tenant->id, 'order-id', 'JWA-ORDER-1', 'placed', 'pending');
+        $this->assertSame(['database', TenantMailChannel::class], $notification->via($user));
+
+        DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
+            ->update(['notification_preferences' => json_encode([
+                'email_order_activity' => false,
+            ], JSON_THROW_ON_ERROR)]);
+        $this->assertSame(['database'], $notification->via($user));
+
+        DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
+            ->update(['notification_preferences' => null]);
+        DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
+            ->update(['status' => 'suspended']);
+        $this->assertSame([], $notification->via($user));
+    }
+
     public function test_assignment_notification_is_sent_only_to_the_active_assignee(): void
     {
         Notification::fake();
