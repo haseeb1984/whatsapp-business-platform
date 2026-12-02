@@ -7,8 +7,10 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Notifications\OrderActivityNotification;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class OrderManagementTest extends TestCase
@@ -47,6 +49,32 @@ class OrderManagementTest extends TestCase
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertRedirect();
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'tenant_id' => $tenant->id, 'status' => 'fulfilled']);
         $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->fulfilled_at));
+    }
+
+
+    public function test_business_team_is_notified_when_order_status_changes_but_not_for_noop_updates(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-notify@example.test');
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'order_number' => 'ORD-NOTIFY-0001',
+            'status' => 'pending',
+            'total_amount' => '1200.00',
+            'currency' => 'PKR',
+        ]));
+
+        Notification::fake();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
+        Notification::assertSentTo($user, OrderActivityNotification::class, fn (OrderActivityNotification $notification): bool =>
+            $notification->tenantId === $tenant->id
+            && $notification->orderId === $order->id
+            && $notification->event === 'updated'
+            && $notification->status === 'confirmed'
+        );
+
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
+        Notification::assertSentToTimes($user, OrderActivityNotification::class, 1);
     }
 
     public function test_order_records_are_isolated_and_staff_cannot_manage_orders(): void
