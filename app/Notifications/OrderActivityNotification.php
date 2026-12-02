@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Notifications;
+namespace App\Notifications;
 
-use App\\Models\\Tenant;
-use App\\Notifications\\Channels\\TenantMailChannel;
-use Illuminate\\Bus\\Queueable;
-use Illuminate\\Contracts\\Queue\\ShouldQueue;
-use Illuminate\\Notifications\\Messages\\MailMessage;
-use Illuminate\\Notifications\\Notification;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\Tenant;
+use App\Notifications\Channels\TenantMailChannel;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+use Illuminate\Support\Facades\DB;
 
 class OrderActivityNotification extends Notification implements ShouldQueue
 {
