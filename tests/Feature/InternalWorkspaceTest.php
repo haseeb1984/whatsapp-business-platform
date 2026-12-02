@@ -135,6 +135,32 @@ class InternalWorkspaceTest extends TestCase
         $this->actingAs($nonOwner)->get('/platform/internal-workspace')->assertForbidden();
     }
 
+    public function test_database_blocks_bulk_suspension_marker_removal_and_deletion_of_internal_workspace(): void
+    {
+        $internal = $this->internalWorkspace();
+
+        foreach ([
+            fn () => DB::table('tenants')->where('id', $internal->id)->update(['status' => 'suspended']),
+            fn () => DB::table('tenants')->where('id', $internal->id)->update(['is_internal' => false]),
+            fn () => DB::table('tenants')->where('id', $internal->id)->update(['internal_key' => null]),
+            fn () => DB::table('tenants')->where('id', $internal->id)->delete(),
+        ] as $operation) {
+            try {
+                DB::transaction($operation);
+                $this->fail('The database should reject destructive bulk operations on the internal workspace.');
+            } catch (QueryException) {
+                // Each operation runs in its own transaction so PostgreSQL can recover after a trigger error.
+            }
+        }
+
+        $this->assertDatabaseHas('tenants', [
+            'id' => $internal->id,
+            'status' => 'active',
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+        ]);
+    }
+
     public function test_database_rejects_a_second_internal_workspace_even_if_model_events_are_bypassed(): void
     {
         $this->internalWorkspace();
