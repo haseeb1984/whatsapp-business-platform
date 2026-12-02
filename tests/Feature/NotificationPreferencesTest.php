@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Notifications\Channels\TenantMailChannel;
 use App\Notifications\ConversationAssignedNotification;
 use App\Notifications\ConversationHandoverNotification;
+use App\Notifications\OrderActivityNotification;
 use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
