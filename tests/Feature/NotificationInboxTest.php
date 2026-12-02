@@ -101,7 +101,7 @@ class NotificationInboxTest extends TestCase
                 ->has('notifications', 1)
                 ->where('notifications.0.order_id', 'order-123')
                 ->where('notifications.0.status', 'confirmed')
-                ->where('notifications.0.url', route('business.orders.index')));
+                ->where('notifications.0.url', '/business/orders'));
     }
 
     public function test_in_app_notifications_are_stored_even_when_email_delivery_is_disabled(): void
