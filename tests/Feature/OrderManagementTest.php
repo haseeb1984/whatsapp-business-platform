@@ -8,6 +8,7 @@ use App\Models\Product;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\OrderActivityNotification;
+use App\Services\Commerce\OrderCustomerStatusNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
