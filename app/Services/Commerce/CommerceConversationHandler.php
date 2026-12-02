@@ -23,6 +23,10 @@ class CommerceConversationHandler
             $session = CommerceOrderSession::query()->where('conversation_id', $conversation->id)->lockForUpdate()->first();
             if ($session && $session->last_inbound_message_id === $inboundMessageId) return $session->last_reply;
 
+            if (preg_match('/^\\s*(cancel\\s+(my\\s+)?order|order\\s+cancel|mera\\s+order\\s+cancel(\\s+kar(\\s+do|na))?)\\s*$/iu', $message) === 1) {
+                return $this->cancelLatestCustomerOrder($conversation);
+            }
+
             if (! $session || in_array($session->state, ['completed', 'cancelled', 'expired'], true)) {
                 if (! $this->isOrderIntent($message)) return null;
                 $session = CommerceOrderSession::query()->updateOrCreate(
@@ -145,6 +149,40 @@ class CommerceConversationHandler
         }
         $s->forceFill(['state'=>'completed','order_id'=>$order->id])->save();
         return 'Thank you! Your order has been placed. Order number: '.$order->order_number.'. The business will contact you to confirm delivery and payment. No payment has been collected.';
+    }
+
+    private function cancelLatestCustomerOrder(Conversation $conversation): string
+    {
+        $order = Order::query()
+            ->where('customer_id', $conversation->customer_id)
+            ->whereIn('status', ['pending', 'confirmed', 'processing'])
+            ->orderByDesc('placed_at')
+            ->orderByDesc('created_at')
+            ->lockForUpdate()
+            ->first();
+
+        if (! $order) {
+            return 'There is no recent order eligible for cancellation. Please contact the business team if you need help.';
+        }
+
+        if ($order->stock_released_at === null) {
+            foreach ($order->items()->lockForUpdate()->get() as $item) {
+                if (! $item->product_id || ! $item->inventory_deducted) {
+                    continue;
+                }
+
+                $product = Product::query()->lockForUpdate()->find($item->product_id);
+                if ($product) {
+                    $product->forceFill([
+                        'stock_quantity' => (int) ($product->stock_quantity ?? 0) + (int) $item->quantity,
+                    ])->save();
+                }
+            }
+        }
+
+        $order->forceFill(['status' => 'cancelled', 'stock_released_at' => $order->stock_released_at ?? now()])->save();
+
+        return 'Your order '.$order->order_number.' has been cancelled. Any reserved inventory has been released. Please contact the business team if you need further assistance.';
     }
 
     private function cartSummary(CommerceOrderSession $s): string
