@@ -148,6 +148,14 @@ class CommerceConversationHandler
             if($p->track_inventory) $p->decrement('stock_quantity',(int)$item->quantity);
         }
         $s->forceFill(['state'=>'completed','order_id'=>$order->id])->save();
+
+        DB::afterCommit(function () use ($order): void {
+            app(OrderActivityNotificationService::class)->notifyBusinessTeam(
+                Order::query()->findOrFail($order->id),
+                'placed',
+            );
+        });
+
         return 'Thank you! Your order has been placed. Order number: '.$order->order_number.'. The business will contact you to confirm delivery and payment. No payment has been collected.';
     }
 
@@ -181,6 +189,13 @@ class CommerceConversationHandler
         }
 
         $order->forceFill(['status' => 'cancelled', 'stock_released_at' => $order->stock_released_at ?? now()])->save();
+
+        DB::afterCommit(function () use ($order): void {
+            app(OrderActivityNotificationService::class)->notifyBusinessTeam(
+                Order::query()->findOrFail($order->id),
+                'cancelled',
+            );
+        });
 
         return 'Your order '.$order->order_number.' has been cancelled. Any reserved inventory has been released. Please contact the business team if you need further assistance.';
     }
