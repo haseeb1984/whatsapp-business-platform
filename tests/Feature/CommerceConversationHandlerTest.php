@@ -67,7 +67,7 @@ class CommerceConversationHandlerTest extends TestCase
     {
         [$tenant,$conversation,$first]=$this->retailConversation('commerce-multi-cart');
         $second=TenantContext::runForTenant($tenant->id,fn()=>Product::query()->create([
-            'sku'=>'SKU-SECOND','name'=>'Second Product','price_amount'=>'500.00','currency'=>'PKR',
+            'sku'=>'SKU-SECOND','name'=>'Zulu Second Product','price_amount'=>'500.00','currency'=>'PKR',
             'track_inventory'=>true,'stock_quantity'=>5,'active'=>true,
         ]));
         $replies=TenantContext::runForTenant($tenant->id,function() use($conversation): array {
