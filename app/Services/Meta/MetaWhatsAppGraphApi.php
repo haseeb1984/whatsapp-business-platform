@@ -64,6 +64,19 @@ class MetaWhatsAppGraphApi
             ]);
         }
 
+        // Subscribe the Junction Systems Meta app to this tenant's WABA so
+        // inbound messages and delivery-status webhooks are actually delivered.
+        $subscriptionResponse = Http::withToken($connection->access_token)
+            ->acceptJson()
+            ->timeout(10)
+            ->post("https://graph.facebook.com/{$version}/{$connection->waba_id}/subscribed_apps");
+
+        if (! $subscriptionResponse->successful() || $subscriptionResponse->json('success') !== true) {
+            throw ValidationException::withMessages([
+                'connection' => 'Meta verified the phone number but could not subscribe the Junction Systems app to this WhatsApp Business Account. Check whatsapp_business_management permissions and try again.',
+            ]);
+        }
+
         return $data;
     }
 
