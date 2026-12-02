@@ -222,6 +222,40 @@ class CommerceConversationHandlerTest extends TestCase
         Notification::assertNotSentTo($staff, OrderActivityNotification::class);
     }
 
+    public function test_retail_customer_can_check_their_latest_order_status_over_whatsapp(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-order-status');
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-STATUS-001',
+                'status' => 'processing',
+                'subtotal_amount' => '1500.00',
+                'total_amount' => '1500.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'track my order', 'wamid-order-status'));
+
+        $this->assertStringContainsString('JWA-STATUS-001', $reply);
+        $this->assertStringContainsString('being prepared', $reply);
+    }
+
+    public function test_order_status_request_without_an_order_returns_a_helpful_reply(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-no-order-status');
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'mera order kahan hai', 'wamid-no-order-status'));
+
+        $this->assertStringContainsString('could not find an order', strtolower($reply));
+        $this->assertDatabaseCount('orders', 0);
+    }
+
     public function test_order_flow_is_not_started_for_non_retail_businesses(): void
     {
         $tenant = Tenant::query()->create(['name' => 'Salon', 'slug' => 'commerce-salon', 'business_type' => 'salon_beauty']);
