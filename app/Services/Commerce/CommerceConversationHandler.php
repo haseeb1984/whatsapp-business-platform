@@ -27,6 +27,10 @@ class CommerceConversationHandler
                 return $this->cancelLatestCustomerOrder($conversation);
             }
 
+            if (preg_match('/^\\s*(order\\s+status|track\\s+(my\\s+)?order|where\\s+is\\s+(my\\s+)?order|mera\\s+order\\s+(kahan|kidhar)\\s+(hai|he)|order\\s+ka\\s+status)\\s*[?!.]*\\s*$/iu', $message) === 1) {
+                return $this->latestCustomerOrderStatus($conversation);
+            }
+
             if (! $session || in_array($session->state, ['completed', 'cancelled', 'expired'], true)) {
                 if (! $this->isOrderIntent($message)) return null;
                 $session = CommerceOrderSession::query()->updateOrCreate(
@@ -157,6 +161,31 @@ class CommerceConversationHandler
         });
 
         return 'Thank you! Your order has been placed. Order number: '.$order->order_number.'. The business will contact you to confirm delivery and payment. No payment has been collected.';
+    }
+
+    private function latestCustomerOrderStatus(Conversation $conversation): string
+    {
+        $order = Order::query()
+            ->where('customer_id', $conversation->customer_id)
+            ->orderByDesc('placed_at')
+            ->orderByDesc('created_at')
+            ->first();
+
+        if (! $order) {
+            return 'I could not find an order for this WhatsApp number yet. Send “order” to place one, or contact the business team for help.';
+        }
+
+        $status = match ($order->status) {
+            'pending' => 'received and awaiting business confirmation',
+            'confirmed' => 'confirmed by the business',
+            'processing' => 'being prepared',
+            'shipped' => 'shipped',
+            'fulfilled', 'completed' => 'completed',
+            'cancelled' => 'cancelled',
+            default => 'currently marked as '.$order->status,
+        };
+
+        return 'Your latest order '.$order->order_number.' is '.$status.'. If you need more details, reply to this message and the business team can assist.';
     }
 
     private function cancelLatestCustomerOrder(Conversation $conversation): string
