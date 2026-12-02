@@ -126,7 +126,7 @@ class CommerceConversationHandler
         $locked=[];
         foreach($items as $item) {
             $p=Product::query()->where('active',true)->lockForUpdate()->find($item->product_id);
-            if(!$p||($p->track_inventory&&(int)$p->stock_quantity<(int)$item->quantity)) return 'Sorry, a product in your cart is no longer available in the requested quantity. Please cancel or restart your order.';
+            if(!$p||($p->track_inventory&&(int)$p->stock_quantity<(int)$item->quantity)) return 'Sorry, a product in your cart is no longer in stock in the requested quantity. Please cancel or restart your order.';
             $locked[]=[$item,$p];
         }
         $currency=$locked[0][1]->currency; $total=0.0;
