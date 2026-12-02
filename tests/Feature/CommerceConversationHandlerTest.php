@@ -136,6 +136,54 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
     }
 
+    public function test_retail_customer_can_cancel_latest_pending_order_and_inventory_is_released_once(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-customer-cancel');
+
+        $order = TenantContext::runForTenant($tenant->id, function () use ($conversation, $product): Order {
+            $order = Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-CANCEL-001',
+                'status' => 'pending',
+                'subtotal_amount' => '2000.00',
+                'total_amount' => '2000.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'quantity' => 2,
+                'unit_price' => '1000.00',
+                'line_total' => '2000.00',
+                'inventory_deducted' => true,
+            ]);
+            $product->decrement('stock_quantity', 2);
+
+            return $order;
+        });
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'cancel order', 'wamid-customer-cancel-1'),
+                $handler->handle($conversation, 'cancel order', 'wamid-customer-cancel-2'),
+            ];
+        });
+
+        $this->assertStringContainsString('JWA-CANCEL-001 has been cancelled', $replies[0]);
+        $this->assertStringContainsString('no recent order eligible', strtolower($replies[1]));
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'cancelled',
+        ]);
+        $this->assertSame(10, TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->stock_quantity));
+        $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->stock_released_at));
+    }
+
     public function test_order_flow_is_not_started_for_non_retail_businesses(): void
     {
         $tenant = Tenant::query()->create(['name' => 'Salon', 'slug' => 'commerce-salon', 'business_type' => 'salon_beauty']);
