@@ -24,6 +24,15 @@ class NotificationInboxController extends Controller
                 'conversation_id' => isset($notification->data['conversation_id'])
                     ? (string) $notification->data['conversation_id']
                     : null,
+                'order_id' => isset($notification->data['order_id'])
+                    ? (string) $notification->data['order_id']
+                    : null,
+                'status' => isset($notification->data['status'])
+                    ? (string) $notification->data['status']
+                    : null,
+                'url' => isset($notification->data['url']) && is_string($notification->data['url'])
+                    ? $notification->data['url']
+                    : null,
                 'created_at' => $notification->created_at?->toIso8601String(),
                 'read_at' => $notification->read_at?->toIso8601String(),
             ])
