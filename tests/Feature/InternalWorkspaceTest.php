@@ -132,6 +132,23 @@ class InternalWorkspaceTest extends TestCase
         $this->actingAs($nonOwner)->get('/platform/internal-workspace')->assertForbidden();
     }
 
+
+    public function test_database_rejects_a_second_internal_workspace_even_if_model_events_are_bypassed(): void
+    {
+        $this->internalWorkspace();
+
+        try {
+            Tenant::query()->create([
+                'name' => 'Duplicate Internal Workspace',
+                'slug' => 'duplicate-internal-workspace',
+                'is_internal' => true,
+            ]);
+            $this->fail('The database should enforce a single internal workspace.');
+        } catch (QueryException) {
+            $this->assertSame(1, Tenant::query()->where('is_internal', true)->count());
+        }
+    }
+
     private function internalWorkspace(): Tenant
     {
         $tenant = new Tenant([
