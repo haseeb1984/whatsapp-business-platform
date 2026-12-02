@@ -184,6 +184,40 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->stock_released_at));
     }
 
+    public function test_order_activity_notifications_only_reach_active_business_admins_and_managers(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Notification Shop',
+            'slug' => 'commerce-order-notification',
+            'business_type' => 'retail',
+        ]);
+
+        [$admin, $manager, $staff, $order] = TenantContext::runForTenant($tenant->id, function () use ($tenant): array {
+            $admin = User::query()->create(['name' => 'Admin', 'email' => 'order-admin@example.test', 'password' => 'StrongPassword123']);
+            $manager = User::query()->create(['name' => 'Manager', 'email' => 'order-manager@example.test', 'password' => 'StrongPassword123']);
+            $staff = User::query()->create(['name' => 'Staff', 'email' => 'order-staff@example.test', 'password' => 'StrongPassword123']);
+            $tenant->users()->attach($admin->id, ['role' => 'business_admin', 'status' => 'active']);
+            $tenant->users()->attach($manager->id, ['role' => 'manager', 'status' => 'active']);
+            $tenant->users()->attach($staff->id, ['role' => 'staff', 'status' => 'active']);
+            $order = Order::query()->create([
+                'order_number' => 'JWA-NOTIFY-001',
+                'status' => 'pending',
+                'total_amount' => '1000.00',
+                'currency' => 'PKR',
+            ]);
+
+            return [$admin, $manager, $staff, $order];
+        });
+
+        Notification::fake();
+        TenantContext::runForTenant($tenant->id, fn () => app(OrderActivityNotificationService::class)
+            ->notifyBusinessTeam($order, 'placed'));
+
+        Notification::assertSentTo($admin, OrderActivityNotification::class);
+        Notification::assertSentTo($manager, OrderActivityNotification::class);
+        Notification::assertNotSentTo($staff, OrderActivityNotification::class);
+    }
+
     public function test_order_flow_is_not_started_for_non_retail_businesses(): void
     {
         $tenant = Tenant::query()->create(['name' => 'Salon', 'slug' => 'commerce-salon', 'business_type' => 'salon_beauty']);
