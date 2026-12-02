@@ -84,7 +84,7 @@ class CommerceConversationHandlerTest extends TestCase
             ];
         });
         $this->assertStringContainsString('Added Test Product x 2',$replies[2]);
-        $this->assertStringContainsString('Added Second Product x 3',$replies[4]);
+        $this->assertStringContainsString('Added Zulu Second Product x 3',$replies[4]);
         $this->assertStringContainsString('Subtotal: 3500.00 PKR',$replies[6]);
         $this->assertStringContainsString('order has been placed',$replies[7]);
         $this->assertDatabaseCount('orders',1);
