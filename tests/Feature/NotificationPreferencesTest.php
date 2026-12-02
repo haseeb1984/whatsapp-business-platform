@@ -33,7 +33,7 @@ class NotificationPreferencesTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('Business/Notifications/Index')
                 ->where('preferences.email_conversation_assignments', true)
-                ->where('preferences.email_handover_requests', true));
+                ->where('preferences.email_handover_requests', true)\n                ->where('preferences.email_order_activity', true));
 
         $this->put('/business/notifications', [
             'email_conversation_assignments' => false,
