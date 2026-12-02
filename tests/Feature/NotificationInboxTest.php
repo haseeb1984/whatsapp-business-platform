@@ -8,7 +8,9 @@ use App\Notifications\ConversationAssignedNotification;
 use App\Notifications\ConversationHandoverNotification;
 use App\Notifications\OrderActivityNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class NotificationInboxTest extends TestCase
@@ -119,6 +121,39 @@ class NotificationInboxTest extends TestCase
 
         $this->assertSame(1, $user->notifications()->count());
         $this->assertSame('conversation-no-email', $user->notifications()->firstOrFail()->data['conversation_id']);
+    }
+
+    public function test_notification_inbox_rejects_external_or_scriptable_order_links(): void
+    {
+        $user = $this->user('inbox-unsafe-link@example.test');
+        $tenant = $this->tenant('inbox-unsafe-link-workspace');
+        $tenant->users()->attach($user->id, [
+            'role' => 'business_admin',
+            'status' => 'active',
+        ]);
+
+        DB::table('notifications')->insert([
+            'id' => (string) Str::uuid(),
+            'type' => OrderActivityNotification::class,
+            'notifiable_type' => User::class,
+            'notifiable_id' => $user->id,
+            'data' => json_encode([
+                'tenant_id' => $tenant->id,
+                'order_id' => 'order-unsafe',
+                'status' => 'confirmed',
+                'url' => 'javascript:alert(1)',
+            ], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/business/notifications/inbox')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->has('notifications', 1)
+                ->where('notifications.0.order_id', 'order-unsafe')
+                ->where('notifications.0.url', null));
     }
 
     private function user(string $email): User
