@@ -30,9 +30,7 @@ class NotificationInboxController extends Controller
                 'status' => isset($notification->data['status'])
                     ? (string) $notification->data['status']
                     : null,
-                'url' => isset($notification->data['url']) && is_string($notification->data['url'])
-                    ? $notification->data['url']
-                    : null,
+                'url' => $this->safeInternalUrl($notification->data['url'] ?? null),
                 'created_at' => $notification->created_at?->toIso8601String(),
                 'read_at' => $notification->read_at?->toIso8601String(),
             ])
@@ -59,6 +57,17 @@ class NotificationInboxController extends Controller
             ->update(['read_at' => now()]);
 
         return back()->with('success', 'Notifications marked as read.');
+    }
+
+    private function safeInternalUrl(mixed $url): ?string
+    {
+        if (! is_string($url) || ! str_starts_with($url, '/') || str_starts_with($url, '//')
+            || str_contains($url, '\\\\') || parse_url($url, PHP_URL_SCHEME) !== null
+            || parse_url($url, PHP_URL_HOST) !== null) {
+            return null;
+        }
+
+        return $url;
     }
 
     private function forCurrentTenant(Request $request)
