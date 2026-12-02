@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services\\Commerce;
+namespace App\Services\Commerce;
 
-use App\\Models\\Order;
-use App\\Notifications\\OrderActivityNotification;
-use App\\Support\\Tenancy\\TenantContext;
+use App\Models\Order;
+use App\Notifications\OrderActivityNotification;
+use App\Support\Tenancy\TenantContext;
 
 class OrderActivityNotificationService
 {
