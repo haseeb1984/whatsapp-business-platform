@@ -38,6 +38,7 @@ class NotificationPreferencesTest extends TestCase
         $this->put('/business/notifications', [
             'email_conversation_assignments' => false,
             'email_handover_requests' => true,
+            'email_order_activity' => false,
         ])->assertRedirect()->assertSessionHas('success');
 
         $tenantAPreferences = json_decode(
@@ -51,6 +52,7 @@ class NotificationPreferencesTest extends TestCase
         $expectedPreferences = [
             'email_conversation_assignments' => false,
             'email_handover_requests' => true,
+            'email_order_activity' => false,
         ];
         ksort($tenantAPreferences);
         ksort($expectedPreferences);
@@ -66,6 +68,7 @@ class NotificationPreferencesTest extends TestCase
         $this->put('/business/notifications', [
             'email_conversation_assignments' => 'sometimes',
             'email_handover_requests' => true,
+            'email_order_activity' => true,
         ])->assertSessionHasErrors('email_conversation_assignments');
 
         $this->assertNull(DB::table('tenant_user')
@@ -93,6 +96,7 @@ class NotificationPreferencesTest extends TestCase
             ->update(['notification_preferences' => json_encode([
                 'email_conversation_assignments' => false,
                 'email_handover_requests' => true,
+                'email_order_activity' => true,
             ], JSON_THROW_ON_ERROR)]);
 
         $this->assertSame(['database'], $notification->via($user));
