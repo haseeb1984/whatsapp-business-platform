@@ -80,6 +80,30 @@ class MetaWhatsAppGraphApi
         return $data;
     }
 
+    public function registerPhoneNumber(WhatsAppConnection $connection, string $pin): void
+    {
+        $version = $this->configuredVersion();
+        if ($version === null) {
+            throw ValidationException::withMessages([
+                'embedded_signup' => 'Configure a valid META_GRAPH_API_VERSION before registering this phone number.',
+            ]);
+        }
+
+        $response = Http::withToken($connection->access_token)
+            ->acceptJson()
+            ->timeout(15)
+            ->post("https://graph.facebook.com/{$version}/{$connection->phone_number_id}/register", [
+                'messaging_product' => 'whatsapp',
+                'pin' => $pin,
+            ]);
+
+        if (! $response->successful() || $response->json('success') !== true) {
+            throw ValidationException::withMessages([
+                'embedded_signup' => 'Meta could not register this phone number for Cloud API. Check the six-digit PIN and complete the setup in WhatsApp Manager if needed.',
+            ]);
+        }
+    }
+
     public function listMessageTemplates(WhatsAppConnection $connection): array
     {
         $version = $this->configuredVersion();
