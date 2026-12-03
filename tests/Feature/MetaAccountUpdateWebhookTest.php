@@ -1,14 +1,14 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Jobs\\ProcessMetaWebhookEvent;
-use App\\Models\\Tenant;
-use App\\Models\\WebhookEvent;
-use App\\Models\\WhatsAppConnection;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Jobs\ProcessMetaWebhookEvent;
+use App\Models\Tenant;
+use App\Models\WebhookEvent;
+use App\Models\WhatsAppConnection;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class MetaAccountUpdateWebhookTest extends TestCase
 {
