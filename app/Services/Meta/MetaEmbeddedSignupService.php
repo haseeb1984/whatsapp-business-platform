@@ -87,12 +87,13 @@ class MetaEmbeddedSignupService
         return [$version, $appId, $appSecret];
     }
 
-    private function expiryFromResponse(mixed $expiresIn): \Illuminate\Support\Carbon
+    private function expiryFromResponse(mixed $expiresIn): \\Illuminate\\Support\\Carbon
     {
-        $seconds = is_numeric($expiresIn) && (int) $expiresIn > 0
-            ? (int) $expiresIn
-            : max(1, (int) config('services.meta.embedded_signup_token_lifetime_days', 60)) * 86400;
+        if (! is_numeric($expiresIn) || (int) $expiresIn < 1) {
+            throw ValidationException::withMessages([
+                'embedded_signup' => 'Meta did not return a valid token expiry. The connection was not saved; retry signup or review the Meta app configuration.',
+            ]);
+        }
 
-        return now()->addSeconds($seconds);
-    }
-}
+        return now()->addSeconds((int) $expiresIn);
+    }}
