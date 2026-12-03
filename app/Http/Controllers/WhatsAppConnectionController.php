@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppTemplate;
-use App\Services\Meta\MetaWhatsAppGraphApi;\nuse App\Services\Meta\MetaEmbeddedSignupService;\nuse Illuminate\Database\QueryException;\nuse Illuminate\Validation\ValidationException;
+use App\Services\Meta\MetaWhatsAppGraphApi;
+use App\Services\Meta\MetaEmbeddedSignupService;
+use Illuminate\Database\QueryException;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,7 +30,13 @@ class WhatsAppConnectionController extends Controller
                     'synced_at' => $template->synced_at?->toIso8601String(),
                 ],
             )->all(),
-            'embeddedSignup' => [\n                'available' => filled(config('services.meta.app_id')) && filled(config('services.meta.embedded_signup_config_id')) && filled(config('services.meta.app_secret')),\n                'appId' => config('services.meta.app_id'),\n                'configId' => config('services.meta.embedded_signup_config_id'),\n                'graphVersion' => config('services.meta.graph_api_version'),\n            ],\n            'connections' => WhatsAppConnection::query()->orderBy('created_at')->get()->map(
+            'embeddedSignup' => [
+                'available' => filled(config('services.meta.app_id')) && filled(config('services.meta.embedded_signup_config_id')) && filled(config('services.meta.app_secret')),
+                'appId' => config('services.meta.app_id'),
+                'configId' => config('services.meta.embedded_signup_config_id'),
+                'graphVersion' => config('services.meta.graph_api_version'),
+            ],
+            'connections' => WhatsAppConnection::query()->orderBy('created_at')->get()->map(
                 fn (WhatsAppConnection $connection): array => [
                     'id' => $connection->id,
                     'phone_number_id' => $connection->phone_number_id,
