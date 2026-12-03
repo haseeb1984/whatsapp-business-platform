@@ -11,6 +11,8 @@ type Connection = {
     verified_name: string | null;
     status: 'pending' | 'active' | 'disabled';
     verified_at: string | null;
+    access_token_expires_at: string | null;
+    token_refresh_failed_at: string | null;
 };
 type Template = { id: string; provider_template_id: string; name: string; language: string; category: string | null; status: string; synced_at: string | null };
 type EmbeddedSignup = { available: boolean; appId: string | null; configId: string | null; graphVersion: string | null };
@@ -164,7 +166,7 @@ export default function WhatsAppConnections() {
                     <h2 className="text-lg font-semibold text-slate-900">Configured phone numbers</h2>
                     {connections.length === 0 ? <p className="mt-4 text-sm text-slate-500">No WhatsApp connections configured.</p> : <ul className="mt-4 divide-y divide-slate-100">
                         {connections.map(connection => <li key={connection.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
-                            <div><p className="font-semibold text-slate-800">{connection.display_phone_number || connection.phone_number_id} <span className="text-sm font-normal text-slate-500">· {connection.status}</span></p><p className="text-sm text-slate-500">Phone ID: {connection.phone_number_id} · WABA: {connection.waba_id}</p>{connection.verified_name && <p className="text-sm text-slate-600">{connection.verified_name}</p>}</div>
+                            <div><p className="font-semibold text-slate-800">{connection.display_phone_number || connection.phone_number_id} <span className="text-sm font-normal text-slate-500">· {connection.status}</span></p><p className="text-sm text-slate-500">Phone ID: {connection.phone_number_id} · WABA: {connection.waba_id}</p>{connection.verified_name && <p className="text-sm text-slate-600">{connection.verified_name}</p>}{connection.access_token_expires_at && <p className="text-xs text-slate-500">Business token expires: {new Date(connection.access_token_expires_at).toLocaleDateString()}</p>}{connection.token_refresh_failed_at && <p className="text-xs font-medium text-amber-700">Automatic token refresh failed. Check Meta permissions and reconnect before expiry.</p>}</div>
                             <div className="flex gap-2">{connection.status === 'pending' && <button type="button" onClick={() => router.post('/business/whatsapp/' + connection.id + '/verify')} className="rounded-lg border border-blue-200 px-3 py-2 text-sm text-blue-700">Verify with Meta</button>}{connection.status === 'active' && <button type="button" onClick={() => router.post('/business/whatsapp/' + connection.id + '/templates/sync')} className="rounded-lg border border-emerald-200 px-3 py-2 text-sm text-emerald-700">Sync templates</button>}<button type="button" onClick={() => edit(connection)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">Edit</button><button type="button" onClick={() => router.delete('/business/whatsapp/' + connection.id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700">Remove</button></div>
                         </li>)}
                     </ul>}
