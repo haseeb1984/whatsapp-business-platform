@@ -33,7 +33,16 @@ class MetaBusinessTokenRefreshTest extends TestCase
             'name' => 'Token Refresh Workspace',
             'slug' => 'token-refresh-workspace',
         ]);
-        $connection = TenantContext::runForTenant($tenant->id, function (): WhatsAppConnection {\n            $connection = WhatsAppConnection::query()->create([\n                'phone_number_id' => '123456789012399',\n                'waba_id' => '987654321098799',\n                'access_token' => 'old-business-system-user-token',\n                'status' => 'active',\n            ]);\n            $connection->forceFill(['access_token_expires_at' => now()->addDays(3)])->save();\n            return $connection;\n        });
+        $connection = TenantContext::runForTenant($tenant->id, function (): WhatsAppConnection {
+            $connection = WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012399',
+                'waba_id' => '987654321098799',
+                'access_token' => 'old-business-system-user-token',
+                'status' => 'active',
+            ]);
+            $connection->forceFill(['access_token_expires_at' => now()->addDays(3)])->save();
+            return $connection;
+        });
 
         $this->artisan('whatsapp:refresh-expiring-tokens')->assertExitCode(0);
 
@@ -67,7 +76,16 @@ class MetaBusinessTokenRefreshTest extends TestCase
             'name' => 'Failed Token Refresh Workspace',
             'slug' => 'failed-token-refresh-workspace',
         ]);
-        $connection = TenantContext::runForTenant($tenant->id, function (): WhatsAppConnection {\n            $connection = WhatsAppConnection::query()->create([\n                'phone_number_id' => '123456789012398',\n                'waba_id' => '987654321098798',\n                'access_token' => 'still-current-token',\n                'status' => 'active',\n            ]);\n            $connection->forceFill(['access_token_expires_at' => now()->addDays(2)])->save();\n            return $connection;\n        });
+        $connection = TenantContext::runForTenant($tenant->id, function (): WhatsAppConnection {
+            $connection = WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012398',
+                'waba_id' => '987654321098798',
+                'access_token' => 'still-current-token',
+                'status' => 'active',
+            ]);
+            $connection->forceFill(['access_token_expires_at' => now()->addDays(2)])->save();
+            return $connection;
+        });
 
         $this->artisan('whatsapp:refresh-expiring-tokens')->assertExitCode(1);
 
