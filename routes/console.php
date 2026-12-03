@@ -429,12 +429,16 @@ Artisan::command('whatsapp:refresh-expiring-tokens {--tenant=}', function (): in
                 $refreshed++;
             }
         } catch (\Throwable) {
-            \App\Support\Tenancy\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): void {
-                $connection = \App\Models\WhatsAppConnection::query()->find($candidate->id);
-                if ($connection) {
-                    $connection->forceFill(['token_refresh_failed_at' => now()])->save();
-                }
-            });
+            // A tenant may be suspended after candidate selection. Record the
+            // failure by both tenant and connection ID without reopening its
+            // tenant context or touching another workspace's connection.
+            DB::table('whatsapp_connections')
+                ->where('tenant_id', $candidate->tenant_id)
+                ->where('id', $candidate->id)
+                ->update([
+                    'token_refresh_failed_at' => now(),
+                    'updated_at' => now(),
+                ]);
             $failed++;
         }
     }
