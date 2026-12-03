@@ -118,10 +118,13 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             throw new \UnexpectedValueException('Meta account update is missing its event type.');
         }
 
-        $wabaId = data_get($payload, 'waba_info.waba_id') ?? $eventWabaId;
+        $payloadWabaId = data_get($payload, 'waba_info.waba_id');
+        if (is_string($payloadWabaId) && $eventWabaId !== null && $payloadWabaId !== $eventWabaId) {
+            throw new \\UnexpectedValueException('Meta account update WABA identity does not match its webhook entry.');
+        }
+        $wabaId = $eventWabaId;
         if (! is_string($wabaId) || $wabaId === '') {
-            // If Meta omits waba_info.waba_id, use the WABA ID persisted from entry.id.
-            $wabaId = null;
+            return;
         }
 
         $attentionEvents = [
@@ -151,10 +154,12 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             'ACCOUNT_DELETED',
             'ACCOUNT_VIOLATION',
             'ACCOUNT_RESTRICTION',
+            'DISABLED_UPDATE',
             'PARTNER_APP_UNINSTALLED',
             'PARTNER_REMOVED',
             'ACCOUNT_OFFBOARDED',
-        ], true) || ($event === 'DISABLED_UPDATE' && in_array($banState, ['DISABLE', 'SCHEDULE_FOR_DISABLE'], true));
+            'ACCOUNT_RECONNECTED',
+        ], true);
 
         foreach ($connections as $connection) {
             $connection->forceFill([
