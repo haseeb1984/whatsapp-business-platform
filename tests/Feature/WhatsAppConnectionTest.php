@@ -51,6 +51,7 @@ class WhatsAppConnectionTest extends TestCase
                 'access_token' => 'embedded-signup-business-token',
                 'token_type' => 'bearer',
             ], 200),
+            'https://graph.facebook.com/v24.0/123456789012399/register' => Http::response(['success' => true], 200),
             'https://graph.facebook.com/v24.0/123456789012399*' => Http::response([
                 'id' => '123456789012399',
                 'display_phone_number' => '+1 555 0199',
@@ -60,7 +61,6 @@ class WhatsAppConnectionTest extends TestCase
                 'data' => [['id' => '123456789012399']],
             ], 200),
             'https://graph.facebook.com/v24.0/987654321098799/subscribed_apps' => Http::response(['success' => true], 200),
-            'https://graph.facebook.com/v24.0/123456789012399/register' => Http::response(['success' => true], 200),
         ]);
 
         [$user, $tenant] = $this->workspace('wa-embedded-signup@example.test');
