@@ -381,6 +381,73 @@ Artisan::command('ai-usage:prune {--days=}', function (): int {
     return self::SUCCESS;
 })->purpose('Prune old metadata-only AI usage events in bounded batches');
 
+Artisan::command('whatsapp:refresh-expiring-tokens {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $query = DB::table('whatsapp_connections')
+        ->join('tenants', 'tenants.id', '=', 'whatsapp_connections.tenant_id')
+        ->where('tenants.status', 'active')
+        ->where('whatsapp_connections.status', 'active')
+        ->whereNotNull('whatsapp_connections.access_token_expires_at')
+        ->where('whatsapp_connections.access_token_expires_at', '<=', now()->addDays(7))
+        ->orderBy('whatsapp_connections.access_token_expires_at')
+        ->limit(500);
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $query->where('whatsapp_connections.tenant_id', $tenantId);
+    }
+
+    $candidates = $query->get([
+        'whatsapp_connections.id',
+        'whatsapp_connections.tenant_id',
+    ]);
+    $refreshed = 0;
+    $failed = 0;
+
+    foreach ($candidates as $candidate) {
+        try {
+            $wasRefreshed = \\App\\Support\\Tenancy\\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): bool {
+                $connection = \\App\\Models\\WhatsAppConnection::query()->find($candidate->id);
+                if (! $connection || $connection->status !== 'active'
+                    || ! $connection->access_token_expires_at
+                    || $connection->access_token_expires_at->greaterThan(now()->addDays(7))) {
+                    return false;
+                }
+
+                $rotated = app(\\App\\Services\\Meta\\MetaEmbeddedSignupService::class)
+                    ->refreshSystemUserToken($connection);
+
+                $connection->forceFill([
+                    'access_token' => $rotated['access_token'],
+                    'access_token_expires_at' => $rotated['expires_at'],
+                    'token_refresh_failed_at' => null,
+                ])->save();
+
+                return true;
+            });
+
+            if ($wasRefreshed) {
+                $refreshed++;
+            }
+        } catch (\\Throwable) {
+            \\App\\Support\\Tenancy\\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): void {
+                $connection = \\App\\Models\\WhatsAppConnection::query()->find($candidate->id);
+                if ($connection) {
+                    $connection->forceFill(['token_refresh_failed_at' => now()])->save();
+                }
+            });
+            $failed++;
+        }
+    }
+
+    $this->info("Refreshed {$refreshed} WhatsApp business token(s); {$failed} refresh attempt(s) failed.");
+
+    return $failed > 0 ? self::FAILURE : self::SUCCESS;
+})->purpose('Refresh expiring tenant-owned WhatsApp business tokens before Meta invalidates them');
+
+Schedule::command('whatsapp:refresh-expiring-tokens')
+    ->dailyAt('02:45')
+    ->withoutOverlapping();
+
 Schedule::command('appointments:reconcile-calendar-pending')
     ->everyMinute()
     ->withoutOverlapping();
