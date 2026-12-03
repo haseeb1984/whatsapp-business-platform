@@ -70,8 +70,20 @@ export default function WhatsAppConnections() {
             if (!message || message.type !== 'WA_EMBEDDED_SIGNUP') return;
             if (message.event === 'FINISH' && /^\d+$/.test(message.data?.phone_number_id ?? '') && /^\d+$/.test(message.data?.waba_id ?? '')) {
                 signupSessionRef.current = { phone_number_id: message.data!.phone_number_id!, waba_id: message.data!.waba_id! };
-                setSignupMessage('Meta ne business assets confirm kar diye. Secure token exchange complete ho raha hai…');
+                setSignupMessage('Meta ne assets confirm kar diye. Popup mein Finish click karein; us ke baad secure token exchange automatically complete hoga.');
                 finishEmbeddedSignup();
+            } else if (message.event === 'FINISH_ONLY_WABA') {
+                signupCodeRef.current = null; signupSessionRef.current = null;
+                setSignupMessage('Meta flow mein phone number add nahi hua. Junction WA Cloud API connection ke liye phone number ke saath signup dobara complete karein.');
+            } else if (message.event === 'FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING') {
+                signupCodeRef.current = null; signupSessionRef.current = null;
+                setSignupMessage('WhatsApp Business app coexistence onboarding abhi supported nahi. Cloud API phone-number flow select karein.');
+            } else if (message.event === 'FINISH_GRANT_ONLY_API_ACCESS') {
+                signupCodeRef.current = null; signupSessionRef.current = null;
+                setSignupMessage('Grant-only access flow complete hua, lekin phone registration nahi hui. Cloud API phone-number flow select karein.');
+            } else if (message.event === 'FINISH') {
+                signupCodeRef.current = null; signupSessionRef.current = null;
+                setSignupMessage('Meta ne finish event bheja lekin phone/WABA IDs nahi mile. Signup dobara try karein ya Meta app configuration check karein.');
             } else if (message.event === 'CANCEL') {
                 signupCodeRef.current = null; signupSessionRef.current = null;
                 setSignupMessage('Signup cancel ho gaya. Aap dobara try kar sakte hain.');
@@ -164,6 +176,7 @@ export default function WhatsAppConnections() {
                 </form>
                 <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                     <h2 className="text-lg font-semibold text-slate-900">Configured phone numbers</h2>
+                    <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Connection active hone ka matlab phone registration aur API access verify ho gaya hai. Live messaging shuru karne se pehle business ko apne WhatsApp Manager mein apna payment method add karna hoga. Meta messaging charges business ke apne WABA/payment arrangement se hi bill honge.</p>
                     {connections.length === 0 ? <p className="mt-4 text-sm text-slate-500">No WhatsApp connections configured.</p> : <ul className="mt-4 divide-y divide-slate-100">
                         {connections.map(connection => <li key={connection.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
                             <div><p className="font-semibold text-slate-800">{connection.display_phone_number || connection.phone_number_id} <span className="text-sm font-normal text-slate-500">· {connection.status}</span></p><p className="text-sm text-slate-500">Phone ID: {connection.phone_number_id} · WABA: {connection.waba_id}</p>{connection.verified_name && <p className="text-sm text-slate-600">{connection.verified_name}</p>}{connection.access_token_expires_at && <p className="text-xs text-slate-500">Business token expires: {new Date(connection.access_token_expires_at).toLocaleDateString()}</p>}{connection.token_refresh_failed_at && <p className="text-xs font-medium text-amber-700">Automatic token refresh failed. Check Meta permissions and reconnect before expiry.</p>}</div>
