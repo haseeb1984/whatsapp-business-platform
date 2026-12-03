@@ -14,6 +14,7 @@ class WebhookEvent extends Model
         'provider',
         'provider_event_key',
         'phone_number_id',
+        'waba_id',
         'event_type',
         'payload',
         'status',
