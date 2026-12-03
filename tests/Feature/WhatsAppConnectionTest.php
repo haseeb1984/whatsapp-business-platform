@@ -78,6 +78,7 @@ class WhatsAppConnectionTest extends TestCase
         $this->assertSame('embedded-signup-business-token', $connection->access_token);
         $this->assertNotSame('embedded-signup-business-token', $connection->getRawOriginal('access_token'));
         $this->assertSame('Embedded Signup Business', $connection->verified_name);
+        $this->assertTrue($connection->access_token_expires_at->greaterThan(now()->addDays(59)));
 
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/123456789012399/register')
             && $request['messaging_product'] === 'whatsapp'
