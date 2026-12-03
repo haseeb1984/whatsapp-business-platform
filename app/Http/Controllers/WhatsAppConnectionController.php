@@ -49,6 +49,9 @@ class WhatsAppConnectionController extends Controller
                     'verified_at' => $connection->verified_at?->toIso8601String(),
                     'access_token_expires_at' => $connection->access_token_expires_at?->toIso8601String(),
                     'token_refresh_failed_at' => $connection->token_refresh_failed_at?->toIso8601String(),
+                    'meta_account_event' => $connection->meta_account_event,
+                    'meta_account_event_at' => $connection->meta_account_event_at?->toIso8601String(),
+                    'meta_account_attention' => (bool) $connection->meta_account_attention,
                 ],
             )->all(),
         ]);
