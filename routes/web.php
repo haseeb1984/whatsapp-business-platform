@@ -156,6 +156,7 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
         Route::delete('/business/calendar', [GoogleCalendarConnectionController::class, 'disconnect'])->middleware('throttle:5,1')->name('business.calendar.disconnect');
         Route::get('/business/whatsapp', [WhatsAppConnectionController::class, 'index'])->name('business.whatsapp.index');
         Route::post('/business/whatsapp', [WhatsAppConnectionController::class, 'store'])->middleware('throttle:10,1')->name('business.whatsapp.store');
+        Route::post('/business/whatsapp/embedded-signup', [WhatsAppConnectionController::class, 'embeddedSignup'])->middleware('throttle:3,1')->name('business.whatsapp.embedded-signup');
         Route::put('/business/whatsapp/{connection}', [WhatsAppConnectionController::class, 'update'])->middleware('throttle:10,1')->name('business.whatsapp.update');
         Route::post('/business/whatsapp/{connection}/verify', [WhatsAppConnectionController::class, 'verify'])->middleware('throttle:5,1')->name('business.whatsapp.verify');
         Route::post('/business/whatsapp/{connection}/templates/sync', [WhatsAppConnectionController::class, 'syncTemplates'])->middleware('throttle:5,1')->name('business.whatsapp.templates.sync');
