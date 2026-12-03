@@ -88,14 +88,16 @@ class MetaWhatsAppWebhookController extends Controller
 
                     $tenantQuery = DB::table('whatsapp_connections')
                         ->join('tenants', 'tenants.id', '=', 'whatsapp_connections.tenant_id')
-                        ->where('whatsapp_connections.status', 'active')
                         ->where('tenants.status', 'active');
 
                     if ($phoneNumberId !== null) {
                         $tenantId = $tenantQuery
+                            ->where('whatsapp_connections.status', 'active')
                             ->where('whatsapp_connections.phone_number_id', $phoneNumberId)
                             ->value('whatsapp_connections.tenant_id');
                     } elseif ($field === 'account_update' && $wabaId !== null) {
+                        // Account-level events must still resolve after a previous event
+                        // disabled the connection, so REINSTATE/reconnect notices remain auditable.
                         $tenantIds = $tenantQuery
                             ->where('whatsapp_connections.waba_id', $wabaId)
                             ->distinct()
