@@ -136,6 +136,7 @@ export default function WhatsAppConnections() {
                     <section className="mt-8 rounded-2xl border border-blue-200 bg-white p-6 shadow-sm">
                         <h2 className="text-lg font-semibold text-slate-900">Connect with Meta Embedded Signup</h2>
                         <p className="mt-1 text-sm text-slate-600">Meta ke secure flow se apna WhatsApp Business Account connect karein. Aapko WABA ID, Phone Number ID ya access token manually enter nahi karna padega.</p>
+                        <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">Meta App Dashboard par WhatsApp Business Account webhook ka <strong>account_update</strong> field subscribe hona chahiye. Facebook Login for Business mein v4 WhatsApp Embedded Signup configuration, HTTPS allowed domain/redirect URI aur required Tech Provider access bhi set karein.</p>
                         <label className="mt-4 block max-w-sm text-sm font-medium text-slate-700">Choose a new six-digit WhatsApp two-step verification PIN
                             <input inputMode="numeric" autoComplete="off" maxLength={6} className={field} value={signupPin} onChange={event => { const value = event.target.value.replace(/\D/g, '').slice(0, 6); setSignupPin(value); signupPinRef.current = value; }} placeholder="6 digits" />
                         </label>
