@@ -13,7 +13,9 @@ type Connection = {
     verified_at: string | null;
 };
 type Template = { id: string; provider_template_id: string; name: string; language: string; category: string | null; status: string; synced_at: string | null };
-type EmbeddedSignup = { available: boolean; appId: string | null; configId: string | null; graphVersion: string | null };\ntype Props = { connections: Connection[]; templates: Template[]; embeddedSignup: EmbeddedSignup };\ndeclare global { interface Window { FB?: { init: (options: { appId: string; autoLogAppEvents: boolean; xfbml: boolean; version: string }) => void; login: (callback: (response: { authResponse?: { code?: string } }) => void, options: { config_id: string; response_type: string; override_default_response_type: boolean; extras: { setup: Record<string, never> } }) => void }; fbAsyncInit?: () => void } }
+type EmbeddedSignup = { available: boolean; appId: string | null; configId: string | null; graphVersion: string | null };
+type Props = { connections: Connection[]; templates: Template[]; embeddedSignup: EmbeddedSignup };
+declare global { interface Window { FB?: { init: (options: { appId: string; autoLogAppEvents: boolean; xfbml: boolean; version: string }) => void; login: (callback: (response: { authResponse?: { code?: string } }) => void, options: { config_id: string; response_type: string; override_default_response_type: boolean; extras: { setup: Record<string, never> } }) => void }; fbAsyncInit?: () => void } }
 type ConnectionForm = {
     phone_number_id: string;
     waba_id: string;
@@ -34,7 +36,73 @@ const emptyForm: ConnectionForm = {
 export default function WhatsAppConnections() {
     const { connections, templates, embeddedSignup } = usePage<Props>().props;
     const { data, setData, post, put, processing, errors, reset } = useForm<ConnectionForm>(emptyForm);
-    const [editingId, setEditingId] = useState<string | null>(null);\n    const [signupPin, setSignupPin] = useState('');\n    const [signupMessage, setSignupMessage] = useState('');\n    const signupPinRef = useRef('');\n    const signupCodeRef = useRef<string | null>(null);\n    const signupSessionRef = useRef<{ phone_number_id: string; waba_id: string } | null>(null);\n\n    useEffect(() => {\n        if (!embeddedSignup.available || !embeddedSignup.appId || !embeddedSignup.graphVersion) return;\n        window.fbAsyncInit = () => {\n            window.FB?.init({ appId: embeddedSignup.appId as string, autoLogAppEvents: true, xfbml: false, version: embeddedSignup.graphVersion as string });\n        };\n        if (!document.getElementById('facebook-jssdk')) {\n            const script = document.createElement('script');\n            script.id = 'facebook-jssdk';\n            script.async = true;\n            script.defer = true;\n            script.crossOrigin = 'anonymous';\n            script.src = 'https://connect.facebook.net/en_US/sdk.js';\n            document.head.appendChild(script);\n        }\n        const onMessage = (event: MessageEvent) => {\n            let host = '';\n            try { host = new URL(event.origin).hostname; } catch { return; }\n            if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return;\n            let message: { type?: string; event?: string; data?: { phone_number_id?: string; waba_id?: string; current_step?: string; error_message?: string } };\n            try { message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch { return; }\n            if (!message || message.type !== 'WA_EMBEDDED_SIGNUP') return;\n            if (message.event === 'FINISH' && /^\\d+$/.test(message.data?.phone_number_id ?? '') && /^\\d+$/.test(message.data?.waba_id ?? '')) {\n                signupSessionRef.current = { phone_number_id: message.data!.phone_number_id!, waba_id: message.data!.waba_id! };\n                setSignupMessage('Meta ne business assets confirm kar diye. Secure token exchange complete ho raha hai…');\n                finishEmbeddedSignup();\n            } else if (message.event === 'CANCEL') {\n                signupCodeRef.current = null; signupSessionRef.current = null;\n                setSignupMessage('Signup cancel ho gaya. Aap dobara try kar sakte hain.');\n            } else if (message.event === 'ERROR') {\n                signupCodeRef.current = null; signupSessionRef.current = null;\n                setSignupMessage(message.data?.error_message || 'Meta Embedded Signup mein error aaya.');\n            }\n        };\n        window.addEventListener('message', onMessage);\n        return () => window.removeEventListener('message', onMessage);\n    }, [embeddedSignup.available, embeddedSignup.appId, embeddedSignup.graphVersion]);\n\n    function finishEmbeddedSignup() {\n        if (!signupCodeRef.current || !signupSessionRef.current || !/^\\d{6}$/.test(signupPinRef.current)) return;\n        const payload = { code: signupCodeRef.current, ...signupSessionRef.current, pin: signupPinRef.current };\n        signupCodeRef.current = null;\n        signupSessionRef.current = null;\n        router.post('/business/whatsapp/embedded-signup', payload, {\n            onStart: () => setSignupMessage('Meta account securely connect ho raha hai…'),\n            onSuccess: () => { setSignupMessage('WhatsApp successfully connect ho gaya.'); setSignupPin(''); signupPinRef.current = ''; },\n            onError: errors => setSignupMessage(errors.embedded_signup || errors.phone_number_id || errors.waba_id || 'Connection complete nahi ho saki. Dobara signup try karein.'),\n            onFinish: () => { signupCodeRef.current = null; signupSessionRef.current = null; },\n        });\n    }\n\n    function launchEmbeddedSignup() {\n        if (!embeddedSignup.configId || !/^\\d{6}$/.test(signupPinRef.current)) return;\n        if (!window.FB) { setSignupMessage('Meta SDK abhi load ho raha hai. Kuch seconds baad dobara try karein.'); return; }\n        signupCodeRef.current = null; signupSessionRef.current = null;\n        setSignupMessage('Meta ka secure signup window khul raha hai…');\n        window.FB.login(response => {\n            if (response.authResponse?.code) { signupCodeRef.current = response.authResponse.code; finishEmbeddedSignup(); }\n            else setSignupMessage('Meta ne authorization code return nahi kiya. Signup dobara try karein.');\n        }, { config_id: embeddedSignup.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} } });\n    }
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [signupPin, setSignupPin] = useState('');
+    const [signupMessage, setSignupMessage] = useState('');
+    const signupPinRef = useRef('');
+    const signupCodeRef = useRef<string | null>(null);
+    const signupSessionRef = useRef<{ phone_number_id: string; waba_id: string } | null>(null);
+
+    useEffect(() => {
+        if (!embeddedSignup.available || !embeddedSignup.appId || !embeddedSignup.graphVersion) return;
+        window.fbAsyncInit = () => {
+            window.FB?.init({ appId: embeddedSignup.appId as string, autoLogAppEvents: true, xfbml: false, version: embeddedSignup.graphVersion as string });
+        };
+        if (!document.getElementById('facebook-jssdk')) {
+            const script = document.createElement('script');
+            script.id = 'facebook-jssdk';
+            script.async = true;
+            script.defer = true;
+            script.crossOrigin = 'anonymous';
+            script.src = 'https://connect.facebook.net/en_US/sdk.js';
+            document.head.appendChild(script);
+        }
+        const onMessage = (event: MessageEvent) => {
+            let host = '';
+            try { host = new URL(event.origin).hostname; } catch { return; }
+            if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return;
+            let message: { type?: string; event?: string; data?: { phone_number_id?: string; waba_id?: string; current_step?: string; error_message?: string } };
+            try { message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch { return; }
+            if (!message || message.type !== 'WA_EMBEDDED_SIGNUP') return;
+            if (message.event === 'FINISH' && /^\\d+$/.test(message.data?.phone_number_id ?? '') && /^\\d+$/.test(message.data?.waba_id ?? '')) {
+                signupSessionRef.current = { phone_number_id: message.data!.phone_number_id!, waba_id: message.data!.waba_id! };
+                setSignupMessage('Meta ne business assets confirm kar diye. Secure token exchange complete ho raha hai…');
+                finishEmbeddedSignup();
+            } else if (message.event === 'CANCEL') {
+                signupCodeRef.current = null; signupSessionRef.current = null;
+                setSignupMessage('Signup cancel ho gaya. Aap dobara try kar sakte hain.');
+            } else if (message.event === 'ERROR') {
+                signupCodeRef.current = null; signupSessionRef.current = null;
+                setSignupMessage(message.data?.error_message || 'Meta Embedded Signup mein error aaya.');
+            }
+        };
+        window.addEventListener('message', onMessage);
+        return () => window.removeEventListener('message', onMessage);
+    }, [embeddedSignup.available, embeddedSignup.appId, embeddedSignup.graphVersion]);
+
+    function finishEmbeddedSignup() {
+        if (!signupCodeRef.current || !signupSessionRef.current || !/^\\d{6}$/.test(signupPinRef.current)) return;
+        const payload = { code: signupCodeRef.current, ...signupSessionRef.current, pin: signupPinRef.current };
+        signupCodeRef.current = null;
+        signupSessionRef.current = null;
+        router.post('/business/whatsapp/embedded-signup', payload, {
+            onStart: () => setSignupMessage('Meta account securely connect ho raha hai…'),
+            onSuccess: () => { setSignupMessage('WhatsApp successfully connect ho gaya.'); setSignupPin(''); signupPinRef.current = ''; },
+            onError: errors => setSignupMessage(errors.embedded_signup || errors.phone_number_id || errors.waba_id || 'Connection complete nahi ho saki. Dobara signup try karein.'),
+            onFinish: () => { signupCodeRef.current = null; signupSessionRef.current = null; },
+        });
+    }
+
+    function launchEmbeddedSignup() {
+        if (!embeddedSignup.configId || !/^\\d{6}$/.test(signupPinRef.current)) return;
+        if (!window.FB) { setSignupMessage('Meta SDK abhi load ho raha hai. Kuch seconds baad dobara try karein.'); return; }
+        signupCodeRef.current = null; signupSessionRef.current = null;
+        setSignupMessage('Meta ka secure signup window khul raha hai…');
+        window.FB.login(response => {
+            if (response.authResponse?.code) { signupCodeRef.current = response.authResponse.code; finishEmbeddedSignup(); }
+            else setSignupMessage('Meta ne authorization code return nahi kiya. Signup dobara try karein.');
+        }, { config_id: embeddedSignup.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} } });
+    }
 
     function submit(event: FormEvent) {
         event.preventDefault();
