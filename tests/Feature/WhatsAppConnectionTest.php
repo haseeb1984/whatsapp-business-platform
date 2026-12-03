@@ -50,6 +50,7 @@ class WhatsAppConnectionTest extends TestCase
             'https://graph.facebook.com/v24.0/oauth/access_token*' => Http::response([
                 'access_token' => 'embedded-signup-business-token',
                 'token_type' => 'bearer',
+                'expires_in' => 5183944,
             ], 200),
             'https://graph.facebook.com/v24.0/123456789012399/register' => Http::response(['success' => true], 200),
             'https://graph.facebook.com/v24.0/123456789012399*' => Http::response([
@@ -83,6 +84,36 @@ class WhatsAppConnectionTest extends TestCase
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/123456789012399/register')
             && $request['messaging_product'] === 'whatsapp'
             && $request['pin'] === '604219');
+    }
+
+    public function test_embedded_signup_rejects_meta_token_response_without_expiry(): void
+    {
+        config([
+            'services.meta.app_id' => '123456789',
+            'services.meta.app_secret' => 'meta-app-secret-for-tests',
+            'services.meta.graph_api_version' => 'v24.0',
+            'services.meta.embedded_signup_config_id' => '987654321',
+        ]);
+        Http::fake([
+            'https://graph.facebook.com/v24.0/oauth/access_token*' => Http::response([
+                'access_token' => 'token-with-unknown-lifetime',
+                'token_type' => 'bearer',
+            ], 200),
+        ]);
+
+        [$user, $tenant] = $this->workspace('wa-expiry-missing@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/whatsapp/embedded-signup', [
+            'code' => 'temporary-meta-exchange-code-123456789',
+            'phone_number_id' => '123456789012397',
+            'waba_id' => '987654321098797',
+            'pin' => '604219',
+        ])->assertRedirect()->assertSessionHasErrors('embedded_signup');
+
+        $count = TenantContext::runForTenant($tenant->id, fn () => WhatsAppConnection::query()->count());
+        $this->assertSame(0, $count);
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/register'));
     }
 
     public function test_meta_verification_activates_a_connection_only_after_matching_phone_id(): void
