@@ -62,6 +62,8 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                         }
                     } elseif ($event->event_type === 'message.status') {
                         $this->processMessageStatus($event->payload);
+                    } elseif ($event->event_type === 'account_update') {
+                        $this->processAccountUpdate($event->payload, $event->waba_id);
                     }
                 });
 
@@ -102,6 +104,66 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                 'error_summary' => 'Webhook event processing exhausted its retry attempts.',
             ])->save();
         });
+    }
+
+    /**
+     * Meta account-level updates must never silently leave a revoked or restricted
+     * WABA available for automated sends. Reconnection is deliberately manual:
+     * a later positive event does not reactivate a previously disabled channel.
+     */
+    private function processAccountUpdate(array $payload, ?string $eventWabaId): void
+    {
+        $event = $payload['event'] ?? null;
+        if (! is_string($event) || $event === '') {
+            throw new \\UnexpectedValueException('Meta account update is missing its event type.');
+        }
+
+        $wabaId = data_get($payload, 'waba_info.waba_id') ?? $eventWabaId;
+        if (! is_string($wabaId) || $wabaId === '') {
+            // If Meta omits waba_info.waba_id, use the WABA ID persisted from entry.id.
+            $wabaId = null;
+        }
+
+        $attentionEvents = [
+            'ACCOUNT_DELETED',
+            'ACCOUNT_VIOLATION',
+            'ACCOUNT_RESTRICTION',
+            'DISABLED_UPDATE',
+            'PARTNER_APP_UNINSTALLED',
+            'PARTNER_REMOVED',
+            'ACCOUNT_OFFBOARDED',
+            'ACCOUNT_RECONNECTED',
+        ];
+
+        $connectionQuery = \\App\\Models\\WhatsAppConnection::query();
+        if ($wabaId === null) {
+            return;
+        }
+        $connectionQuery->where('waba_id', $wabaId);
+
+        $connections = $connectionQuery->lockForUpdate()->get();
+        if ($connections->isEmpty()) {
+            return;
+        }
+
+        $banState = data_get($payload, 'ban_info.waba_ban_state');
+        $mustDisable = in_array($event, [
+            'ACCOUNT_DELETED',
+            'ACCOUNT_VIOLATION',
+            'ACCOUNT_RESTRICTION',
+            'PARTNER_APP_UNINSTALLED',
+            'PARTNER_REMOVED',
+            'ACCOUNT_OFFBOARDED',
+        ], true) || ($event === 'DISABLED_UPDATE' && in_array($banState, ['DISABLE', 'SCHEDULE_FOR_DISABLE'], true));
+
+        foreach ($connections as $connection) {
+            $connection->forceFill([
+                'status' => $mustDisable ? 'disabled' : $connection->status,
+                'meta_account_event' => $event,
+                'meta_account_event_at' => now(),
+                'meta_account_attention' => in_array($event, $attentionEvents, true),
+            ])->save();
+        }
     }
 
     private function processInboundMessage(array $payload, CarbonImmutable $receivedAt): ?array
