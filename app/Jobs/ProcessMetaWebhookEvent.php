@@ -165,7 +165,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                 'status' => $mustDisable ? 'disabled' : $connection->status,
                 'meta_account_event' => $event,
                 'meta_account_event_at' => now(),
-                'meta_account_attention' => in_array($event, $attentionEvents, true),
+                'meta_account_attention' => $mustDisable,
             ])->save();
         }
     }
