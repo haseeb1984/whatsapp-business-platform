@@ -92,14 +92,20 @@ class MetaWhatsAppWebhookController extends Controller
                         ->where('tenants.status', 'active');
 
                     if ($phoneNumberId !== null) {
-                        $tenantQuery->where('whatsapp_connections.phone_number_id', $phoneNumberId);
+                        $tenantId = $tenantQuery
+                            ->where('whatsapp_connections.phone_number_id', $phoneNumberId)
+                            ->value('whatsapp_connections.tenant_id');
                     } elseif ($field === 'account_update' && $wabaId !== null) {
-                        $tenantQuery->where('whatsapp_connections.waba_id', $wabaId);
+                        $tenantIds = $tenantQuery
+                            ->where('whatsapp_connections.waba_id', $wabaId)
+                            ->distinct()
+                            ->pluck('whatsapp_connections.tenant_id');
+                        // A WABA shared across workspaces is ambiguous; quarantine it
+                        // rather than risking cross-tenant event delivery.
+                        $tenantId = $tenantIds->count() === 1 ? $tenantIds->first() : null;
                     } else {
-                        $tenantQuery->whereRaw('1 = 0');
+                        $tenantId = null;
                     }
-
-                    $tenantId = $tenantQuery->value('whatsapp_connections.tenant_id');
                     $items = [];
 
                     $contactName = data_get($value, 'contacts.0.profile.name');
