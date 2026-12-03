@@ -1,25 +1,20 @@
 <?php
 
-namespace App\Services\Meta;
+namespace App\\Services\\Meta;
 
-use Illuminate\Support\Facades\Http;
-use Illuminate\Validation\ValidationException;
+use App\\Models\\WhatsAppConnection;
+use Illuminate\\Support\\Facades\\Http;
+use Illuminate\\Validation\\ValidationException;
+use RuntimeException;
 
 class MetaEmbeddedSignupService
 {
-    public function exchangeCode(string $code): string
+    /**
+     * @return array{access_token: string, expires_at: \\Illuminate\\Support\\Carbon}
+     */
+    public function exchangeCode(string $code): array
     {
-        $version = config('services.meta.graph_api_version');
-        $appId = config('services.meta.app_id');
-        $appSecret = config('services.meta.app_secret');
-
-        if (! is_string($version) || ! preg_match('/^v\d+\.\d+$/', $version)
-            || ! is_string($appId) || $appId === ''
-            || ! is_string($appSecret) || $appSecret === '') {
-            throw ValidationException::withMessages([
-                'embedded_signup' => 'Meta Embedded Signup is not configured. Set the Meta App ID, App Secret and Graph API version.',
-            ]);
-        }
+        [$version, $appId, $appSecret] = $this->credentials();
 
         $response = Http::acceptJson()
             ->timeout(10)
@@ -36,6 +31,68 @@ class MetaEmbeddedSignupService
             ]);
         }
 
-        return $token;
+        return [
+            'access_token' => $token,
+            'expires_at' => $this->expiryFromResponse($response->json('expires_in')),
+        ];
+    }
+
+    /**
+     * Refresh a 60-day business integration system-user token before it expires.
+     *
+     * @return array{access_token: string, expires_at: \\Illuminate\\Support\\Carbon}
+     */
+    public function refreshSystemUserToken(WhatsAppConnection $connection): array
+    {
+        [$version, $appId, $appSecret] = $this->credentials();
+
+        $response = Http::acceptJson()
+            ->timeout(15)
+            ->get("https://graph.facebook.com/{$version}/oauth/access_token", [
+                'grant_type' => 'fb_exchange_token',
+                'client_id' => $appId,
+                'client_secret' => $appSecret,
+                'set_token_expires_in_60_days' => 'true',
+                'fb_exchange_token' => $connection->access_token,
+            ]);
+
+        $token = $response->json('access_token');
+        if (! $response->successful() || ! is_string($token) || $token === '') {
+            throw new RuntimeException('Meta rejected the WhatsApp business token refresh.');
+        }
+
+        return [
+            'access_token' => $token,
+            'expires_at' => $this->expiryFromResponse($response->json('expires_in')),
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: string, 2: string}
+     */
+    private function credentials(): array
+    {
+        $version = config('services.meta.graph_api_version');
+        $appId = config('services.meta.app_id');
+        $appSecret = config('services.meta.app_secret');
+
+        if (! is_string($version) || ! preg_match('/^v\\d+\\.\\d+$/', $version)
+            || ! is_string($appId) || $appId === ''
+            || ! is_string($appSecret) || $appSecret === '') {
+            throw ValidationException::withMessages([
+                'embedded_signup' => 'Meta Embedded Signup is not configured. Set the Meta App ID, App Secret and Graph API version.',
+            ]);
+        }
+
+        return [$version, $appId, $appSecret];
+    }
+
+    private function expiryFromResponse(mixed $expiresIn): \\Illuminate\\Support\\Carbon
+    {
+        $seconds = is_numeric($expiresIn) && (int) $expiresIn > 0
+            ? (int) $expiresIn
+            : max(1, (int) config('services.meta.embedded_signup_token_lifetime_days', 60)) * 86400;
+
+        return now()->addSeconds($seconds);
     }
 }
