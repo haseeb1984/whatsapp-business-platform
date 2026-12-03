@@ -1,16 +1,16 @@
 <?php
 
-namespace App\\Services\\Meta;
+namespace App\Services\Meta;
 
-use App\\Models\\WhatsAppConnection;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Validation\\ValidationException;
+use App\Models\WhatsAppConnection;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class MetaEmbeddedSignupService
 {
     /**
-     * @return array{access_token: string, expires_at: \\Illuminate\\Support\\Carbon}
+     * @return array{access_token: string, expires_at: \Illuminate\Support\Carbon}
      */
     public function exchangeCode(string $code): array
     {
@@ -40,7 +40,7 @@ class MetaEmbeddedSignupService
     /**
      * Refresh a 60-day business integration system-user token before it expires.
      *
-     * @return array{access_token: string, expires_at: \\Illuminate\\Support\\Carbon}
+     * @return array{access_token: string, expires_at: \Illuminate\Support\Carbon}
      */
     public function refreshSystemUserToken(WhatsAppConnection $connection): array
     {
@@ -76,7 +76,7 @@ class MetaEmbeddedSignupService
         $appId = config('services.meta.app_id');
         $appSecret = config('services.meta.app_secret');
 
-        if (! is_string($version) || ! preg_match('/^v\\d+\\.\\d+$/', $version)
+        if (! is_string($version) || ! preg_match('/^v\d+\.\d+$/', $version)
             || ! is_string($appId) || $appId === ''
             || ! is_string($appSecret) || $appSecret === '') {
             throw ValidationException::withMessages([
@@ -87,7 +87,7 @@ class MetaEmbeddedSignupService
         return [$version, $appId, $appSecret];
     }
 
-    private function expiryFromResponse(mixed $expiresIn): \\Illuminate\\Support\\Carbon
+    private function expiryFromResponse(mixed $expiresIn): \Illuminate\Support\Carbon
     {
         $seconds = is_numeric($expiresIn) && (int) $expiresIn > 0
             ? (int) $expiresIn
