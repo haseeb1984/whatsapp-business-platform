@@ -115,7 +115,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
     {
         $event = $payload['event'] ?? null;
         if (! is_string($event) || $event === '') {
-            throw new \\UnexpectedValueException('Meta account update is missing its event type.');
+            throw new \UnexpectedValueException('Meta account update is missing its event type.');
         }
 
         $wabaId = data_get($payload, 'waba_info.waba_id') ?? $eventWabaId;
@@ -135,7 +135,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             'ACCOUNT_RECONNECTED',
         ];
 
-        $connectionQuery = \\App\\Models\\WhatsAppConnection::query();
+        $connectionQuery = \App\Models\WhatsAppConnection::query();
         if ($wabaId === null) {
             return;
         }
