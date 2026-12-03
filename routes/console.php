@@ -35,6 +35,10 @@ Artisan::command('platform:preflight {--strict}', function (): int {
             config('services.meta.app_secret'),
             config('services.meta.webhook_verify_token'),
         ])->every(fn ($value): bool => is_string($value) && trim($value) !== ''),
+        'Meta Embedded Signup configuration and token lifetime configured' => is_string(config('services.meta.embedded_signup_config_id'))
+            && trim((string) config('services.meta.embedded_signup_config_id')) !== ''
+            && (int) config('services.meta.embedded_signup_token_lifetime_days') >= 1
+            && (int) config('services.meta.embedded_signup_token_lifetime_days') <= 60,
         'SMTP mail transport configured' => config('mail.default') === 'smtp'
             && is_string(config('mail.mailers.smtp.host'))
             && trim((string) config('mail.mailers.smtp.host')) !== ''
