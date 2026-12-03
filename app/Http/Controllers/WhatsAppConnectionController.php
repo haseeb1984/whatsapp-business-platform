@@ -173,6 +173,9 @@ class WhatsAppConnectionController extends Controller
             'verified_name' => $data['verified_name'] ?? $connection->verified_name,
             'status' => 'active',
             'verified_at' => now(),
+            'meta_account_event' => null,
+            'meta_account_event_at' => null,
+            'meta_account_attention' => false,
         ])->save();
 
         return back()->with('success', 'Meta verified this WhatsApp phone number. The connection is active.');
