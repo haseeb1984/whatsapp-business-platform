@@ -47,6 +47,8 @@ class WhatsAppConnectionController extends Controller
                     'verified_name' => $connection->verified_name,
                     'status' => $connection->status,
                     'verified_at' => $connection->verified_at?->toIso8601String(),
+                    'access_token_expires_at' => $connection->access_token_expires_at?->toIso8601String(),
+                    'token_refresh_failed_at' => $connection->token_refresh_failed_at?->toIso8601String(),
                 ],
             )->all(),
         ]);
@@ -103,7 +105,7 @@ class WhatsAppConnectionController extends Controller
         $connection = new WhatsAppConnection([
             'phone_number_id' => $validated['phone_number_id'],
             'waba_id' => $validated['waba_id'],
-            'access_token' => $token,
+            'access_token' => $token['access_token'],
             'status' => 'pending',
         ]);
 
@@ -115,6 +117,8 @@ class WhatsAppConnectionController extends Controller
             'verified_name' => $verified['verified_name'] ?? null,
             'status' => 'active',
             'verified_at' => now(),
+            'access_token_expires_at' => $token['expires_at'],
+            'token_refresh_failed_at' => null,
         ]);
 
         try {
