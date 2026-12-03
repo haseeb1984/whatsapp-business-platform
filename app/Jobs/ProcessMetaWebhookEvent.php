@@ -120,7 +120,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
         $payloadWabaId = data_get($payload, 'waba_info.waba_id');
         if (is_string($payloadWabaId) && $eventWabaId !== null && $payloadWabaId !== $eventWabaId) {
-            throw new \\UnexpectedValueException('Meta account update WABA identity does not match its webhook entry.');
+            throw new \UnexpectedValueException('Meta account update WABA identity does not match its webhook entry.');
         }
         $wabaId = $eventWabaId;
         if (! is_string($wabaId) || $wabaId === '') {
@@ -149,7 +149,6 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             return;
         }
 
-        $banState = data_get($payload, 'ban_info.waba_ban_state');
         $mustDisable = in_array($event, [
             'ACCOUNT_DELETED',
             'ACCOUNT_VIOLATION',
