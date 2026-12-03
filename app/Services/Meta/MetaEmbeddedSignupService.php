@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Services\\Meta;
+namespace App\Services\Meta;
 
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Validation\\ValidationException;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
 
 class MetaEmbeddedSignupService
 {
@@ -13,7 +13,7 @@ class MetaEmbeddedSignupService
         $appId = config('services.meta.app_id');
         $appSecret = config('services.meta.app_secret');
 
-        if (! is_string($version) || ! preg_match('/^v\\d+\\.\\d+$/', $version)
+        if (! is_string($version) || ! preg_match('/^v\d+\.\d+$/', $version)
             || ! is_string($appId) || $appId === ''
             || ! is_string($appSecret) || $appSecret === '') {
             throw ValidationException::withMessages([
