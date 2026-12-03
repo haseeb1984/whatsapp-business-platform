@@ -87,7 +87,7 @@ class MetaEmbeddedSignupService
         return [$version, $appId, $appSecret];
     }
 
-    private function expiryFromResponse(mixed $expiresIn): \\Illuminate\\Support\\Carbon
+    private function expiryFromResponse(mixed $expiresIn): \Illuminate\Support\Carbon
     {
         if (! is_numeric($expiresIn) || (int) $expiresIn < 1) {
             throw ValidationException::withMessages([
