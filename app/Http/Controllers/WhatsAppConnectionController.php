@@ -33,7 +33,7 @@ class WhatsAppConnectionController extends Controller
                 ],
             )->all(),
             'embeddedSignup' => [
-                'available' => filled(config('services.meta.app_id')) && filled(config('services.meta.embedded_signup_config_id')) && filled(config('services.meta.app_secret')),
+                'available' => filled(config('services.meta.app_id')) && filled(config('services.meta.embedded_signup_config_id')) && filled(config('services.meta.app_secret')) && preg_match('/^v\\d+\\.\\d+$/', (string) config('services.meta.graph_api_version')) === 1,
                 'appId' => config('services.meta.app_id'),
                 'configId' => config('services.meta.embedded_signup_config_id'),
                 'graphVersion' => config('services.meta.graph_api_version'),
