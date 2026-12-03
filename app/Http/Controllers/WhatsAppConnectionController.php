@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppTemplate;
+use App\Jobs\ProcessMetaWebhookEvent;
 use App\Services\Meta\MetaWhatsAppGraphApi;
 use App\Services\Meta\MetaEmbeddedSignupService;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -117,6 +119,22 @@ class WhatsAppConnectionController extends Controller
 
         try {
             $connection->save();
+            $pendingWebhookIds = DB::transaction(function () use ($connection): array {
+                DB::table('webhook_events')
+                    ->where('provider', 'meta_whatsapp')
+                    ->where('waba_id', $connection->waba_id)
+                    ->where('status', 'unmatched')
+                    ->update(['tenant_id' => $connection->tenant_id, 'status' => 'pending', 'updated_at' => now()]);
+
+                return DB::table('webhook_events')
+                    ->where('tenant_id', $connection->tenant_id)
+                    ->where('waba_id', $connection->waba_id)
+                    ->where('status', 'pending')
+                    ->pluck('id')->all();
+            });
+            foreach ($pendingWebhookIds as $webhookId) {
+                ProcessMetaWebhookEvent::dispatch($webhookId);
+            }
         } catch (QueryException $exception) {
             if (WhatsAppConnection::withoutGlobalScopes()->where('phone_number_id', $validated['phone_number_id'])->exists()) {
                 throw ValidationException::withMessages([
