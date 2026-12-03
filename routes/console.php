@@ -405,15 +405,15 @@ Artisan::command('whatsapp:refresh-expiring-tokens {--tenant=}', function (): in
 
     foreach ($candidates as $candidate) {
         try {
-            $wasRefreshed = \\App\\Support\\Tenancy\\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): bool {
-                $connection = \\App\\Models\\WhatsAppConnection::query()->find($candidate->id);
+            $wasRefreshed = \App\Support\Tenancy\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): bool {
+                $connection = \App\Models\WhatsAppConnection::query()->find($candidate->id);
                 if (! $connection || $connection->status !== 'active'
                     || ! $connection->access_token_expires_at
                     || $connection->access_token_expires_at->greaterThan(now()->addDays(7))) {
                     return false;
                 }
 
-                $rotated = app(\\App\\Services\\Meta\\MetaEmbeddedSignupService::class)
+                $rotated = app(\App\Services\Meta\MetaEmbeddedSignupService::class)
                     ->refreshSystemUserToken($connection);
 
                 $connection->forceFill([
@@ -428,9 +428,9 @@ Artisan::command('whatsapp:refresh-expiring-tokens {--tenant=}', function (): in
             if ($wasRefreshed) {
                 $refreshed++;
             }
-        } catch (\\Throwable) {
-            \\App\\Support\\Tenancy\\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): void {
-                $connection = \\App\\Models\\WhatsAppConnection::query()->find($candidate->id);
+        } catch (\Throwable) {
+            \App\Support\Tenancy\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): void {
+                $connection = \App\Models\WhatsAppConnection::query()->find($candidate->id);
                 if ($connection) {
                     $connection->forceFill(['token_refresh_failed_at' => now()])->save();
                 }
