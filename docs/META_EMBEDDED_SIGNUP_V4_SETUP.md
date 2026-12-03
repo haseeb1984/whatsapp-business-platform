@@ -25,6 +25,7 @@ Set these values in the server environment; never expose the app secret to the b
 META_APP_ID=your_meta_app_id
 META_APP_SECRET=your_meta_app_secret
 META_EMBEDDED_SIGNUP_CONFIG_ID=your_facebook_login_for_business_config_id
+META_EMBEDDED_SIGNUP_TOKEN_LIFETIME_DAYS=60
 META_GRAPH_API_VERSION=v27.0
 META_WEBHOOK_VERIFY_TOKEN=your_random_webhook_verify_token
 ```
