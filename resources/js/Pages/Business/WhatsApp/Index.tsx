@@ -1,7 +1,7 @@
 import FormErrorSummary from '../../../Components/FormErrorSummary';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 type Connection = {
     id: string;
@@ -13,7 +13,7 @@ type Connection = {
     verified_at: string | null;
 };
 type Template = { id: string; provider_template_id: string; name: string; language: string; category: string | null; status: string; synced_at: string | null };
-type Props = { connections: Connection[]; templates: Template[] };
+type EmbeddedSignup = { available: boolean; appId: string | null; configId: string | null; graphVersion: string | null };\ntype Props = { connections: Connection[]; templates: Template[]; embeddedSignup: EmbeddedSignup };\ndeclare global { interface Window { FB?: { init: (options: { appId: string; autoLogAppEvents: boolean; xfbml: boolean; version: string }) => void; login: (callback: (response: { authResponse?: { code?: string } }) => void, options: { config_id: string; response_type: string; override_default_response_type: boolean; extras: { setup: Record<string, never> } }) => void }; fbAsyncInit?: () => void } }
 type ConnectionForm = {
     phone_number_id: string;
     waba_id: string;
@@ -32,9 +32,9 @@ const emptyForm: ConnectionForm = {
 };
 
 export default function WhatsAppConnections() {
-    const { connections, templates } = usePage<Props>().props;
+    const { connections, templates, embeddedSignup } = usePage<Props>().props;
     const { data, setData, post, put, processing, errors, reset } = useForm<ConnectionForm>(emptyForm);
-    const [editingId, setEditingId] = useState<string | null>(null);
+    const [editingId, setEditingId] = useState<string | null>(null);\n    const [signupPin, setSignupPin] = useState('');\n    const [signupMessage, setSignupMessage] = useState('');\n    const signupPinRef = useRef('');\n    const signupCodeRef = useRef<string | null>(null);\n    const signupSessionRef = useRef<{ phone_number_id: string; waba_id: string } | null>(null);\n\n    useEffect(() => {\n        if (!embeddedSignup.available || !embeddedSignup.appId || !embeddedSignup.graphVersion) return;\n        window.fbAsyncInit = () => {\n            window.FB?.init({ appId: embeddedSignup.appId as string, autoLogAppEvents: true, xfbml: false, version: embeddedSignup.graphVersion as string });\n        };\n        if (!document.getElementById('facebook-jssdk')) {\n            const script = document.createElement('script');\n            script.id = 'facebook-jssdk';\n            script.async = true;\n            script.defer = true;\n            script.crossOrigin = 'anonymous';\n            script.src = 'https://connect.facebook.net/en_US/sdk.js';\n            document.head.appendChild(script);\n        }\n        const onMessage = (event: MessageEvent) => {\n            let host = '';\n            try { host = new URL(event.origin).hostname; } catch { return; }\n            if (host !== 'facebook.com' && !host.endsWith('.facebook.com')) return;\n            let message: { type?: string; event?: string; data?: { phone_number_id?: string; waba_id?: string; current_step?: string; error_message?: string } };\n            try { message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch { return; }\n            if (!message || message.type !== 'WA_EMBEDDED_SIGNUP') return;\n            if (message.event === 'FINISH' && /^\\d+$/.test(message.data?.phone_number_id ?? '') && /^\\d+$/.test(message.data?.waba_id ?? '')) {\n                signupSessionRef.current = { phone_number_id: message.data!.phone_number_id!, waba_id: message.data!.waba_id! };\n                setSignupMessage('Meta ne business assets confirm kar diye. Secure token exchange complete ho raha hai…');\n                finishEmbeddedSignup();\n            } else if (message.event === 'CANCEL') {\n                signupCodeRef.current = null; signupSessionRef.current = null;\n                setSignupMessage('Signup cancel ho gaya. Aap dobara try kar sakte hain.');\n            } else if (message.event === 'ERROR') {\n                signupCodeRef.current = null; signupSessionRef.current = null;\n                setSignupMessage(message.data?.error_message || 'Meta Embedded Signup mein error aaya.');\n            }\n        };\n        window.addEventListener('message', onMessage);\n        return () => window.removeEventListener('message', onMessage);\n    }, [embeddedSignup.available, embeddedSignup.appId, embeddedSignup.graphVersion]);\n\n    function finishEmbeddedSignup() {\n        if (!signupCodeRef.current || !signupSessionRef.current || !/^\\d{6}$/.test(signupPinRef.current)) return;\n        const payload = { code: signupCodeRef.current, ...signupSessionRef.current, pin: signupPinRef.current };\n        signupCodeRef.current = null;\n        signupSessionRef.current = null;\n        router.post('/business/whatsapp/embedded-signup', payload, {\n            onStart: () => setSignupMessage('Meta account securely connect ho raha hai…'),\n            onSuccess: () => { setSignupMessage('WhatsApp successfully connect ho gaya.'); setSignupPin(''); signupPinRef.current = ''; },\n            onError: errors => setSignupMessage(errors.embedded_signup || errors.phone_number_id || errors.waba_id || 'Connection complete nahi ho saki. Dobara signup try karein.'),\n            onFinish: () => { signupCodeRef.current = null; signupSessionRef.current = null; },\n        });\n    }\n\n    function launchEmbeddedSignup() {\n        if (!embeddedSignup.configId || !/^\\d{6}$/.test(signupPinRef.current)) return;\n        if (!window.FB) { setSignupMessage('Meta SDK abhi load ho raha hai. Kuch seconds baad dobara try karein.'); return; }\n        signupCodeRef.current = null; signupSessionRef.current = null;\n        setSignupMessage('Meta ka secure signup window khul raha hai…');\n        window.FB.login(response => {\n            if (response.authResponse?.code) { signupCodeRef.current = response.authResponse.code; finishEmbeddedSignup(); }\n            else setSignupMessage('Meta ne authorization code return nahi kiya. Signup dobara try karein.');\n        }, { config_id: embeddedSignup.configId, response_type: 'code', override_default_response_type: true, extras: { setup: {} } });\n    }
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -64,6 +64,21 @@ export default function WhatsAppConnections() {
                 <h1 className="mt-4 text-3xl font-bold text-slate-900">WhatsApp Cloud API connections</h1>
                 <p className="mt-2 text-slate-600">Register a Meta phone number and its permanent access token. Tokens are encrypted at rest and never returned to this page.</p>
                 <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Connections remain pending until Meta confirms the phone number and its WABA membership.</p>
+                {embeddedSignup.available && (
+                    <section className="mt-8 rounded-2xl border border-blue-200 bg-white p-6 shadow-sm">
+                        <h2 className="text-lg font-semibold text-slate-900">Connect with Meta Embedded Signup</h2>
+                        <p className="mt-1 text-sm text-slate-600">Meta ke secure flow se apna WhatsApp Business Account connect karein. Aapko WABA ID, Phone Number ID ya access token manually enter nahi karna padega.</p>
+                        <label className="mt-4 block max-w-sm text-sm font-medium text-slate-700">Choose a new six-digit WhatsApp two-step verification PIN
+                            <input inputMode="numeric" autoComplete="off" maxLength={6} className={field} value={signupPin} onChange={event => { const value = event.target.value.replace(/\\D/g, '').slice(0, 6); setSignupPin(value); signupPinRef.current = value; }} placeholder="6 digits" />
+                        </label>
+                        <p className="mt-2 text-xs text-slate-500">Yeh PIN Meta ko Cloud API registration ke liye bheja jayega; Junction WA isay save nahi karta. Apna ATM/banking PIN reuse na karein.</p>
+                        <button type="button" disabled={!/^\\d{6}$/.test(signupPin)} onClick={launchEmbeddedSignup} className="mt-4 rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50">Continue with Facebook</button>
+                        {signupMessage && <p role="status" className="mt-3 text-sm text-slate-700">{signupMessage}</p>}
+                    </section>
+                )}
+                {!embeddedSignup.available && (
+                    <p className="mt-8 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Meta Embedded Signup abhi configure nahi hai. META_APP_ID, META_APP_SECRET aur META_EMBEDDED_SIGNUP_CONFIG_ID set karein; manual connection setup neeche available hai.</p>
+                )}
                 <form onSubmit={submit} className="mt-8 grid gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-2">
                     <FormErrorSummary errors={errors} />
                     <label className="text-sm font-medium text-slate-700">Phone Number ID<input className={field} value={data.phone_number_id} onChange={e => setData('phone_number_id', e.target.value)} required maxLength={64} />{errors.phone_number_id && <span className="text-red-600">{errors.phone_number_id}</span>}</label>
