@@ -52,11 +52,15 @@ class MetaBusinessTokenRefreshTest extends TestCase
         $this->assertTrue($refreshed->access_token_expires_at->greaterThan(now()->addDays(59)));
         $this->assertNull($refreshed->token_refresh_failed_at);
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/oauth/access_token')
-            && $request['grant_type'] === 'fb_exchange_token'
-            && $request['client_id'] === '123456789'
-            && $request['set_token_expires_in_60_days'] === 'true'
-            && $request['fb_exchange_token'] === 'old-business-system-user-token');
+        Http::assertSent(function ($request): bool {
+            parse_str((string) parse_url($request->url(), PHP_URL_QUERY), $query);
+
+            return str_contains($request->url(), '/oauth/access_token')
+                && ($query['grant_type'] ?? null) === 'fb_exchange_token'
+                && ($query['client_id'] ?? null) === '123456789'
+                && ($query['set_token_expires_in_60_days'] ?? null) === 'true'
+                && ($query['fb_exchange_token'] ?? null) === 'old-business-system-user-token';
+        });
     }
 
     public function test_failed_refresh_records_warning_without_replacing_existing_secret(): void
