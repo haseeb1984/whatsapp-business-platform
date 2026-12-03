@@ -64,7 +64,7 @@ export default function WhatsAppConnections() {
             let message: { type?: string; event?: string; data?: { phone_number_id?: string; waba_id?: string; current_step?: string; error_message?: string } };
             try { message = typeof event.data === 'string' ? JSON.parse(event.data) : event.data; } catch { return; }
             if (!message || message.type !== 'WA_EMBEDDED_SIGNUP') return;
-            if (message.event === 'FINISH' && /^\\d+$/.test(message.data?.phone_number_id ?? '') && /^\\d+$/.test(message.data?.waba_id ?? '')) {
+            if (message.event === 'FINISH' && /^\d+$/.test(message.data?.phone_number_id ?? '') && /^\d+$/.test(message.data?.waba_id ?? '')) {
                 signupSessionRef.current = { phone_number_id: message.data!.phone_number_id!, waba_id: message.data!.waba_id! };
                 setSignupMessage('Meta ne business assets confirm kar diye. Secure token exchange complete ho raha hai…');
                 finishEmbeddedSignup();
@@ -81,7 +81,7 @@ export default function WhatsAppConnections() {
     }, [embeddedSignup.available, embeddedSignup.appId, embeddedSignup.graphVersion]);
 
     function finishEmbeddedSignup() {
-        if (!signupCodeRef.current || !signupSessionRef.current || !/^\\d{6}$/.test(signupPinRef.current)) return;
+        if (!signupCodeRef.current || !signupSessionRef.current || !/^\d{6}$/.test(signupPinRef.current)) return;
         const payload = { code: signupCodeRef.current, ...signupSessionRef.current, pin: signupPinRef.current };
         signupCodeRef.current = null;
         signupSessionRef.current = null;
@@ -94,7 +94,7 @@ export default function WhatsAppConnections() {
     }
 
     function launchEmbeddedSignup() {
-        if (!embeddedSignup.configId || !/^\\d{6}$/.test(signupPinRef.current)) return;
+        if (!embeddedSignup.configId || !/^\d{6}$/.test(signupPinRef.current)) return;
         if (!window.FB) { setSignupMessage('Meta SDK abhi load ho raha hai. Kuch seconds baad dobara try karein.'); return; }
         signupCodeRef.current = null; signupSessionRef.current = null;
         setSignupMessage('Meta ka secure signup window khul raha hai…');
@@ -137,10 +137,10 @@ export default function WhatsAppConnections() {
                         <h2 className="text-lg font-semibold text-slate-900">Connect with Meta Embedded Signup</h2>
                         <p className="mt-1 text-sm text-slate-600">Meta ke secure flow se apna WhatsApp Business Account connect karein. Aapko WABA ID, Phone Number ID ya access token manually enter nahi karna padega.</p>
                         <label className="mt-4 block max-w-sm text-sm font-medium text-slate-700">Choose a new six-digit WhatsApp two-step verification PIN
-                            <input inputMode="numeric" autoComplete="off" maxLength={6} className={field} value={signupPin} onChange={event => { const value = event.target.value.replace(/\\D/g, '').slice(0, 6); setSignupPin(value); signupPinRef.current = value; }} placeholder="6 digits" />
+                            <input inputMode="numeric" autoComplete="off" maxLength={6} className={field} value={signupPin} onChange={event => { const value = event.target.value.replace(/\D/g, '').slice(0, 6); setSignupPin(value); signupPinRef.current = value; }} placeholder="6 digits" />
                         </label>
                         <p className="mt-2 text-xs text-slate-500">Yeh PIN Meta ko Cloud API registration ke liye bheja jayega; Junction WA isay save nahi karta. Apna ATM/banking PIN reuse na karein.</p>
-                        <button type="button" disabled={!/^\\d{6}$/.test(signupPin)} onClick={launchEmbeddedSignup} className="mt-4 rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50">Continue with Facebook</button>
+                        <button type="button" disabled={!/^\d{6}$/.test(signupPin)} onClick={launchEmbeddedSignup} className="mt-4 rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50">Continue with Facebook</button>
                         {signupMessage && <p role="status" className="mt-3 text-sm text-slate-700">{signupMessage}</p>}
                     </section>
                 )}
