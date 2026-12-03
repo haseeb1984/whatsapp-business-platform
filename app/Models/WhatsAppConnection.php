@@ -30,6 +30,8 @@ class WhatsAppConnection extends Model
             'verified_at' => 'immutable_datetime',
             'access_token_expires_at' => 'immutable_datetime',
             'token_refresh_failed_at' => 'immutable_datetime',
+            'meta_account_event_at' => 'immutable_datetime',
+            'meta_account_attention' => 'boolean',
         ];
     }
 }
