@@ -120,6 +120,15 @@ class WhatsAppConnectionController extends Controller
         try {
             $connection->save();
             $pendingWebhookIds = DB::transaction(function () use ($connection): array {
+                $tenantIds = DB::table('whatsapp_connections')
+                    ->where('waba_id', $connection->waba_id)
+                    ->distinct()
+                    ->pluck('tenant_id');
+
+                if ($tenantIds->count() !== 1 || $tenantIds->first() !== $connection->tenant_id) {
+                    return [];
+                }
+
                 DB::table('webhook_events')
                     ->where('provider', 'meta_whatsapp')
                     ->where('waba_id', $connection->waba_id)
