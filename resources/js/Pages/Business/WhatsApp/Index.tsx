@@ -45,10 +45,12 @@ export default function WhatsAppConnections() {
 
     useEffect(() => {
         if (!embeddedSignup.available || !embeddedSignup.appId || !embeddedSignup.graphVersion) return;
-        window.fbAsyncInit = () => {
+        const initializeFacebookSdk = () => {
             window.FB?.init({ appId: embeddedSignup.appId as string, autoLogAppEvents: true, xfbml: false, version: embeddedSignup.graphVersion as string });
         };
-        if (!document.getElementById('facebook-jssdk')) {
+        window.fbAsyncInit = initializeFacebookSdk;
+        if (window.FB) initializeFacebookSdk();
+        if (!window.FB && !document.getElementById('facebook-jssdk')) {
             const script = document.createElement('script');
             script.id = 'facebook-jssdk';
             script.async = true;
