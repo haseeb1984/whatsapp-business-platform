@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppTemplate;
-use App\Services\Meta\MetaWhatsAppGraphApi;
+use App\Services\Meta\MetaWhatsAppGraphApi;\nuse App\Services\Meta\MetaEmbeddedSignupService;\nuse Illuminate\Database\QueryException;\nuse Illuminate\Validation\ValidationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -27,7 +27,7 @@ class WhatsAppConnectionController extends Controller
                     'synced_at' => $template->synced_at?->toIso8601String(),
                 ],
             )->all(),
-            'connections' => WhatsAppConnection::query()->orderBy('created_at')->get()->map(
+            'embeddedSignup' => [\n                'available' => filled(config('services.meta.app_id')) && filled(config('services.meta.embedded_signup_config_id')) && filled(config('services.meta.app_secret')),\n                'appId' => config('services.meta.app_id'),\n                'configId' => config('services.meta.embedded_signup_config_id'),\n                'graphVersion' => config('services.meta.graph_api_version'),\n            ],\n            'connections' => WhatsAppConnection::query()->orderBy('created_at')->get()->map(
                 fn (WhatsAppConnection $connection): array => [
                     'id' => $connection->id,
                     'phone_number_id' => $connection->phone_number_id,
@@ -74,6 +74,50 @@ class WhatsAppConnectionController extends Controller
         $connection->save();
 
         return back()->with('success', 'WhatsApp connection updated. Verify it with Meta before using it.');
+    }
+
+    public function embeddedSignup(
+        Request $request,
+        MetaEmbeddedSignupService $signup,
+        MetaWhatsAppGraphApi $graphApi,
+    ): RedirectResponse {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'min:20', 'max:4096'],
+            'phone_number_id' => ['required', 'string', 'max:64', 'regex:/^\\d+$/', Rule::unique('whatsapp_connections', 'phone_number_id')],
+            'waba_id' => ['required', 'string', 'max:64', 'regex:/^\\d+$/'],
+            'pin' => ['required', 'string', 'regex:/^\\d{6}$/'],
+        ]);
+
+        $token = $signup->exchangeCode($validated['code']);
+        $connection = new WhatsAppConnection([
+            'phone_number_id' => $validated['phone_number_id'],
+            'waba_id' => $validated['waba_id'],
+            'access_token' => $token,
+            'status' => 'pending',
+        ]);
+
+        $verified = $graphApi->verifyPhoneNumber($connection);
+        $graphApi->registerPhoneNumber($connection, $validated['pin']);
+
+        $connection->forceFill([
+            'display_phone_number' => $verified['display_phone_number'] ?? null,
+            'verified_name' => $verified['verified_name'] ?? null,
+            'status' => 'active',
+            'verified_at' => now(),
+        ]);
+
+        try {
+            $connection->save();
+        } catch (QueryException $exception) {
+            if (WhatsAppConnection::withoutGlobalScopes()->where('phone_number_id', $validated['phone_number_id'])->exists()) {
+                throw ValidationException::withMessages([
+                    'phone_number_id' => 'This WhatsApp phone number is already connected to another workspace.',
+                ]);
+            }
+            throw $exception;
+        }
+
+        return back()->with('success', 'Meta Embedded Signup completed. Your WhatsApp phone number is registered and connected.');
     }
 
     public function verify(WhatsAppConnection $connection, MetaWhatsAppGraphApi $graphApi): RedirectResponse
