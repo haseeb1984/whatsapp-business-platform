@@ -404,6 +404,32 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
     }
 
+    public function test_restaurant_allergen_question_is_handed_to_staff_without_claiming_food_is_safe(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('restaurant-allergen-handover', 'restaurant');
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'allergen_notes' => 'Kitchen handles dairy, wheat and nuts.',
+        ])->save());
+
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'I have a peanut allergy. Is this dish safe?', 'wamid-restaurant-allergy-question'));
+
+        $this->assertStringContainsString('cannot guarantee', strtolower($reply));
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+        ]);
+        $note = TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->firstOrFail());
+        $this->assertStringContainsString('verify current ingredients', $note->body);
+        $this->assertStringNotContainsString('peanut allergy', strtolower($note->body));
+        $this->assertDatabaseCount('orders', 0);
+    }
+
     public function test_restaurant_customer_can_select_paid_menu_addons_and_order_snapshot_preserves_the_price(): void
     {
         [$tenant, $conversation, $product] = $this->retailConversation('restaurant-menu-addons', 'restaurant');
