@@ -66,7 +66,7 @@ class RestaurantReservationConversationTest extends TestCase
                 'source' => 'whatsapp',
             ]);
             $reservation = RestaurantReservation::query()->firstOrFail();
-            $this->assertSame('request_created', $conversation->fresh()->status === 'closed' ? 'closed' : $reservation->status === 'pending_confirmation' ? 'request_created' : 'unexpected');
+            $this->assertSame('request_created', RestaurantReservationSession::query()->firstOrFail()->state);
 
             $duplicate = $handler->handle($conversation, '19:30', 'wamid-res-time');
             $this->assertStringContainsString('sent to the restaurant team', $duplicate);
