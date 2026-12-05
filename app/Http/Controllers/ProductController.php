@@ -83,6 +83,9 @@ class ProductController extends Controller
             'variants.*.name' => ['required', 'string', 'max:80'],
             'variants.*.price_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
             'variants.*.active' => ['required', 'boolean'],
+            'variants.*.track_inventory' => ['sometimes', 'boolean'],
+            'variants.*.stock_quantity' => ['nullable', 'required_if:variants.*.track_inventory,true', 'integer', 'min:0', 'max:100000000'],
+            'variants.*.low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'modifiers' => ['nullable', 'array', 'max:12'],
             'modifiers.*.name' => ['required', 'string', 'max:80'],
             'modifiers.*.price_delta' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
@@ -125,6 +128,14 @@ class ProductController extends Controller
                 $variant['name'] = trim($variant['name']);
                 $variant['price_amount'] = number_format((float) $variant['price_amount'], 2, '.', '');
                 $variant['active'] = (bool) $variant['active'];
+                $variant['track_inventory'] = (bool) ($variant['track_inventory'] ?? false);
+                if (! $variant['track_inventory']) {
+                    $variant['stock_quantity'] = null;
+                    $variant['low_stock_threshold'] = 0;
+                } else {
+                    $variant['stock_quantity'] = (int) ($variant['stock_quantity'] ?? 0);
+                    $variant['low_stock_threshold'] = (int) ($variant['low_stock_threshold'] ?? 0);
+                }
             }
             unset($variant);
             $validated['variants'] = $variants;
