@@ -57,8 +57,8 @@ export default function Dashboard() {
     const isRetail = tenant.business_type === 'retail';
     const isAppointmentBusiness = ['salon_beauty', 'professional_services', 'clinic'].includes(tenant.business_type);
     const visibleAdminActions = adminActions.filter(([label]) => {
-        if (isRetail) return !['Services & pricing', 'Staff & availability', 'Google Calendar', 'Restaurant tables & seating'].includes(label);
-        if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);\n        if (tenant.business_type !== 'restaurant') return label !== 'Restaurant tables & seating';
+        if (isRetail) return !['Services & pricing', 'Staff & availability', 'Google Calendar', 'Restaurant tables & seating', 'Restaurant reservations'].includes(label);
+        if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);\n        if (tenant.business_type !== 'restaurant') return !['Restaurant tables & seating', 'Restaurant reservations'].includes(label);
         return !['Products & inventory', 'Orders'].includes(label);
     });
     const businessAdminActions = visibleAdminActions.map(([label, href]) => {
