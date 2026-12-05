@@ -24,6 +24,32 @@ class RestaurantReservationConversationTest extends TestCase
         parent::tearDown();
     }
 
+    public function test_whatsapp_reservation_intent_can_include_party_size_up_front(): void
+    {
+        CarbonImmutable::setTestNow('2026-12-01 08:00:00');
+        $tenant = Tenant::query()->create(['name' => 'Restaurant', 'slug' => 'restaurant-reservation-direct-party']);
+        $tenant->forceFill(['business_type' => 'restaurant', 'timezone' => 'UTC'])->save();
+
+        $conversation = TenantContext::runForTenant($tenant->id, function (): Conversation {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '15559876543', 'display_name' => 'Guest']);
+
+            return Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now(),
+            ]);
+        });
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            $reply = app(RestaurantReservationConversationHandler::class)->handle($conversation, 'book a table for 4', 'wamid-direct-party');
+            $this->assertStringContainsString('What date', $reply);
+            $session = RestaurantReservationSession::query()->firstOrFail();
+            $this->assertSame(4, $session->party_size);
+            $this->assertSame('awaiting_date', $session->state);
+        });
+    }
+
     public function test_whatsapp_table_request_collects_guest_date_and_time_then_creates_pending_reservation(): void
     {
         CarbonImmutable::setTestNow('2026-12-01 08:00:00');
