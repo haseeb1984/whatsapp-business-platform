@@ -258,6 +258,11 @@ class CommerceConversationHandler
         }
 
         $variants = collect($product->variants ?? [])->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false))->values();
+        if ($variants->isEmpty()) {
+            $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
+
+            return 'No options are currently available for that product. Please choose another product.';
+        }
         $index = $this->choiceIndex($message, $variants->count());
         if ($index === null) {
             return $this->variantPrompt($product, $variants);
