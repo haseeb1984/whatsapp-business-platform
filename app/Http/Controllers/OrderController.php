@@ -125,6 +125,7 @@ class OrderController extends Controller
             $lockedOrder->forceFill([
                 'status' => $validated['status'],
                 'fulfilled_at' => $validated['status'] === 'fulfilled' ? ($lockedOrder->fulfilled_at ?? now()) : null,
+                'delivery_fee_pending' => $validated['status'] === 'cancelled' ? false : $lockedOrder->delivery_fee_pending,
             ])->save();
         });
 
