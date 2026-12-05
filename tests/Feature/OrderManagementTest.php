@@ -53,6 +53,42 @@ class OrderManagementTest extends TestCase
     }
 
 
+    public function test_internal_junction_workspace_can_manage_orders_through_the_ordinary_business_dashboard(): void
+    {
+        [$user, $tenant] = $this->workspace('junction-internal-orders@example.test');
+        $tenant->forceFill([
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+            'name' => 'Junction Systems',
+            'business_type' => 'retail',
+        ])->save();
+
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'order_number' => 'JWA-INTERNAL-ORDER-001',
+            'status' => 'pending',
+            'subtotal_amount' => '2500.00',
+            'total_amount' => '2500.00',
+            'currency' => 'PKR',
+            'customer_name' => 'Junction Test Customer',
+            'placed_at' => now(),
+        ]));
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/business/orders')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Business/Orders/Index')
+                ->has('orders', 1)
+                ->where('orders.0.order_number', 'JWA-INTERNAL-ORDER-001'));
+
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'confirmed',
+        ]);
+    }
+
     public function test_business_team_is_notified_when_order_status_changes_but_not_for_noop_updates(): void
     {
         [$user, $tenant] = $this->workspace('orders-notify@example.test');
