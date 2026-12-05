@@ -232,7 +232,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         $messenger->shouldReceive('sendText')->once()->with(
             Mockery::type(Conversation::class),
             Mockery::on(fn (string $reply): bool => str_contains($reply, 'What date') && str_contains($reply, 'YYYY-MM-DD')),
-            \\App\\Enums\\MessageActor::Automation,
+            \App\Enums\MessageActor::Automation,
             $inbound->id,
         );
 
