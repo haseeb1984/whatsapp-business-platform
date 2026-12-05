@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\BusinessHour;
+use App\Models\BusinessHoliday;
 use App\Models\CommerceOrderSession;
 use App\Models\Conversation;
 use App\Models\Customer;
@@ -318,6 +320,95 @@ class CommerceConversationHandlerTest extends TestCase
         }
     }
 
+    public function test_restaurant_customer_can_place_pickup_order_without_a_delivery_address(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-pickup-order', 'restaurant');
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'I want to order', 'wamid-restaurant-pickup-start'),
+                $handler->handle($conversation, '1', 'wamid-restaurant-pickup-item'),
+                $handler->handle($conversation, '2', 'wamid-restaurant-pickup-qty'),
+                $handler->handle($conversation, 'DONE', 'wamid-restaurant-pickup-done'),
+                $handler->handle($conversation, 'PICKUP', 'wamid-restaurant-pickup-mode'),
+                $handler->handle($conversation, 'YES', 'wamid-restaurant-pickup-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Available menu items:', $replies[0]);
+        $this->assertStringContainsString('pickup or delivery', strtolower($replies[3]));
+        $this->assertStringContainsString('Fulfilment: Pickup', $replies[4]);
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->firstOrFail());
+        $this->assertSame('pickup', $order->fulfillment_type);
+        $this->assertNull($order->shipping_address);
+    }
+
+    public function test_restaurant_customer_can_place_delivery_order_with_an_address(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-delivery-order', 'restaurant');
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'I want to order', 'wamid-restaurant-delivery-start'),
+                $handler->handle($conversation, '1', 'wamid-restaurant-delivery-item'),
+                $handler->handle($conversation, '1', 'wamid-restaurant-delivery-qty'),
+                $handler->handle($conversation, 'DONE', 'wamid-restaurant-delivery-done'),
+                $handler->handle($conversation, 'DELIVERY', 'wamid-restaurant-delivery-mode'),
+                $handler->handle($conversation, 'House 10, Street 2, Karachi', 'wamid-restaurant-delivery-address'),
+                $handler->handle($conversation, 'YES', 'wamid-restaurant-delivery-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('delivery address', strtolower($replies[4]));
+        $this->assertStringContainsString('Fulfilment: Delivery', $replies[5]);
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->firstOrFail());
+        $this->assertSame('delivery', $order->fulfillment_type);
+        $this->assertSame('House 10, Street 2, Karachi', $order->shipping_address);
+    }
+
+    public function test_restaurant_ordering_is_blocked_when_closed_or_on_a_holiday(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-closed-order', 'restaurant');
+        $today = now($tenant->timezone)->toDateString();
+        $weekday = now($tenant->timezone)->dayOfWeekIso - 1;
+
+        TenantContext::runForTenant($tenant->id, function () use ($today, $weekday): void {
+            BusinessHour::query()->where('weekday', $weekday)->update(['is_closed' => true]);
+            BusinessHoliday::query()->create(['date' => $today, 'name' => 'Public Holiday', 'is_closed' => true]);
+            BusinessHoliday::query()->create(['date' => $today, 'name' => 'Restaurant Staff Day', 'is_closed' => true]);
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'I want to order', 'wamid-restaurant-closed-order'));
+
+        $this->assertStringContainsString('closed today', strtolower($reply));
+        $this->assertStringContainsString('Public Holiday', $reply);
+        $this->assertStringContainsString('Restaurant Staff Day', $reply);
+        $this->assertDatabaseCount('commerce_order_sessions', 0);
+    }
+
+    public function test_roman_urdu_food_order_intent_starts_the_restaurant_menu_flow(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-roman-urdu-order', 'restaurant');
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)->handle(
+            $conversation,
+            'Mujhe khana mangwana hai',
+            'wamid-restaurant-roman-urdu-order',
+        ));
+
+        $this->assertStringContainsString('Available menu items:', $reply);
+        $this->assertDatabaseHas('commerce_order_sessions', [
+            'tenant_id' => $tenant->id,
+            'conversation_id' => $conversation->id,
+            'state' => 'awaiting_product',
+        ]);
+    }
+
     private function retailConversation(string $slug, string $businessType = 'retail'): array
     {
         $tenant = Tenant::query()->create([
@@ -327,6 +418,17 @@ class CommerceConversationHandlerTest extends TestCase
         ]);
 
         return TenantContext::runForTenant($tenant->id, function () use ($tenant): array {
+            if ($tenant->business_type === 'restaurant') {
+                foreach (range(0, 6) as $weekday) {
+                    BusinessHour::query()->create([
+                        'weekday' => $weekday,
+                        'is_closed' => false,
+                        'opens_at' => '00:00',
+                        'closes_at' => '23:59',
+                    ]);
+                }
+            }
+
             $customer = Customer::query()->create([
                 'whatsapp_wa_id' => '923001234567',
                 'display_name' => 'Test Customer',
