@@ -68,6 +68,65 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             ->handle($booking, $commerce, $calendar, $messenger);
     }
 
+    public function test_salon_walk_in_request_is_handed_to_staff_without_confirming_availability(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Salon Workspace',
+            'slug' => 'salon-walk-in-job',
+            'business_type' => 'salon_beauty',
+        ]);
+
+        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998822']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Do you accept walk-ins? Can I come now?',
+                'provider_message_id' => 'wamid.salon-walk-in',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound];
+        });
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')->once()->with(
+            Mockery::type(Conversation::class),
+            Mockery::on(fn (string $reply): bool => str_contains($reply, 'confirm staff and chair availability') && str_contains($reply, 'not a confirmed appointment')),
+            \App\Enums\MessageActor::Automation,
+            $inbound->id,
+        );
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $calendar, $messenger);
+
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+            'handover_reason' => 'Salon walk-in request — real-time availability confirmation required',
+        ]);
+        $note = TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->firstOrFail());
+        $this->assertStringContainsString('No walk-in slot was confirmed automatically', $note->body);
+    }
+
     public function test_restaurant_table_reservation_request_is_handed_to_staff_without_confirming_a_table(): void
     {
         $tenant = Tenant::query()->create([
