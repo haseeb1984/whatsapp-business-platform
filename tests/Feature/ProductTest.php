@@ -72,6 +72,36 @@ class ProductTest extends TestCase
         $this->assertSame('150.00', TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->modifiers[0]['price_delta']));
     }
 
+    public function test_business_admin_can_manage_product_variants_with_unique_names_and_prices(): void
+    {
+        [$user, $tenant] = $this->workspace('products-variants@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $payload = $this->attributes('Everyday T-Shirt') + [
+            'variants' => [
+                ['name' => 'Small', 'price_amount' => '900.00', 'active' => true],
+                ['name' => 'Large', 'price_amount' => '1100.00', 'active' => true],
+            ],
+        ];
+        $this->post('/business/products', $payload)->assertRedirect();
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $this->assertCount(2, $product->variants);
+        $this->assertNotEmpty($product->variants[0]['id']);
+        $variantId = $product->variants[0]['id'];
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'variants' => [
+            ['id' => $variantId, 'name' => 'Small', 'price_amount' => '950.00', 'active' => true],
+        ]])->assertRedirect();
+        $updated = TenantContext::runForTenant($tenant->id, fn () => $product->fresh());
+        $this->assertCount(1, $updated->variants);
+        $this->assertSame('950.00', $updated->variants[0]['price_amount']);
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'variants' => [
+            ['name' => 'Large', 'price_amount' => '1100.00', 'active' => true],
+            ['name' => 'large', 'price_amount' => '1200.00', 'active' => true],
+        ]])->assertSessionHasErrors('variants.1.name');
+    }
+
     public function test_products_are_isolated_between_tenants_and_foreign_products_are_not_mutable(): void
     {
         [$userA, $tenantA] = $this->workspace('products-a@example.test');
