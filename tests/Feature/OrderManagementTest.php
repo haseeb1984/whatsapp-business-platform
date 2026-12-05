@@ -159,6 +159,15 @@ class OrderManagementTest extends TestCase
             'fulfillment_type' => 'delivery',
             'delivery_fee_pending' => true,
         ]));
+        $toCancel = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'order_number' => 'ORD-DELIVERY-FEE-005',
+            'status' => 'pending',
+            'subtotal_amount' => '1000.00',
+            'total_amount' => '1000.00',
+            'currency' => 'PKR',
+            'fulfillment_type' => 'delivery',
+            'delivery_fee_pending' => true,
+        ]));
 
         Notification::fake();
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
@@ -166,6 +175,8 @@ class OrderManagementTest extends TestCase
         $this->patch('/business/orders/'.$delivery->id.'/delivery-fee', ['shipping_amount' => '200.00'])->assertSessionHasErrors('shipping_amount');
         $this->patch('/business/orders/'.$pickup->id.'/delivery-fee', ['shipping_amount' => '100.00'])->assertSessionHasErrors('shipping_amount');
         $this->patch('/business/orders/'.$cancelled->id.'/delivery-fee', ['shipping_amount' => '100.00'])->assertSessionHasErrors('shipping_amount');
+        $this->patch('/business/orders/'.$toCancel->id.'/status', ['status' => 'cancelled'])->assertRedirect();
+        $this->assertDatabaseHas('orders', ['id' => $toCancel->id, 'status' => 'cancelled', 'delivery_fee_pending' => false]);
         $this->assertDatabaseHas('orders', ['id' => $delivery->id, 'shipping_amount' => '100.00', 'total_amount' => '1100.00']);
         $this->assertDatabaseHas('orders', ['id' => $pickup->id, 'shipping_amount' => '0.00', 'total_amount' => '1000.00']);
     }
