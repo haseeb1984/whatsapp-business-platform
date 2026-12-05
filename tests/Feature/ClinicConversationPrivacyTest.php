@@ -109,6 +109,15 @@ class ClinicConversationPrivacyTest extends TestCase
             'source' => 'dashboard',
         ])->assertSessionHasErrors('staff_id');
 
+        $this->post('/business/appointments/holds', [
+            'customer_id' => $otherConversation->customer_id,
+            'service_id' => $service->id,
+            'staff_id' => $staffMemberA->id,
+            'starts_at' => now()->addDays(3)->format('Y-m-d\\TH:i'),
+            'idempotency_key' => 'clinic-privacy-foreign-patient-hold',
+            'source' => 'dashboard',
+        ])->assertNotFound();
+
         $this->actingAs($manager)->withSession(['current_tenant_id' => $tenant->id]);
         $this->get('/business/appointments')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Business/Appointments/Index')
