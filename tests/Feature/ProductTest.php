@@ -131,6 +131,55 @@ class ProductTest extends TestCase
         $this->assertSame(1, $updated->variants[0]['low_stock_threshold']);
     }
 
+    public function test_business_admin_can_save_grouped_required_and_optional_modifiers(): void
+    {
+        [$user, $tenant] = $this->workspace('products-grouped-modifiers@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $payload = $this->attributes('Build Your Meal') + [
+            'modifiers' => [
+                [
+                    'name' => 'Size',
+                    'required' => true,
+                    'min_select' => 1,
+                    'max_select' => 1,
+                    'options' => [
+                        ['name' => 'Regular', 'price_delta' => '0.00'],
+                        ['name' => 'Large', 'price_delta' => '200.00'],
+                    ],
+                ],
+                [
+                    'name' => 'Extras',
+                    'required' => false,
+                    'min_select' => 0,
+                    'max_select' => 2,
+                    'options' => [
+                        ['name' => 'Cheese', 'price_delta' => '100.00'],
+                        ['name' => 'Sauce', 'price_delta' => '50.00'],
+                    ],
+                ],
+            ],
+        ];
+
+        $this->post('/business/products', $payload)->assertRedirect();
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $this->assertSame('Size', $product->modifiers[0]['name']);
+        $this->assertTrue($product->modifiers[0]['required']);
+        $this->assertSame(2, $product->modifiers[0]['max_select']);
+        $this->assertSame('200.00', $product->modifiers[0]['options'][1]['price_delta']);
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'modifiers' => [[
+            'name' => 'Size',
+            'required' => true,
+            'min_select' => 2,
+            'max_select' => 1,
+            'options' => [
+                ['name' => 'Regular', 'price_delta' => '0.00'],
+                ['name' => 'Large', 'price_delta' => '200.00'],
+            ],
+        ]]])->assertSessionHasErrors('modifiers.0.max_select');
+    }
+
     public function test_product_update_rejects_duplicate_variant_identifiers(): void
     {
         [$user, $tenant] = $this->workspace('products-duplicate-variant-ids@example.test');
