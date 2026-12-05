@@ -1060,7 +1060,7 @@ class CommerceConversationHandlerTest extends TestCase
                 $handler->handle($conversation, 'NONE', 'wamid-grouped-modifiers-none'),
                 $handler->handle($conversation, '1.2,2.1,2.2', 'wamid-grouped-modifiers-selection'),
                 $handler->handle($conversation, 'DONE', 'wamid-grouped-modifiers-done'),
-                $handler->handle($conversation, 'House 15, Karachi', 'wamid-grouped-modifiers-address'),
+                $handler->handle($conversation, 'PICKUP', 'wamid-grouped-modifiers-pickup'),
                 $handler->handle($conversation, 'YES', 'wamid-grouped-modifiers-confirm'),
             ];
         });
