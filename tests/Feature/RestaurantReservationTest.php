@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\RestaurantReservation;
 use App\Models\RestaurantTable;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\Restaurant\RestaurantReservationService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
