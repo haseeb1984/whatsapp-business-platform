@@ -34,13 +34,31 @@ class RestaurantTableController extends Controller
 
     public function update(Request $request, RestaurantTable $restaurantTable): RedirectResponse
     {
-        $restaurantTable->fill($this->validated($request, $restaurantTable))->save();
+        $validated = $this->validated($request, $restaurantTable);
+        $activeReservations = RestaurantReservation::query()
+            ->where('restaurant_table_id', $restaurantTable->id)
+            ->whereIn('status', ['pending_confirmation', 'confirmed']);
+
+        if (! $validated['active'] && $activeReservations->exists()) {
+            throw ValidationException::withMessages(['active' => 'This table has pending or confirmed reservations. Cancel or reassign them before deactivating it.']);
+        }
+
+        $largestParty = (clone $activeReservations)->max('party_size');
+        if ($largestParty !== null && $validated['capacity'] < (int) $largestParty) {
+            throw ValidationException::withMessages(['capacity' => 'Capacity cannot be reduced below the size of an existing pending or confirmed reservation.']);
+        }
+
+        $restaurantTable->fill($validated)->save();
 
         return back()->with('success', 'Restaurant table updated.');
     }
 
     public function destroy(RestaurantTable $restaurantTable): RedirectResponse
     {
+        if (RestaurantReservation::query()->where('restaurant_table_id', $restaurantTable->id)->exists()) {
+            throw ValidationException::withMessages(['table' => 'This table has reservation history. Deactivate it instead of deleting it.']);
+        }
+
         $restaurantTable->delete();
 
         return back()->with('success', 'Restaurant table removed.');
