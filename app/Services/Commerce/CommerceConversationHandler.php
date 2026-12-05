@@ -540,7 +540,8 @@ class CommerceConversationHandler
         $total = $subtotal + $shippingFee;
         $lines = $items->map(function ($item) use ($currency): string {
             $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
-            $label = $item->product->name.' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
+            $variantName = $item->selected_variant['name'] ?? null;
+            $label = $item->product->name.($variantName ? ' — '.$variantName : '').' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
             $lineTotal = $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity;
 
             return $label.' — '.number_format($lineTotal, 2, '.', '').' '.$currency;
@@ -580,7 +581,20 @@ class CommerceConversationHandler
             if (! $p || ($p->track_inventory && (int) $p->stock_quantity < (int) $item->quantity)) {
                 return 'Sorry, a product in your cart is no longer in stock in the requested quantity. Please cancel or restart your order.';
             }
-            if ($item->unit_price_snapshot !== null && (float) $item->unit_price_snapshot !== (float) $p->price_amount) {
+            $expectedBasePrice = $p->price_amount;
+            if (! empty($item->selected_variant)) {
+                $selectedVariant = $item->selected_variant;
+                $currentVariant = collect($p->variants ?? [])->first(fn (array $variant): bool =>
+                    ($variant['id'] ?? null) === ($selectedVariant['id'] ?? null) && (bool) ($variant['active'] ?? false)
+                );
+                if (! $currentVariant
+                    || ($currentVariant['name'] ?? null) !== ($selectedVariant['name'] ?? null)
+                    || number_format((float) ($currentVariant['price_amount'] ?? 0), 2, '.', '') !== number_format((float) ($selectedVariant['price_amount'] ?? 0), 2, '.', '')) {
+                    return 'A selected product option is no longer available or its price changed. Your order was not placed; please restart and review the current options.';
+                }
+                $expectedBasePrice = $currentVariant['price_amount'];
+            }
+            if ($item->unit_price_snapshot !== null && (float) $item->unit_price_snapshot !== (float) $expectedBasePrice) {
                 return 'The price of '.$p->name.' changed after it was added. Your order was not placed; please restart and review the current price.';
             }
             foreach ($item->selected_modifiers ?? [] as $selectedModifier) {
@@ -648,6 +662,7 @@ class CommerceConversationHandler
                 'product_id' => $p->id,
                 'product_name' => $p->name,
                 'sku' => $p->sku,
+                'variant_snapshot' => $item->selected_variant ?? [],
                 'quantity' => (int) $item->quantity,
                 'unit_price' => number_format($unitPrice, 2, '.', ''),
                 'base_unit_price' => $item->unit_price_snapshot ?? $p->price_amount,
@@ -797,7 +812,8 @@ class CommerceConversationHandler
             ->values()
             ->map(function ($item, int $index): string {
                 $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
-                $label = ($item->product?->name ?? 'Unavailable product').' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
+                $variantName = $item->selected_variant['name'] ?? null;
+                $label = ($item->product?->name ?? 'Unavailable product').($variantName ? ' — '.$variantName : '').' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
 
                 return ($index + 1).'. '.$label;
             })->implode('; ');
