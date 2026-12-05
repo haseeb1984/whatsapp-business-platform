@@ -976,8 +976,8 @@ class CommerceConversationHandlerTest extends TestCase
             'track_inventory' => false,
             'stock_quantity' => null,
             'variants' => [
-                ['id' => (string) Str::uuid(), 'name' => 'Small', 'price_amount' => '900.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 2, 'low_stock_threshold' => 1],
-                ['id' => (string) Str::uuid(), 'name' => 'Large', 'price_amount' => '1200.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 0, 'low_stock_threshold' => 1],
+                ['id' => '11111111-1111-4111-8111-111111111111', 'name' => 'Small', 'price_amount' => '900.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 2, 'low_stock_threshold' => 1],
+                ['id' => '22222222-2222-4222-8222-222222222222', 'name' => 'Large', 'price_amount' => '1200.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 0, 'low_stock_threshold' => 1],
             ],
         ])->save());
 
