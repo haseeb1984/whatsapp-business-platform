@@ -1,7 +1,7 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 
 export default function Register() {
-    const form = useForm({ name: '', email: '', business_name: '', business_type: 'professional_services', timezone: 'Asia/Karachi', password: '', password_confirmation: '' });
+    const form = useForm({ name: '', email: '', business_name: '', business_type: '', timezone: 'Asia/Karachi', password: '', password_confirmation: '' });
 
     function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -29,6 +29,7 @@ export default function Register() {
                 ))}
                 <label className="block text-sm font-medium">Business type
                     <select value={form.data.business_type} onChange={e => form.setData('business_type', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2" required>
+                        <option value="" disabled>Select your business type</option>
                         <option value="retail">Retail / E-commerce</option>
                         <option value="salon_beauty">Salon / Beauty</option>
                         <option value="restaurant">Restaurant / Food</option>
