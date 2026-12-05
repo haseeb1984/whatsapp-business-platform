@@ -33,6 +33,33 @@ class AuthenticationTest extends TestCase
         $this->assertSame('salon_beauty', $tenant->business_type);
     }
 
+    #[DataProvider('supportedBusinessTypes')]
+    public function test_registration_creates_the_selected_business_vertical(string $businessType): void
+    {
+        $this->post('/register', [
+            'name' => 'Vertical Owner',
+            'email' => $businessType.'-owner@example.test',
+            'business_name' => ucfirst(str_replace('_', ' ', $businessType)).' Workspace',
+            'business_type' => $businessType,
+            'timezone' => 'Asia/Karachi',
+            'password' => 'StrongPassword123',
+            'password_confirmation' => 'StrongPassword123',
+        ])->assertRedirect(route('verification.notice'));
+
+        $this->assertDatabaseHas('tenants', ['business_type' => $businessType]);
+    }
+
+    public static function supportedBusinessTypes(): array
+    {
+        return [
+            'retail' => ['retail'],
+            'salon and beauty' => ['salon_beauty'],
+            'restaurant and food' => ['restaurant'],
+            'professional services' => ['professional_services'],
+            'clinic and healthcare' => ['clinic'],
+        ];
+    }
+
     public function test_registration_rejects_unknown_business_types(): void
     {
         $this->from('/register')->post('/register', [
