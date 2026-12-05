@@ -300,8 +300,14 @@ class CommerceConversationHandler
     {
         $items = CommerceOrderSessionItem::query()->with('product')->where('session_id', $s->id)->get();
         $currency = $items->first()?->product?->currency ?? 'PKR';
-        $total = $items->sum(fn ($item) => (float) $item->product->price_amount * (int) $item->quantity);
-        $lines = $items->map(fn ($item) => $item->product->name.' x '.$item->quantity.' — '.number_format((float) $item->product->price_amount * (int) $item->quantity, 2, '.', '').' '.$currency)->all();
+        $total = $items->sum(fn ($item) => $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? []) * (int) $item->quantity);
+        $lines = $items->map(function ($item) use ($currency): string {
+            $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
+            $label = $item->product->name.' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
+            $lineTotal = $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? []) * (int) $item->quantity;
+
+            return $label.' — '.number_format($lineTotal, 2, '.', '').' '.$currency;
+        })->all();
         $mode = $s->fulfillment_type === 'pickup' ? 'Pickup' : 'Delivery';
         $addressLine = $address ? "\nDelivery address: {$address}" : '';
 
@@ -329,7 +335,12 @@ class CommerceConversationHandler
             $locked[]=[$item,$p];
         }
         $currency=$locked[0][1]->currency; $total=0.0;
-        foreach($locked as [$item,$p]) { if($p->currency!==$currency) return 'Your cart contains different currencies. Please restart your order.'; $total+=(float)$p->price_amount*(int)$item->quantity; }
+        foreach ($locked as [$item, $product]) {
+            if ($product->currency !== $currency) {
+                return 'Your cart contains different currencies. Please restart your order.';
+            }
+            $total += $this->modifierUnitPrice($product, $item->selected_modifiers ?? []) * (int) $item->quantity;
+        }
         $customer=$c->customer()->firstOrFail(); $amount=number_format($total,2,'.','');
         $order=Order::query()->create([
             'customer_id'=>$customer->id,'order_number'=>'JWA-'.now()->format('ymd').'-'.strtoupper(Str::random(6)),
@@ -337,9 +348,20 @@ class CommerceConversationHandler
             'customer_name'=>$customer->display_name,'customer_phone'=>$customer->whatsapp_wa_id,'shipping_address'=>$s->shipping_address,'fulfillment_type'=>$s->fulfillment_type ?? 'delivery','placed_at'=>now(),
         ]);
         foreach($locked as [$item,$p]) {
-            $line=number_format((float)$p->price_amount*(int)$item->quantity,2,'.','');
-            OrderItem::query()->create(['order_id'=>$order->id,'product_id'=>$p->id,'product_name'=>$p->name,'sku'=>$p->sku,
-                'quantity'=>(int)$item->quantity,'unit_price'=>number_format((float)$p->price_amount,2,'.',''),'line_total'=>$line,'inventory_deducted'=>$p->track_inventory]);
+            $selectedModifiers = $item->selected_modifiers ?? [];
+            $unitPrice = $this->modifierUnitPrice($p, $selectedModifiers);
+            $line = number_format($unitPrice * (int) $item->quantity, 2, '.', '');
+            OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $p->id,
+                'product_name' => $p->name,
+                'sku' => $p->sku,
+                'quantity' => (int) $item->quantity,
+                'unit_price' => number_format($unitPrice, 2, '.', ''),
+                'line_total' => $line,
+                'inventory_deducted' => $p->track_inventory,
+                'modifiers_snapshot' => $selectedModifiers,
+            ]);
             if($p->track_inventory) $p->decrement('stock_quantity',(int)$item->quantity);
         }
         $s->forceFill(['state'=>'completed','order_id'=>$order->id])->save();
@@ -467,10 +489,22 @@ class CommerceConversationHandler
         return 'Your order '.$order->order_number.' has been cancelled. Any reserved inventory has been released. Please contact the business team if you need further assistance.';
     }
 
+    private function modifierUnitPrice(Product $product, array $selectedModifiers): float
+    {
+        $base = (float) $product->price_amount;
+        $extras = collect($selectedModifiers)->sum(fn (array $modifier): float => (float) ($modifier['price_delta'] ?? 0));
+
+        return round($base + $extras, 2);
+    }
+
     private function cartSummary(CommerceOrderSession $s): string
     {
-        return CommerceOrderSessionItem::query()->with('product')->where('session_id',$s->id)->get()
-            ->map(fn($i)=>($i->product?->name??'Unavailable product').' x '.$i->quantity)->implode(', ');
+        return CommerceOrderSessionItem::query()->with('product')->where('session_id', $s->id)->get()
+            ->map(function ($item): string {
+                $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
+
+                return ($item->product?->name ?? 'Unavailable product').' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
+            })->implode(', ');
     }
     private function choiceIndex(string $m,int $count): ?int { if(!ctype_digit(trim($m))) return null; $n=(int)trim($m); return $n>=1&&$n<=$count?$n-1:null; }
     private function remember(CommerceOrderSession $s,string $id,string $reply,?string $state=null): string
