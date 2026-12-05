@@ -108,6 +108,21 @@ class CommerceConversationHandler
         return 'Added '.$p->name.' x '.$m.'. Cart: '.$this->cartSummary($s)."\nReply with another product number, or DONE to continue.";
     }
 
+    private function chooseFulfillment(CommerceOrderSession $s, string $message): string
+    {
+        $choice = mb_strtolower(trim($message));
+        if (in_array($choice, ['pickup', 'pick up', 'collect', 'collection'], true)) {
+            $s->forceFill(['fulfillment_type' => 'pickup', 'shipping_address' => null, 'state' => 'awaiting_confirmation'])->save();
+            return $this->confirmationSummary($s, null);
+        }
+        if (in_array($choice, ['delivery', 'deliver'], true)) {
+            $s->forceFill(['fulfillment_type' => 'delivery', 'state' => 'awaiting_address'])->save();
+            return 'Please send your complete delivery address. No payment will be collected in this chat.';
+        }
+
+        return 'Please choose one option: PICKUP or DELIVERY.';
+    }
+
     private function saveAddress(CommerceOrderSession $s,string $m): string
     {
         if(mb_strlen($m)<8||mb_strlen($m)>1000) return 'Please send a complete delivery address between 8 and 1000 characters.';
@@ -116,11 +131,20 @@ class CommerceConversationHandler
             $s->forceFill(['state'=>'awaiting_product'])->save();
             return 'A product in your cart is no longer available. Please review your cart.';
         }
-        $currency=$items->first()->product->currency;
-        $total=$items->sum(fn($i)=>(float)$i->product->price_amount*(int)$i->quantity);
-        $lines=$items->map(fn($i)=>$i->product->name.' x '.$i->quantity.' — '.number_format((float)$i->product->price_amount*(int)$i->quantity,2,'.','').' '.$currency)->all();
-        $s->forceFill(['state'=>'awaiting_confirmation','shipping_address'=>$m])->save();
-        return "Please confirm your order:\n".implode("\n",$lines)."\nSubtotal: ".number_format($total,2,'.','')." {$currency} (delivery fee, if any, will be confirmed by the business)\nDelivery address: {$m}\nReply YES to place this order or NO to cancel.";
+        $s->forceFill(['state'=>'awaiting_confirmation','shipping_address'=>$m,'fulfillment_type'=>'delivery'])->save();
+        return $this->confirmationSummary($s, $m);
+    }
+
+    private function confirmationSummary(CommerceOrderSession $s, ?string $address): string
+    {
+        $items = CommerceOrderSessionItem::query()->with('product')->where('session_id', $s->id)->get();
+        $currency = $items->first()?->product?->currency ?? 'PKR';
+        $total = $items->sum(fn ($item) => (float) $item->product->price_amount * (int) $item->quantity);
+        $lines = $items->map(fn ($item) => $item->product->name.' x '.$item->quantity.' — '.number_format((float) $item->product->price_amount * (int) $item->quantity, 2, '.', '').' '.$currency)->all();
+        $mode = $s->fulfillment_type === 'pickup' ? 'Pickup' : 'Delivery';
+        $addressLine = $address ? "\nDelivery address: {$address}" : '';
+
+        return "Please confirm your order:\n".implode("\n", $lines)."\nSubtotal: ".number_format($total, 2, '.', '')." {$currency}\nFulfilment: {$mode}{$addressLine}\nReply YES to place this order or NO to cancel.";
     }
 
     private function confirmOrder(Conversation $c,CommerceOrderSession $s,string $m): string
