@@ -1022,6 +1022,65 @@ class CommerceConversationHandlerTest extends TestCase
         ]);
     }
 
+    public function test_restaurant_customer_can_select_required_and_optional_grouped_modifiers(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('restaurant-grouped-modifiers', 'restaurant');
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'modifiers' => [
+                [
+                    'name' => 'Size',
+                    'required' => true,
+                    'min_select' => 1,
+                    'max_select' => 1,
+                    'options' => [
+                        ['name' => 'Regular', 'price_delta' => '0.00'],
+                        ['name' => 'Large', 'price_delta' => '200.00'],
+                    ],
+                ],
+                [
+                    'name' => 'Extras',
+                    'required' => false,
+                    'min_select' => 0,
+                    'max_select' => 2,
+                    'options' => [
+                        ['name' => 'Cheese', 'price_delta' => '100.00'],
+                        ['name' => 'Sauce', 'price_delta' => '50.00'],
+                    ],
+                ],
+            ],
+        ])->save());
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-grouped-modifiers-start'),
+                $handler->handle($conversation, '1', 'wamid-grouped-modifiers-product'),
+                $handler->handle($conversation, '1', 'wamid-grouped-modifiers-quantity'),
+                $handler->handle($conversation, 'NONE', 'wamid-grouped-modifiers-none'),
+                $handler->handle($conversation, '1.2,2.1,2.2', 'wamid-grouped-modifiers-selection'),
+                $handler->handle($conversation, 'DONE', 'wamid-grouped-modifiers-done'),
+                $handler->handle($conversation, 'House 15, Karachi', 'wamid-grouped-modifiers-address'),
+                $handler->handle($conversation, 'YES', 'wamid-grouped-modifiers-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('1. Size (choose 1-1)', $replies[2]);
+        $this->assertStringContainsString('2.1 Cheese', $replies[2]);
+        $this->assertStringContainsString('choose between 1 and 1', strtolower($replies[3]));
+        $this->assertStringContainsString('Large, Cheese, Sauce', $replies[6]);
+        $this->assertStringContainsString('1350.00 PKR', $replies[6]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[7]));
+
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->with('items')->firstOrFail());
+        $this->assertSame('1350.00', $order->subtotal_amount);
+        $this->assertSame([
+            ['name' => 'Large', 'group_name' => 'Size', 'price_delta' => '200.00'],
+            ['name' => 'Cheese', 'group_name' => 'Extras', 'price_delta' => '100.00'],
+            ['name' => 'Sauce', 'group_name' => 'Extras', 'price_delta' => '50.00'],
+        ], $order->items->first()->modifiers_snapshot);
+    }
+
     private function retailConversation(string $slug, string $businessType = 'retail'): array
     {
         $tenant = Tenant::query()->create([
