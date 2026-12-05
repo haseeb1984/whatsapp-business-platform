@@ -13,7 +13,7 @@ class Product extends Model
 
     protected $fillable = [
         'sku', 'name', 'category', 'description', 'price_amount', 'currency',
-        'track_inventory', 'stock_quantity', 'low_stock_threshold', 'active', 'modifiers',
+        'track_inventory', 'stock_quantity', 'low_stock_threshold', 'active', 'modifiers', 'allergen_notes',
     ];
 
     protected function casts(): array
