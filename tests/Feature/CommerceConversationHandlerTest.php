@@ -968,6 +968,60 @@ class CommerceConversationHandlerTest extends TestCase
         }
     }
 
+    public function test_retail_variant_inventory_is_deducted_and_restored_on_order_cancellation(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-variant-stock');
+
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'track_inventory' => false,
+            'stock_quantity' => null,
+            'variants' => [
+                ['id' => (string) Str::uuid(), 'name' => 'Small', 'price_amount' => '900.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 2, 'low_stock_threshold' => 1],
+                ['id' => (string) Str::uuid(), 'name' => 'Large', 'price_amount' => '1200.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 0, 'low_stock_threshold' => 1],
+            ],
+        ])->save());
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-variant-stock-start'),
+                $handler->handle($conversation, '1', 'wamid-variant-stock-product'),
+                $handler->handle($conversation, '1', 'wamid-variant-stock-option'),
+                $handler->handle($conversation, '2', 'wamid-variant-stock-quantity'),
+                $handler->handle($conversation, 'DONE', 'wamid-variant-stock-done'),
+                $handler->handle($conversation, 'House 12, Karachi', 'wamid-variant-stock-address'),
+                $handler->handle($conversation, 'YES', 'wamid-variant-stock-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Small', $replies[1]);
+        $this->assertStringNotContainsString('Large', $replies[1]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[6]));
+
+        $orderItem = TenantContext::runForTenant($tenant->id, fn () => OrderItem::query()->firstOrFail());
+        $this->assertTrue($orderItem->inventory_deducted);
+        $this->assertTrue((bool) $orderItem->variant_snapshot['track_inventory']);
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'tenant_id' => $tenant->id,
+            'stock_quantity' => null,
+        ]);
+        $afterOrder = TenantContext::runForTenant($tenant->id, fn () => Product::query()->findOrFail($product->id));
+        $this->assertSame(0, (int) $afterOrder->variants[0]['stock_quantity']);
+
+        $cancelReply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'cancel my order', 'wamid-variant-stock-cancel'));
+        $this->assertStringContainsString('has been cancelled', strtolower($cancelReply));
+
+        $afterCancel = TenantContext::runForTenant($tenant->id, fn () => Product::query()->findOrFail($product->id));
+        $this->assertSame(2, (int) $afterCancel->variants[0]['stock_quantity']);
+        $this->assertDatabaseHas('order_items', [
+            'id' => $orderItem->id,
+            'inventory_deducted' => true,
+        ]);
+    }
+
     private function retailConversation(string $slug, string $businessType = 'retail'): array
     {
         $tenant = Tenant::query()->create([
