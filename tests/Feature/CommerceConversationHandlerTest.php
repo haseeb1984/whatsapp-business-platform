@@ -213,6 +213,7 @@ class CommerceConversationHandlerTest extends TestCase
             'shipping_amount' => '180.00',
             'total_amount' => '2180.00',
             'delivery_zone_name' => 'North Nazimabad',
+            'delivery_fee_pending' => false,
         ]);
     }
 
@@ -651,9 +652,12 @@ class CommerceConversationHandlerTest extends TestCase
         });
 
         $this->assertStringContainsString('delivery address', strtolower($replies[4]));
+        $this->assertStringContainsString('Delivery fee: to be confirmed by the business', $replies[5]);
         $this->assertStringContainsString('Fulfilment: Delivery', $replies[5]);
         $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->firstOrFail());
         $this->assertSame('delivery', $order->fulfillment_type);
+        $this->assertTrue($order->delivery_fee_pending);
+        $this->assertSame('0.00', $order->shipping_amount);
         $this->assertSame('House 10, Street 2, Karachi', $order->shipping_address);
     }
 
