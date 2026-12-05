@@ -30,11 +30,17 @@ class AppointmentController extends Controller
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         $policy = BookingPolicy::query()->first();
 
-        $appointments = Appointment::query()
-            ->with(['customer', 'service', 'staff', 'reminders'])
-            ->orderByDesc('starts_at')
-            ->limit(100)
-            ->get();
+        $appointmentsQuery = Appointment::query()
+            ->with(['customer', 'service', 'staff', 'reminders']);
+
+        if ($this->isClinicStaff()) {
+            $staffId = $this->clinicStaffId();
+            $staffId
+                ? $appointmentsQuery->where('staff_id', $staffId)
+                : $appointmentsQuery->whereRaw('1 = 0');
+        }
+
+        $appointments = $appointmentsQuery->orderByDesc('starts_at')->limit(100)->get();
 
         return Inertia::render('Business/Appointments/Index', [
             'appointments' => $appointments->map(fn (Appointment $appointment): array => [
@@ -57,12 +63,12 @@ class AppointmentController extends Controller
                 ])->all(),
             ])->all(),
             'services' => Service::query()->where('active', true)->orderBy('name')->get(['id', 'name']),
-            'customers' => Customer::query()->orderByDesc('created_at')->limit(100)->get(['id', 'display_name', 'whatsapp_wa_id'])
+            'customers' => $this->clinicStaffCustomersQuery()->orderByDesc('created_at')->limit(100)->get(['id', 'display_name', 'whatsapp_wa_id'])
                 ->map(fn (Customer $customer): array => [
                     'id' => $customer->id,
                     'label' => $customer->display_name ?: $customer->whatsapp_wa_id,
                 ])->all(),
-            'staff' => Staff::query()->where('active', true)->orderBy('name')->get(['id', 'name'])
+            'staff' => $this->clinicStaffMembersQuery()->where('active', true)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (Staff $member): array => ['id' => $member->id, 'name' => $member->name])->all(),
             'today_local' => CarbonImmutable::now($timezone)->format('Y-m-d'),
             'timezone' => $timezone,
@@ -80,10 +86,19 @@ class AppointmentController extends Controller
     public function availability(Request $request, AppointmentAvailabilityService $availability): JsonResponse
     {
         $tenantId = app(TenantContext::class)->id();
+        $staffRule = ['nullable', 'uuid', Rule::exists('staff_members', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId)->where('active', true))];
+        if ($this->isClinicStaff()) {
+            $staffId = $this->clinicStaffId();
+            $staffRule = ['required', 'uuid', Rule::exists('staff_members', 'id')->where(fn ($query) => $query
+                ->where('tenant_id', $tenantId)
+                ->where('active', true)
+                ->where('user_id', request()->user()->id)
+                ->where('id', $staffId))];
+        }
         $validated = $request->validate([
             'service_id' => ['required', 'uuid', Rule::exists('services', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId)->where('active', true))],
             'date' => ['required', 'date_format:Y-m-d'],
-            'staff_id' => ['nullable', 'uuid', Rule::exists('staff_members', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId)->where('active', true))],
+            'staff_id' => $staffRule,
         ]);
 
         return response()->json([
@@ -96,14 +111,30 @@ class AppointmentController extends Controller
     public function createHold(Request $request, AppointmentBookingService $booking): JsonResponse|RedirectResponse
     {
         $tenantId = app(TenantContext::class)->id();
+        $staffRule = ['required', 'uuid', Rule::exists('staff_members', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId)->where('active', true))];
+        if ($this->isClinicStaff()) {
+            $staffId = $this->clinicStaffId();
+            $staffRule = ['required', 'uuid', Rule::exists('staff_members', 'id')->where(fn ($query) => $query
+                ->where('tenant_id', $tenantId)
+                ->where('active', true)
+                ->where('user_id', request()->user()->id)
+                ->where('id', $staffId))];
+        }
         $validated = $request->validate([
             'customer_id' => ['required', 'uuid', Rule::exists('customers', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId))],
             'service_id' => ['required', 'uuid', Rule::exists('services', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId)->where('active', true))],
-            'staff_id' => ['required', 'uuid', Rule::exists('staff_members', 'id')->where(fn ($query) => $query->where('tenant_id', $tenantId)->where('active', true))],
+            'staff_id' => $staffRule,
             'starts_at' => ['required', 'date_format:Y-m-d\\TH:i:sP'],
             'idempotency_key' => ['required', 'string', 'max:128'],
             'source' => ['nullable', Rule::in(['whatsapp', 'dashboard', 'api'])],
         ]);
+
+        if ($this->isClinicStaff()) {
+            abort_unless(Customer::query()
+                ->whereKey($validated['customer_id'])
+                ->whereHas('conversations', fn ($query) => $query->where('assigned_user_id', $request->user()->id))
+                ->exists(), 404);
+        }
 
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         $localStart = CarbonImmutable::createFromFormat('!Y-m-d\\TH:i:sP', $validated['starts_at'], 'UTC');
@@ -146,6 +177,7 @@ class AppointmentController extends Controller
 
     public function confirmCalendar(string $appointmentId, AppointmentCalendarOrchestrator $calendar): RedirectResponse
     {
+        $this->assertClinicStaffAppointmentAccess($appointmentId);
         $calendar->confirm($appointmentId);
 
         return back()->with('success', 'Appointment confirmed after Google Calendar synchronization.');
@@ -153,6 +185,7 @@ class AppointmentController extends Controller
 
     public function reschedule(Request $request, string $appointmentId, AppointmentRescheduleService $reschedules): RedirectResponse
     {
+        $this->assertClinicStaffAppointmentAccess($appointmentId);
         $validated = $request->validate([
             'starts_at' => ['required', 'date_format:Y-m-d\\TH:i'],
             'idempotency_key' => ['required', 'string', 'max:128'],
@@ -171,6 +204,7 @@ class AppointmentController extends Controller
 
     public function cancelConfirmed(string $appointmentId, AppointmentCalendarOrchestrator $calendar): RedirectResponse
     {
+        $this->assertClinicStaffAppointmentAccess($appointmentId);
         $calendar->cancel($appointmentId);
 
         return back()->with('success', 'Appointment cancelled after Google Calendar deletion.');
@@ -178,8 +212,61 @@ class AppointmentController extends Controller
 
     public function cancelHold(string $appointmentId, AppointmentLifecycleService $lifecycle): RedirectResponse
     {
+        $this->assertClinicStaffAppointmentAccess($appointmentId);
         $lifecycle->cancelPendingHold($appointmentId);
 
         return back()->with('success', 'Temporary appointment hold cancelled.');
     }
+    private function isClinicStaff(): bool
+    {
+        return app(TenantContext::class)->tenant()->business_type === 'clinic'
+            && app(TenantContext::class)->role() === 'staff';
+    }
+
+    private function clinicStaffId(): ?string
+    {
+        if (! $this->isClinicStaff()) {
+            return null;
+        }
+
+        return Staff::query()->where('user_id', request()->user()->id)->value('id');
+    }
+
+    private function clinicStaffCustomersQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = Customer::query();
+        if ($this->isClinicStaff()) {
+            $staffId = $this->clinicStaffId();
+            if ($staffId) {
+                $query->whereHas('appointments', fn ($appointments) => $appointments->where('staff_id', $staffId))
+                    ->orWhereHas('conversations', fn ($conversations) => $conversations->where('assigned_user_id', request()->user()->id));
+            } else {
+                $query->whereRaw('1 = 0');
+            }
+        }
+
+        return $query;
+    }
+
+    private function clinicStaffMembersQuery(): \Illuminate\Database\Eloquent\Builder
+    {
+        $query = Staff::query();
+        if ($this->isClinicStaff()) {
+            $staffId = $this->clinicStaffId();
+            $query->where('id', $staffId ?? '00000000-0000-0000-0000-000000000000');
+        }
+
+        return $query;
+    }
+
+    private function assertClinicStaffAppointmentAccess(string $appointmentId): void
+    {
+        if (! $this->isClinicStaff()) {
+            return;
+        }
+
+        $staffId = $this->clinicStaffId();
+        abort_unless($staffId !== null && Appointment::query()->whereKey($appointmentId)->where('staff_id', $staffId)->exists(), 404);
+    }
+
 }
