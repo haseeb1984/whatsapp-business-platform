@@ -547,11 +547,14 @@ class CommerceConversationHandler
     private function cartSummary(CommerceOrderSession $s): string
     {
         return CommerceOrderSessionItem::query()->with('product')->where('session_id', $s->id)->get()
-            ->map(function ($item): string {
+            ->sortBy(fn (CommerceOrderSessionItem $item) => $item->product?->name ?? '')
+            ->values()
+            ->map(function ($item, int $index): string {
                 $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
+                $label = ($item->product?->name ?? 'Unavailable product').' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
 
-                return ($item->product?->name ?? 'Unavailable product').' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
-            })->implode(', ');
+                return ($index + 1).'. '.$label;
+            })->implode('; ');
     }
     private function choiceIndex(string $m,int $count): ?int { if(!ctype_digit(trim($m))) return null; $n=(int)trim($m); return $n>=1&&$n<=$count?$n-1:null; }
     private function remember(CommerceOrderSession $s,string $id,string $reply,?string $state=null): string
