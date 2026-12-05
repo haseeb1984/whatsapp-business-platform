@@ -39,6 +39,26 @@ class CommerceConversationHandler
             $session = CommerceOrderSession::query()->where('conversation_id', $conversation->id)->lockForUpdate()->first();
             if ($session && $session->last_inbound_message_id === $inboundMessageId) return $session->last_reply;
 
+            if (app(TenantContext::class)->tenant()->business_type === 'restaurant' && $this->requiresAllergenReview($message)) {
+                ConversationNote::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'created_by_user_id' => null,
+                    'body' => 'Customer asked an allergen or food-sensitivity question. Staff must verify current ingredients, preparation and cross-contact directly. Do not guarantee allergen safety from menu notes alone.',
+                ]);
+                $conversation->forceFill([
+                    'automation_state' => 'WAITING_FOR_STAFF',
+                    'handover_requested_at' => now(),
+                    'handover_reason' => 'Restaurant allergen or food-sensitivity question — staff verification required',
+                ])->save();
+                app(ConversationNotificationService::class)->handover($conversation->id);
+
+                $reply = 'I have asked the restaurant team to verify the ingredients and possible cross-contact with you. Please wait for their confirmation; our automated menu information cannot guarantee that a dish is allergen-safe.';
+
+                return $session
+                    ? $this->remember($session, $inboundMessageId, $reply, 'handover')
+                    : $reply;
+            }
+
             if ($this->isReturnOrRefundIntent($message)) {
                 $latestOrder = Order::query()
                     ->where('customer_id', $conversation->customer_id)
@@ -101,6 +121,12 @@ class CommerceConversationHandler
             };
             return $this->remember($session,$inboundMessageId,$reply);
         },3);
+    }
+
+    private function requiresAllergenReview(string $message): bool
+    {
+        return preg_match('/\\b(allerg(?:y|ies|ic)|food sensitivity|peanuts?|tree nuts?|nuts?|gluten|dairy|milk|eggs?|shellfish|sesame|soy|soya|celiac|coeliac|cross[- ]?contamination|nut[- ]free|gluten[- ]free|dairy[- ]free)\\b/iu', $message) === 1
+            || preg_match('/(الرجی|الرجی ہے|مونگ پھلی|دودھ سے الرجی|گلوٹن|نٹس سے الرجی)/u', $message) === 1;
     }
 
     private function isReturnOrRefundIntent(string $message): bool
@@ -181,7 +207,7 @@ class CommerceConversationHandler
             $isRestaurant = app(TenantContext::class)->tenant()->business_type === 'restaurant';
             $lines = [$isRestaurant ? 'Available menu items:' : 'Available products:'];
             foreach ($products as $i => $product) {
-                $lines[] = ($i + 1).'. '.$product->name.' — '.$product->price_amount.' '.$product->currency.(! empty($product->modifiers) ? ' (custom add-ons available)' : '');
+                $lines[] = ($i + 1).'. '.$product->name.' — '.$product->price_amount.' '.$product->currency.(! empty($product->modifiers) ? ' (custom add-ons available)' : '').(! empty($product->allergen_notes) ? ' | Allergen info: '.$product->allergen_notes : '');
             }
             $cart = $this->cartSummary($s);
             if ($cart !== '') {
@@ -200,7 +226,7 @@ class CommerceConversationHandler
 
         $s->forceFill(['state' => 'awaiting_quantity', 'product_id' => $product->id])->save();
 
-        return 'You selected '.$product->name.' ('.$product->price_amount.' '.$product->currency.'). How many would you like?';
+        return 'You selected '.$product->name.' ('.$product->price_amount.' '.$product->currency.').'.(! empty($product->allergen_notes) ? ' Menu allergen information: '.$product->allergen_notes.'.' : '').' How many would you like?';
     }
 
     private function chooseQuantity(CommerceOrderSession $s, string $m): string
