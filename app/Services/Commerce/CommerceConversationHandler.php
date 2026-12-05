@@ -225,8 +225,12 @@ class CommerceConversationHandler
             return 'Items with different currencies cannot be combined. Please choose a '.$currency.' item.';
         }
 
-        $variants = collect($product->variants ?? [])->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false))->values();
-        if ($variants->isNotEmpty()) {
+        $allVariants = collect($product->variants ?? []);
+        $variants = $allVariants->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false))->values();
+        if ($allVariants->isNotEmpty()) {
+            if ($variants->isEmpty()) {
+                return 'No options are currently available for that product. Please contact the business team.';
+            }
             $s->forceFill(['state' => 'awaiting_variant', 'product_id' => $product->id, 'variant_id' => null])->save();
 
             return $this->variantPrompt($product, $variants);
@@ -598,6 +602,10 @@ class CommerceConversationHandler
                 return 'Sorry, a product in your cart is no longer in stock in the requested quantity. Please cancel or restart your order.';
             }
             $expectedBasePrice = $p->price_amount;
+            $activeVariants = collect($p->variants ?? [])->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false));
+            if (empty($item->selected_variant) && $activeVariants->isNotEmpty()) {
+                return 'Product options changed after the item was added. Your order was not placed; please restart and choose an available option.';
+            }
             if (! empty($item->selected_variant)) {
                 $selectedVariant = $item->selected_variant;
                 $currentVariant = collect($p->variants ?? [])->first(fn (array $variant): bool =>
