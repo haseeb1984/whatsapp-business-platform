@@ -509,7 +509,10 @@ class CommerceConversationHandler
         if (($s->fulfillment_type ?? 'delivery') === 'delivery' && $s->delivery_zone_name) {
             $zones = collect((app(TenantContext::class)->tenant()->settings ?? [])['delivery_zones'] ?? []);
             $currentZone = $zones->first(fn (array $zone): bool => ($zone['name'] ?? null) === $s->delivery_zone_name && (bool) ($zone['active'] ?? false));
-            if (! $currentZone || (float) ($currentZone['fee_amount'] ?? 0) !== $shippingFee) {
+            $addressStillMatches = $currentZone && collect($currentZone['match_terms'] ?? [])->contains(
+                fn (string $term): bool => trim($term) !== '' && mb_stripos((string) $s->shipping_address, $term) !== false,
+            );
+            if (! $currentZone || ! $addressStillMatches || (float) ($currentZone['fee_amount'] ?? 0) !== $shippingFee) {
                 return 'The delivery area or fee changed after you reviewed it. Please send your delivery address again for an updated quote.';
             }
             if ($subtotal < (float) ($currentZone['minimum_order_amount'] ?? 0)) {
