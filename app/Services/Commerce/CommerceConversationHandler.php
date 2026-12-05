@@ -15,7 +15,8 @@ class CommerceConversationHandler
 {
     public function handle(Conversation $conversation, string $message, string $inboundMessageId): ?string
     {
-        $businessType = app(TenantContext::class)->tenant()->business_type;\n        if (! in_array($businessType, ['retail', 'restaurant'], true)) return null;
+        $businessType = app(TenantContext::class)->tenant()->business_type;
+        if (! in_array($businessType, ['retail', 'restaurant'], true)) return null;
         $message = trim($message);
         if ($message === '') return null;
 
@@ -52,7 +53,8 @@ class CommerceConversationHandler
             $reply = match ($session->state) {
                 'awaiting_product' => $this->chooseProduct($session,$message),
                 'awaiting_quantity' => $this->chooseQuantity($session,$message),
-                'awaiting_address' => $this->saveAddress($session,$message),\n                'awaiting_fulfillment' => $this->chooseFulfillment($session,$message),
+                'awaiting_address' => $this->saveAddress($session,$message),
+                'awaiting_fulfillment' => $this->chooseFulfillment($session,$message),
                 'awaiting_confirmation' => $this->confirmOrder($conversation,$session,$message),
                 'completed' => 'Your order is already recorded. Order number: '.(Order::query()->find($session->order_id)?->order_number ?? 'confirmed').'.',
                 default => 'Send “order” to start a new order, or “cancel” to stop.',
