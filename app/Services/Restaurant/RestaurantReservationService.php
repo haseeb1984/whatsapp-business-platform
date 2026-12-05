@@ -28,7 +28,7 @@ class RestaurantReservationService
                 ->where('restaurant_table_id', $table->id)
                 ->where(function ($statusQuery): void {
                     $statusQuery->where('status', 'confirmed')
-                        ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', now()));
+                        ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', CarbonImmutable::now()));
                 })
                 ->where('starts_at', '<', $end->utc())
                 ->where('ends_at', '>', $start->utc())
@@ -99,7 +99,7 @@ class RestaurantReservationService
                 'party_size' => $partySize,
                 'starts_at' => $start->utc(),
                 'ends_at' => $end->utc(),
-                'hold_expires_at' => now()->addMinutes(BookingPolicy::query()->first()?->hold_minutes ?? 10),
+                'hold_expires_at' => CarbonImmutable::now()->addMinutes(BookingPolicy::query()->first()?->hold_minutes ?? 10),
                 'status' => 'pending_confirmation',
                 'source' => $source,
                 'idempotency_key' => $idempotencyKey,
@@ -118,7 +118,7 @@ class RestaurantReservationService
             if ($reservation->status !== 'pending_confirmation') {
                 throw ValidationException::withMessages(['reservation' => 'Only pending reservations can be confirmed.']);
             }
-            if ($reservation->hold_expires_at && $reservation->hold_expires_at->isPast()) {
+            if ($reservation->hold_expires_at && $reservation->hold_expires_at->lessThanOrEqualTo(CarbonImmutable::now())) {
                 $reservation->forceFill(['status' => 'expired'])->save();
 
                 return $reservation->refresh();
