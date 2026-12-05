@@ -27,6 +27,11 @@ return new class extends Migration {
                 ->references(['tenant_id', 'id'])->on('restaurant_reservations')->restrictOnDelete();
             $table->index(['tenant_id', 'state', 'expires_at'], 'restaurant_reservation_sessions_expiry_idx');
         });
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("ALTER TABLE restaurant_reservation_sessions ADD CONSTRAINT restaurant_reservation_sessions_state_check CHECK (state IN ('awaiting_party_size', 'awaiting_date', 'awaiting_time', 'request_created', 'cancelled', 'expired'))");
+            DB::statement("ALTER TABLE restaurant_reservation_sessions ADD CONSTRAINT restaurant_reservation_sessions_party_size_check CHECK (party_size IS NULL OR party_size BETWEEN 1 AND 50)");
+        }
     }
 
     public function down(): void
