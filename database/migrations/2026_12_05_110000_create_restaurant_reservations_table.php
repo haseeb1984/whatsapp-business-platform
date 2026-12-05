@@ -32,6 +32,13 @@ return new class extends Migration {
                 ->references(['tenant_id', 'id'])->on('restaurant_tables')->restrictOnDelete();
             $table->index(['tenant_id', 'restaurant_table_id', 'starts_at', 'ends_at', 'status'], 'restaurant_reservations_table_slot_idx');
         });
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement("ALTER TABLE restaurant_reservations ADD CONSTRAINT restaurant_reservations_party_size_check CHECK (party_size BETWEEN 1 AND 50)");
+            DB::statement("ALTER TABLE restaurant_reservations ADD CONSTRAINT restaurant_reservations_time_range_check CHECK (starts_at < ends_at)");
+            DB::statement("ALTER TABLE restaurant_reservations ADD CONSTRAINT restaurant_reservations_status_check CHECK (status IN ('pending_confirmation', 'confirmed', 'cancelled', 'expired'))");
+            DB::statement("ALTER TABLE restaurant_reservations ADD CONSTRAINT restaurant_reservations_source_check CHECK (source IN ('whatsapp', 'dashboard', 'api'))");
+        }
     }
 
     public function down(): void
