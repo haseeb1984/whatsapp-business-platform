@@ -413,6 +413,62 @@ class CommerceConversationHandlerTest extends TestCase
         ]);
     }
 
+    public function test_restaurant_invalid_modifier_selection_does_not_add_an_item_to_the_cart(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('restaurant-invalid-menu-addon', 'restaurant');
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'modifiers' => [['name' => 'Extra cheese', 'price_delta' => '100.00']],
+        ])->save());
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-invalid-addon-start'),
+                $handler->handle($conversation, '1', 'wamid-invalid-addon-product'),
+                $handler->handle($conversation, '1', 'wamid-invalid-addon-quantity'),
+                $handler->handle($conversation, '9', 'wamid-invalid-addon-choice'),
+            ];
+        });
+
+        $this->assertStringContainsString('valid option numbers', strtolower($replies[3]));
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $this->assertDatabaseCount('commerce_order_session_items', 0);
+            $this->assertDatabaseHas('commerce_order_sessions', ['state' => 'awaiting_modifiers']);
+        });
+    }
+
+    public function test_restaurant_order_is_not_placed_when_catalog_price_changes_after_cart_confirmation(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('restaurant-price-changed-in-cart', 'restaurant');
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'modifiers' => [['name' => 'Extra cheese', 'price_delta' => '100.00']],
+        ])->save());
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            $handler = app(CommerceConversationHandler::class);
+            $handler->handle($conversation, 'order', 'wamid-price-change-start');
+            $handler->handle($conversation, '1', 'wamid-price-change-product');
+            $handler->handle($conversation, '1', 'wamid-price-change-quantity');
+            $handler->handle($conversation, '1', 'wamid-price-change-modifier');
+            $handler->handle($conversation, 'DONE', 'wamid-price-change-done');
+            $handler->handle($conversation, 'PICKUP', 'wamid-price-change-pickup');
+        });
+
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill(['price_amount' => '1200.00'])->save());
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'YES', 'wamid-price-change-confirm'));
+
+        $this->assertStringContainsString('price changed', strtolower($reply));
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'tenant_id' => $tenant->id,
+            'stock_quantity' => 10,
+        ]);
+    }
+
     public function test_restaurant_customer_can_place_pickup_order_without_a_delivery_address(): void
     {
         [$tenant, $conversation] = $this->retailConversation('restaurant-pickup-order', 'restaurant');
