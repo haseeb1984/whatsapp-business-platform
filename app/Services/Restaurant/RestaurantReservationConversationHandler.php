@@ -34,6 +34,24 @@ class RestaurantReservationConversationHandler
                 ->first();
 
             if ($session) {
+                $linkedReservation = $session->reservation_id
+                    ? RestaurantReservation::query()->find($session->reservation_id)
+                    : null;
+                $canRestart = in_array($session->state, ['cancelled', 'expired'], true)
+                    || ($linkedReservation !== null && in_array($linkedReservation->status, ['cancelled'], true));
+                if ($canRestart && $this->isReservationIntent($message)) {
+                    $session->forceFill([
+                        'state' => 'awaiting_party_size',
+                        'party_size' => null,
+                        'local_date' => null,
+                        'local_time' => null,
+                        'reservation_id' => null,
+                        'expires_at' => now()->addMinutes(30),
+                    ])->save();
+
+                    return $session;
+                }
+
                 if ($session->expires_at->isPast() && $session->state !== 'request_created') {
                     $session->forceFill([
                         'state' => 'awaiting_party_size',
