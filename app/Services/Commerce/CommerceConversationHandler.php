@@ -352,6 +352,20 @@ class CommerceConversationHandler
     private function saveAddress(CommerceOrderSession $s, string $message): string
     {
         $choice = mb_strtoupper(trim($message));
+        if (app(TenantContext::class)->tenant()->business_type === 'restaurant'
+            && in_array($choice, ['PICKUP', 'PICK UP', 'COLLECT', 'COLLECTION'], true)) {
+            $s->forceFill([
+                'state' => 'awaiting_confirmation',
+                'fulfillment_type' => 'pickup',
+                'shipping_address' => null,
+                'shipping_fee_snapshot' => '0.00',
+                'delivery_zone_name' => null,
+                'delivery_fee_pending' => false,
+            ])->save();
+
+            return $this->confirmationSummary($s, null);
+        }
+
         if (in_array($choice, ['BACK', 'ADD ITEMS', 'ADD MORE'], true)) {
             $s->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'quantity' => null])->save();
 
