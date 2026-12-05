@@ -871,10 +871,8 @@ class CommerceConversationHandler
 
     private function variantTracksInventory(array $variant, Product $product): bool
     {
-        // Legacy variants inherit the parent product's inventory policy.
-        return array_key_exists('track_inventory', $variant)
-            ? (bool) $variant['track_inventory']
-            : (bool) $product->track_inventory;
+        // Only an explicit variant-level setting owns separate stock. Legacy variants inherit parent stock.
+        return array_key_exists('track_inventory', $variant) && (bool) $variant['track_inventory'];
     }
 
     private function variantHasAvailableStock(array $variant, Product $product): bool
