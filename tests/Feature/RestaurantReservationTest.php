@@ -1,0 +1,160 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BusinessHoliday;
+use App\Models\BusinessHour;
+use App\Models\Customer;
+use App\Models\RestaurantReservation;
+use App\Models\RestaurantTable;
+use App\Models\Tenant;
+use App\Services\Restaurant\RestaurantReservationService;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class RestaurantReservationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_reservation_request_allocates_smallest_suitable_table_and_is_idempotent(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-idempotent');
+        TenantContext::runForTenant($tenant->id, function () use ($customer): void {
+            RestaurantTable::query()->create(['name' => 'Two seats', 'capacity' => 2, 'active' => true]);
+            $bestFit = RestaurantTable::query()->create(['name' => 'Four seats', 'capacity' => 4, 'active' => true]);
+            RestaurantTable::query()->create(['name' => 'Eight seats', 'capacity' => 8, 'active' => true]);
+            $this->openingHours();
+
+            $service = app(RestaurantReservationService::class);
+            $first = $service->requestReservation($customer->id, '2026-12-02 19:00', 3, 'wa-reservation-1');
+            $again = $service->requestReservation($customer->id, '2026-12-02 19:00', 3, 'wa-reservation-1');
+
+            $this->assertSame($first->id, $again->id);
+            $this->assertSame($bestFit->id, $first->restaurant_table_id);
+            $this->assertSame('pending_confirmation', $first->status);
+        });
+    }
+
+    public function test_overlapping_reservations_cannot_take_the_same_table_and_cancel_releases_it(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-overlap');
+        TenantContext::runForTenant($tenant->id, function () use ($customer): void {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $service = app(RestaurantReservationService::class);
+            $first = $service->requestReservation($customer->id, '2026-12-02 19:00', 4, 'overlap-1');
+
+            try {
+                $service->requestReservation($customer->id, '2026-12-02 20:00', 2, 'overlap-2');
+                $this->fail('An overlapping request must not be allocated to the same table.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('starts_at', $exception->errors());
+            }
+
+            $service->cancel($first->id);
+            $next = $service->requestReservation($customer->id, '2026-12-02 20:00', 2, 'overlap-3');
+            $this->assertSame('pending_confirmation', $next->status);
+        });
+    }
+
+    public function test_confirmation_is_idempotent_and_cancelled_reservation_cannot_be_confirmed(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-confirm');
+        TenantContext::runForTenant($tenant->id, function () use ($customer): void {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $service = app(RestaurantReservationService::class);
+            $reservation = $service->requestReservation($customer->id, '2026-12-02 19:00', 2, 'confirm-1');
+
+            $confirmed = $service->confirm($reservation->id);
+            $again = $service->confirm($reservation->id);
+            $this->assertSame('confirmed', $confirmed->status);
+            $this->assertSame($confirmed->id, $again->id);
+
+            $service->cancel($reservation->id);
+            $this->expectException(ValidationException::class);
+            $service->confirm($reservation->id);
+        });
+    }
+
+    public function test_restaurant_reservation_respects_business_hours_and_holiday_closures(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-hours');
+        TenantContext::runForTenant($tenant->id, function () use ($customer): void {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $service = app(RestaurantReservationService::class);
+
+            try {
+                $service->requestReservation($customer->id, '2026-12-02 09:00', 2, 'before-open');
+                $this->fail('A reservation outside opening hours must be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('starts_at', $exception->errors());
+            }
+
+            BusinessHoliday::query()->create([
+                'date' => '2026-12-02',
+                'name' => 'Annual closure',
+                'recurs_annually' => false,
+                'is_closed' => true,
+                'opens_at' => null,
+                'closes_at' => null,
+            ]);
+
+            try {
+                $service->requestReservation($customer->id, '2026-12-02 19:00', 2, 'holiday-closed');
+                $this->fail('A closed holiday must reject reservations.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('starts_at', $exception->errors());
+            }
+        });
+    }
+
+    public function test_reservation_data_is_tenant_scoped(): void
+    {
+        [$tenantA, $customerA] = $this->workspace('reservation-tenant-a');
+        [$tenantB, $customerB] = $this->workspace('reservation-tenant-b');
+
+        TenantContext::runForTenant($tenantA->id, function () use ($customerA): void {
+            RestaurantTable::query()->create(['name' => 'Shared label', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            app(RestaurantReservationService::class)->requestReservation($customerA->id, '2026-12-02 19:00', 2, 'tenant-a-key');
+        });
+
+        TenantContext::runForTenant($tenantB->id, function () use ($customerB): void {
+            $this->assertSame(0, RestaurantReservation::query()->count());
+            $this->assertSame(0, RestaurantTable::query()->count());
+        });
+    }
+
+    private function workspace(string $slug): array
+    {
+        $tenant = Tenant::query()->create(['name' => 'Restaurant '.$slug, 'slug' => $slug]);
+        $tenant->forceFill(['business_type' => 'restaurant', 'timezone' => 'UTC'])->save();
+        $customer = TenantContext::runForTenant($tenant->id, fn () => Customer::query()->create([
+            'whatsapp_wa_id' => '1555'.substr(hash('sha256', $slug), 0, 10),
+            'display_name' => 'Test Guest',
+        ]));
+
+        return [$tenant, $customer];
+    }
+
+    private function openingHours(): void
+    {
+        BusinessHour::query()->create([
+            'weekday' => 2,
+            'is_closed' => false,
+            'opens_at' => '10:00:00',
+            'closes_at' => '23:00:00',
+        ]);
+    }
+}
