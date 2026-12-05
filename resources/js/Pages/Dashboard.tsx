@@ -59,7 +59,7 @@ export default function Dashboard() {
         if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);
         return !['Products & inventory', 'Orders'].includes(label);
     });
-    const businessAdminActions = businessAdminActions.map(([label, href]) => {
+    const businessAdminActions = visibleAdminActions.map(([label, href]) => {
         if (tenant.business_type === 'restaurant' && label === 'Products & inventory') return ['Menu & availability', href];
         if (tenant.business_type === 'restaurant' && label === 'Orders') return ['Food orders', href];
         if (tenant.business_type === 'clinic' && label === 'Services & pricing') return ['Clinic services', href];
