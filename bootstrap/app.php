@@ -1,6 +1,7 @@
 <?php
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\EnsurePlatformAdmin;
+use App\Http\Middleware\EnsureBusinessType;
 use App\Http\Middleware\RecordAuditEvent;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\RequireTenantRole;
