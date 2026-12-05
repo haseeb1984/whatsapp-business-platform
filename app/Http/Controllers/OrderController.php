@@ -57,9 +57,11 @@ class OrderController extends Controller
 
         $updatedOrder = DB::transaction(function () use ($order, $validated): Order {
             $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
-            if ($lockedOrder->fulfillment_type !== 'delivery' || ! $lockedOrder->delivery_fee_pending) {
+            if ($lockedOrder->fulfillment_type !== 'delivery'
+                || ! $lockedOrder->delivery_fee_pending
+                || ! in_array($lockedOrder->status, ['pending', 'confirmed'], true)) {
                 throw ValidationException::withMessages([
-                    'shipping_amount' => 'This order does not have a pending delivery fee to confirm.',
+                    'shipping_amount' => 'This order is not eligible for manual delivery fee confirmation.',
                 ]);
             }
 
