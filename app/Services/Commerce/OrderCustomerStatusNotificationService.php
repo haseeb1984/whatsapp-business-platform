@@ -35,6 +35,8 @@ class OrderCustomerStatusNotificationService
         $message = match ($order->status) {
             'confirmed' => 'Good news! Your order '.$order->order_number.' has been confirmed by the business.',
             'processing' => 'Your order '.$order->order_number.' is now being prepared.',
+            'ready' => 'Your order '.$order->order_number.' is ready for pickup or dispatch.',
+            'shipped' => 'Your order '.$order->order_number.' is out for delivery.',
             'fulfilled' => 'Your order '.$order->order_number.' has been marked as completed. Thank you for shopping with us!',
             'cancelled' => 'Your order '.$order->order_number.' has been cancelled. Please contact the business team if you need assistance.',
             default => null,
