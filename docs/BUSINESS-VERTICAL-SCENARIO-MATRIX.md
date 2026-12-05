@@ -1,0 +1,144 @@
+# Business Vertical Scenario Matrix
+
+## Purpose
+
+Junction WA is a multi-business WhatsApp automation platform, not a salon/appointment-only product. Every tenant selects one business type and receives the workflows relevant to that type. Shared capabilities remain available across all types, while irrelevant setup is hidden or optional.
+
+Supported business types:
+- `retail` — retail shops and ecommerce
+- `salon_beauty` — salons, spas and beauty businesses
+- `restaurant` — restaurants, cafes, bakeries and food delivery
+- `professional_services` — agencies, consultants and other appointment/consultation businesses
+- `clinic` — clinics and healthcare practices
+
+## Product-wide acceptance rules
+
+- All reads, writes, jobs, notifications, exports, searches and provider callbacks must remain tenant-scoped.
+- A tenant can change its business type without losing historical records. Existing records must not be silently deleted or converted.
+- Business-specific setup must be conditional. Retail/restaurant tenants must not be forced to configure staff rosters or appointment slots. Appointment-led businesses must not be forced to configure inventory.
+- The business timezone controls opening hours, holidays, booking slots, order timestamps and customer-facing time labels.
+- AI may only answer from active, tenant-approved profile, FAQ, product/menu and service information. Unknown, stale or conflicting facts go to a human.
+- English, Urdu and Roman Urdu intent handling must be tested. Unsupported language/ambiguous intent must fall back safely rather than guess.
+- Duplicate inbound webhook/message delivery must not create duplicate orders, appointments, stock movements, reminders or notifications.
+- A provider outage, expired credential, closed business, unavailable item or exhausted AI quota must preserve a safe human-handover path.
+- No payment is collected until an explicitly approved payment integration is configured. Never claim an order is paid when it is not.
+- Cancellation, refund, reschedule and stock-restoration actions must be idempotent and auditable.
+- Do not collect secrets, card data, passwords, sensitive health information or unnecessary personal data in WhatsApp chat.
+
+## Shared scenarios — every business type
+
+### Identity and configuration
+- Create workspace; select each supported business type; edit name, description, contacts, address, locale and timezone.
+- Required/optional fields and navigation adapt to business type.
+- Configure weekly hours, multiple intervals, overnight hours, breaks, annual holidays, one-off closures and special hours.
+- Multiple holidays on one date remain separate entries; precedence between special hours and closures is explicit.
+- Change timezone and verify future schedules are recalculated/displayed correctly without corrupting stored instants.
+- Configure approved FAQs and knowledge; edit, deactivate and delete; verify AI never uses inactive or another tenant's content.
+
+### Customer and conversation lifecycle
+- First inbound message creates one customer and one conversation; repeated webhook delivery is idempotent.
+- Existing customer returning on same WhatsApp identity reuses the correct customer record.
+- Human handover, assignment, notes, reopen, resolve, close and staff reassignment.
+- Staff permission boundaries; business admin/manager access; membership suspension/revocation.
+- Human response pauses automation; resume only through an explicit safe action.
+- Groq success, timeout, quota exhaustion, invalid key, revoked key and unavailable model all have graceful fallback.
+- WhatsApp 24-hour service window, approved template requirement, template rejection, delivery failure and status callbacks.
+- Customer asks for a human, complains, sends unclear content, media, voice note or unsupported language.
+- Data export, retention, deletion request and audit trail must preserve legal/operational constraints.
+
+### Platform and tenant isolation
+- Each tenant can connect its own Groq, SMTP, Google Calendar (where relevant), and WABA.
+- A tenant cannot view or mutate another tenant's customer, message, order, appointment, product, staff, FAQ or secret.
+- Platform Owner operations are separate from internal Junction Systems business workspace membership.
+- Internal Junction workspace uses the same tenant workflows, is non-billable, and cannot be suspended/deleted by ordinary customer lifecycle actions.
+- Provider failure/rotation/revocation is visible without exposing credentials.
+
+## Retail / Ecommerce scenarios
+
+### Catalog and inventory
+- Create, edit, activate, deactivate, archive and delete products; SKU uniqueness per tenant.
+- Categories, descriptions, images, variants/options, prices, currency, tax and discount rules.
+- Inventory-tracked and non-tracked products; zero stock, low stock, stock adjustment and concurrent stock changes.
+- Product unavailable after it was added to a cart; price changed before confirmation; inactive/archived product with historical order items.
+- Product enquiries and price/availability questions must not accidentally start checkout.
+
+### Shopping and orders
+- Start order; browse catalog; add multiple products; change/remove quantities; empty cart; invalid selection; session timeout/restart.
+- Delivery address validation; shipping fee and delivery zone; minimum order; customer contact confirmation.
+- Review subtotal/tax/discount/shipping/total; explicit YES/NO confirmation; no implicit payment collection.
+- Concurrent order confirmation must not oversell; duplicate inbound event must not duplicate order or decrement stock twice.
+- Customer order status, cancellation eligibility, stock release exactly once, return/refund request and human escalation.
+- Business order dashboard: view, filter, search, confirm, process, ship, fulfil, cancel and notify customer.
+- Failed delivery, partial fulfilment, out-of-stock after cart, manual stock correction and order history.
+
+## Restaurant / Food scenarios
+
+### Menu and service modes
+- Menu categories, menu items, descriptions, variants/sizes, add-ons/modifiers, dietary/allergen notes and item-specific availability.
+- Sold-out items, daily specials, time-based menus (breakfast/lunch/dinner), opening/closing times and holiday closures.
+- Dine-in, pickup and delivery modes; table/reservation handling where enabled; delivery areas, minimum order and estimated prep time.
+- Item changes after cart selection; modifier validation; unavailable modifier; kitchen notes with safe length/format limits.
+
+### Food ordering
+- Browse menu, add multiple items, quantities, modifiers, remove item, review cart and confirm.
+- Pickup order must not demand a delivery address; delivery order must collect and validate it.
+- Closed kitchen, ordering cutoff, busy/paused ordering, sold-out item and out-of-zone delivery.
+- Order lifecycle: received, accepted, preparing, ready, picked up/out for delivery, delivered, rejected/cancelled.
+- Customer status updates, duplicate event protection, kitchen/business notifications and human handover.
+- Food order cancellation rules and refund request routing; no payment claim without a verified payment callback.
+- Restaurant table reservation is a distinct flow from staff/service appointment booking.
+
+## Salon / Beauty scenarios
+
+- Services, durations, prices, buffers, active status and optional add-on services.
+- Staff profiles, service qualifications, working hours, breaks, leave, one-off exceptions and overlapping schedules.
+- Service selection, staff preference/any staff, date, available slots, timezone/DST and booking confirmation.
+- Double-booking prevention under concurrent requests; booking hold expiry; Google Calendar sync pending/unknown/failure/retry.
+- Reschedule, cancellation, no-show, late arrival, reminders, deposits only if approved payment flow exists.
+- Multiple staff/resources and service duration plus buffers; staff leaves or service deactivation after booking.
+- Walk-in/manual booking entered by staff and audit trail.
+
+## Professional Services scenarios
+
+- Consultation/service catalogue, fixed or starting prices, quote-required services and variable duration.
+- Enquiry qualification, scope questions, quote request, human review, proposal follow-up and lead status.
+- Consultation booking where configured; multiple meeting types (in-person/phone/video) and location/instructions.
+- Appointment availability, staff assignment, reschedule/cancel, reminders and calendar sync.
+- No automatic promise of project price, delivery date or scope unless explicitly approved in business data.
+
+## Clinic / Healthcare scenarios
+
+- Clinic departments, practitioner/service directory, appointment types, clinic hours, practitioner schedules and location.
+- Appointment request, practitioner preference, availability, confirmation, reschedule, cancellation, reminders and waitlist/human escalation.
+- Do not diagnose, triage emergencies, recommend treatment, change medication or claim clinical availability through unsupported AI.
+- Do not ask for or store symptoms, diagnosis, medication, medical history, test results or other sensitive health details in general conversation/FAQ logs.
+- If patient volunteers sensitive details, avoid echoing them unnecessarily and hand over to authorized clinic staff using approved secure workflow.
+- Emergency/urgent language gets a clear instruction to contact local emergency services/clinic immediately, not an automated appointment queue.
+- Patient identity and appointment data have stricter role access, audit, retention and disclosure controls.
+- No patient portal, prescription, medical record, lab-result or telemedicine feature may be implied unless separately implemented and security-reviewed.
+
+## Explicit feature boundaries and current gaps to validate
+
+The current baseline has a shared product/order model and a separate service/appointment model. Do not treat this as proof that all vertical scenarios above are implemented.
+
+- Restaurant menu browsing currently reuses the product catalogue concept; restaurant ordering must be wired into the commerce handler and tested separately.
+- Restaurant pickup/delivery choice, menu modifiers/add-ons, table reservations, kitchen workflow and delivery zones require dedicated implementation/verification; a generic shipping-address checkout is not sufficient.
+- Retail variants, taxes/discounts, shipping calculations, returns/refunds and payment collection require dedicated implementation/verification.
+- Salon and professional-services appointment workflows share services/staff/availability/Google Calendar; vertical-specific onboarding and customer language still require verification.
+- Clinic must use privacy-safe appointment/enquiry workflows. Clinical advice, triage, patient records and prescriptions are out of scope unless explicitly designed and independently reviewed.
+- A business-type label or dashboard count is not evidence that a complete vertical workflow exists.
+
+## Required test strategy
+
+For every supported vertical, run:
+1. Setup/profile validation and relevant/irrelevant navigation visibility.
+2. Primary happy path end-to-end.
+3. Invalid input, unavailable inventory/slot, closed hours and expired session.
+4. Cancellation/reschedule/return/refund paths where applicable.
+5. Duplicate webhook/idempotency and concurrent update tests.
+6. Tenant isolation and role authorization.
+7. Provider failure and human handover.
+8. English, Urdu and Roman Urdu intent tests.
+9. SQLite and PostgreSQL 16 CI, migration rollback/replay, frontend build and dependency audits.
+
+Release status remains NOT READY for any vertical with unimplemented mandatory workflows or failing/missing acceptance evidence.
