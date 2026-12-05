@@ -91,6 +91,12 @@ class OrderController extends Controller
 
         DB::transaction(function () use ($order, $validated): void {
             $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+            if ($validated['status'] === 'confirmed' && $lockedOrder->delivery_fee_pending) {
+                throw ValidationException::withMessages([
+                    'status' => 'Confirm the delivery fee before confirming this delivery order.',
+                ]);
+            }
+
             $transitions = [
                 'pending' => ['confirmed', 'cancelled'],
                 'confirmed' => ['processing', 'cancelled'],
