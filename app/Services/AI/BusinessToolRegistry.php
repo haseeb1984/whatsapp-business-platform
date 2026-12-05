@@ -316,9 +316,9 @@ class BusinessToolRegistry
         }
 
         try {
-            $tables = app(\\App\\Services\\Restaurant\\RestaurantReservationService::class)
+            $tables = app(\App\\Services\\Restaurant\\RestaurantReservationService::class)
                 ->availableTables($arguments['local_datetime'], $arguments['party_size']);
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\\Validation\\ValidationException) {
             return new BusinessIntentResult(
                 'answered',
                 'I cannot verify table availability for that date and time right now. The restaurant team can check it for you.',
@@ -354,7 +354,7 @@ class BusinessToolRegistry
             default => 'This is an availability check only, not a reservation. Send “book a table” to request one.',
         };
 
-        return new BusinessIntentResult('answered', implode("\\n", $lines), 'table_availability');
+        return new BusinessIntentResult('answered', implode("\n", $lines), 'table_availability');
     }
 
     private function notHandled(string $reason): BusinessIntentResult
