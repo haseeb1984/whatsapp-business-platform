@@ -1068,7 +1068,7 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertStringContainsString('1. Size (choose 1-1)', $replies[2]);
         $this->assertStringContainsString('2.1 Cheese', $replies[2]);
         $this->assertStringContainsString('choose between 1 and 1', strtolower($replies[3]));
-        $this->assertStringContainsString('Large, Cheese, Sauce', $replies[6]);
+        $this->assertStringContainsString('Size: Large, Extras: Cheese, Extras: Sauce', $replies[6]);
         $this->assertStringContainsString('1350.00 PKR', $replies[6]);
         $this->assertStringContainsString('order has been placed', strtolower($replies[7]));
 
