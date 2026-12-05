@@ -21,6 +21,7 @@ use App\Services\Messaging\ConversationNotificationService;
 use App\Services\Commerce\CommerceConversationHandler;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery;
 use Tests\TestCase;
 
 class CommerceConversationHandlerTest extends TestCase
