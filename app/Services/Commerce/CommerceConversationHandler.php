@@ -59,6 +59,25 @@ class CommerceConversationHandler
                     : $reply;
             }
 
+            if (app(TenantContext::class)->tenant()->business_type === 'restaurant' && $this->isTableReservationIntent($message)) {
+                $reason = 'Restaurant table reservation request — staff confirmation required';
+                if ($conversation->automation_state !== 'WAITING_FOR_STAFF' || $conversation->handover_reason !== $reason) {
+                    ConversationNote::query()->create([
+                        'conversation_id' => $conversation->id,
+                        'created_by_user_id' => null,
+                        'body' => 'Customer requested a dine-in table reservation. Staff must verify party size, requested date/time and actual table capacity before confirming. No table has been reserved automatically. Customer request: '.$message,
+                    ]);
+                    $conversation->forceFill([
+                        'automation_state' => 'WAITING_FOR_STAFF',
+                        'handover_requested_at' => now(),
+                        'handover_reason' => $reason,
+                    ])->save();
+                    app(ConversationNotificationService::class)->handover($conversation->id);
+                }
+
+                return 'I have forwarded your table reservation request to the restaurant team. Your table is not reserved yet; the team must confirm the date, time and seating availability with you.';
+            }
+
             if ($this->isReturnOrRefundIntent($message)) {
                 $latestOrder = Order::query()
                     ->where('customer_id', $conversation->customer_id)
@@ -128,6 +147,16 @@ class CommerceConversationHandler
     {
         return preg_match('/\\b(allerg(?:y|ies|ic)|food sensitivity|peanuts?|tree nuts?|nuts?|gluten|dairy|milk|eggs?|shellfish|sesame|soy|soya|celiac|coeliac|cross[- ]?contamination|nut[- ]free|gluten[- ]free|dairy[- ]free)\\b/iu', $message) === 1
             || preg_match('/(الرجی|الرجی ہے|مونگ پھلی|دودھ سے الرجی|گلوٹن|نٹس سے الرجی)/u', $message) === 1;
+    }
+
+    private function isTableReservationIntent(string $message): bool
+    {
+        return preg_match('/\\b(reserve|reservation|book|booking)\\b.{0,40}\\b(table|dine[- ]?in|seat|seating)\\b/iu', $message) === 1
+            || preg_match('/\\b(table|dine[- ]?in|seating)\\b.{0,40}\\b(reserve|reservation|book|booking|for)\\b/iu', $message) === 1
+            || preg_match('/\\b(table|dine[- ]?in)\\s+for\\s+[1-9][0-9]?\\b/iu', $message) === 1
+            || preg_match('/\\b(table|mez|meez)\\b.{0,40}\\b(book|reserve|chahiye|karna|karwa)\\b/iu', $message) === 1
+            || preg_match('/\\b(mujhe|humain|humein)\\b.{0,30}\\b(table|mez|meez)\\b/iu', $message) === 1
+            || preg_match('/(ٹیبل|میز).*(بک|ریزرو|چاہیے|درکار)/u', $message) === 1;
     }
 
     private function isReturnOrRefundIntent(string $message): bool
