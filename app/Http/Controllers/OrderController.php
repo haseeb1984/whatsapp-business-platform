@@ -49,6 +49,37 @@ class OrderController extends Controller
         ]);
     }
 
+    public function updateDeliveryFee(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'shipping_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+        ]);
+
+        $updatedOrder = DB::transaction(function () use ($order, $validated): Order {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if ($lockedOrder->fulfillment_type !== 'delivery' || ! $lockedOrder->delivery_fee_pending) {
+                throw ValidationException::withMessages([
+                    'shipping_amount' => 'This order does not have a pending delivery fee to confirm.',
+                ]);
+            }
+
+            $shippingAmount = number_format((float) $validated['shipping_amount'], 2, '.', '');
+            $totalAmount = number_format((float) $lockedOrder->subtotal_amount + (float) $shippingAmount, 2, '.', '');
+            $lockedOrder->forceFill([
+                'shipping_amount' => $shippingAmount,
+                'total_amount' => $totalAmount,
+                'delivery_fee_pending' => false,
+            ])->save();
+
+            return $lockedOrder->fresh();
+        });
+
+        app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
+        app(OrderCustomerStatusNotificationService::class)->notifyDeliveryFeeConfirmed($updatedOrder);
+
+        return back()->with('success', 'Delivery fee confirmed and order total updated.');
+    }
+
     public function updateStatus(Request $request, Order $order): RedirectResponse
     {
         $validated = $request->validate([
