@@ -453,6 +453,31 @@ class CommerceConversationHandlerTest extends TestCase
         ]);
     }
 
+    public function test_restaurant_annual_recurring_holiday_blocks_orders_in_a_later_year(): void
+    {
+        $testNow = CarbonImmutable::parse('2026-12-25 12:00:00', 'Asia/Karachi');
+        CarbonImmutable::setTestNow($testNow);
+
+        try {
+            [$tenant, $conversation] = $this->retailConversation('restaurant-annual-holiday', 'restaurant');
+            TenantContext::runForTenant($tenant->id, fn () => BusinessHoliday::query()->create([
+                'date' => '2025-12-25',
+                'name' => 'Christmas Day',
+                'recurs_annually' => true,
+                'is_closed' => true,
+            ]));
+
+            $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+                ->handle($conversation, 'I want to order', 'wamid-restaurant-annual-holiday'));
+
+            $this->assertStringContainsString('closed today', strtolower($reply));
+            $this->assertStringContainsString('Christmas Day', $reply);
+            $this->assertDatabaseCount('commerce_order_sessions', 0);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
     public function test_restaurant_ordering_is_blocked_outside_configured_opening_hours(): void
     {
         $testNow = CarbonImmutable::parse('2026-12-05 20:00:00', 'Asia/Karachi');
