@@ -58,7 +58,7 @@ class ClinicConversationPrivacyTest extends TestCase
                 'active' => true,
             ]);
 
-            $createAppointment = function (Conversation $conversation, Staff $staff, string $key): Appointment {
+            $createAppointment = function (Conversation $conversation, Staff $staff, string $key) use ($service): Appointment {
                 $start = now()->addDays(2);
 
                 return Appointment::query()->create([
@@ -76,7 +76,6 @@ class ClinicConversationPrivacyTest extends TestCase
                     'status' => 'confirmed',
                     'source' => 'dashboard',
                     'idempotency_key' => $key,
-                    'calendar_sync_status' => 'synced',
                 ]);
             };
 
