@@ -29,6 +29,7 @@ class OrderController extends Controller
                     'customer_name' => $order->customer_name,
                     'customer_phone' => $order->customer_phone,
                     'shipping_address' => $order->shipping_address,
+                    'fulfillment_type' => $order->fulfillment_type,
                     'customer_note' => $order->customer_note,
                     'placed_at' => $order->placed_at?->toIso8601String(),
                     'items' => $order->items->map(fn ($item) => [
@@ -45,7 +46,7 @@ class OrderController extends Controller
     public function updateStatus(Request $request, Order $order): RedirectResponse
     {
         $validated = $request->validate([
-            'status' => ['required', Rule::in(['pending', 'confirmed', 'processing', 'fulfilled', 'cancelled'])],
+            'status' => ['required', Rule::in(['pending', 'confirmed', 'processing', 'ready', 'shipped', 'fulfilled', 'cancelled'])],
         ]);
         $previousStatus = $order->status;
 
@@ -54,7 +55,9 @@ class OrderController extends Controller
             $transitions = [
                 'pending' => ['confirmed', 'cancelled'],
                 'confirmed' => ['processing', 'cancelled'],
-                'processing' => ['fulfilled', 'cancelled'],
+                'processing' => ['ready', 'shipped', 'fulfilled', 'cancelled'],
+                'ready' => ['fulfilled', 'cancelled'],
+                'shipped' => ['fulfilled', 'cancelled'],
                 'fulfilled' => [],
                 'cancelled' => [],
             ];
