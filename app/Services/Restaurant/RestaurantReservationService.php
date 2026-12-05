@@ -82,7 +82,7 @@ class RestaurantReservationService
                     ->where('restaurant_table_id', $candidate->id)
                     ->where(function ($statusQuery): void {
                         $statusQuery->where('status', 'confirmed')
-                            ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', now()));
+                            ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', CarbonImmutable::now()));
                     })
                     ->where('starts_at', '<', $end->utc())
                     ->where('ends_at', '>', $start->utc())
@@ -133,7 +133,7 @@ class RestaurantReservationService
                 ->where('restaurant_table_id', $table->id)
                 ->where(function ($statusQuery): void {
                     $statusQuery->where('status', 'confirmed')
-                        ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', now()));
+                        ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', CarbonImmutable::now()));
                 })
                 ->where('starts_at', '<', $reservation->ends_at)
                 ->where('ends_at', '>', $reservation->starts_at)
