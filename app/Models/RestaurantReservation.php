@@ -14,7 +14,7 @@ class RestaurantReservation extends Model
 
     protected $fillable = [
         'customer_id', 'restaurant_table_id', 'party_size', 'starts_at', 'ends_at',
-        'status', 'source', 'idempotency_key', 'customer_note', 'confirmed_at', 'cancelled_at',
+        'status', 'source', 'idempotency_key', 'customer_note', 'confirmed_at', 'cancelled_at', 'hold_expires_at',
     ];
 
     protected function casts(): array
@@ -25,6 +25,7 @@ class RestaurantReservation extends Model
             'ends_at' => 'immutable_datetime',
             'confirmed_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
+            'hold_expires_at' => 'immutable_datetime',
         ];
     }
 
