@@ -55,7 +55,7 @@ export default function Dashboard() {
     const isRetail = tenant.business_type === 'retail';
     const isAppointmentBusiness = ['salon_beauty', 'professional_services', 'clinic'].includes(tenant.business_type);
     const visibleAdminActions = adminActions.filter(([label]) => {
-        if (isRetail) return !['Services & pricing', 'Staff & availability', 'Opening hours', 'Holidays', 'Google Calendar'].includes(label);
+        if (isRetail) return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);
         if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);
         return !['Products & inventory', 'Orders'].includes(label);
     });
@@ -71,7 +71,7 @@ export default function Dashboard() {
                 { label: 'Active staff', value: metrics.active_staff, detail: 'Available team members', href: '/business/staff' },
             ]),
             ...(isRetail || tenant.business_type === 'restaurant' ? [
-                { label: 'Active products', value: metrics.active_products, detail: 'Available in catalogue', href: '/business/products' },
+                { label: tenant.business_type === 'restaurant' ? 'Available menu items' : 'Active products', value: metrics.active_products, detail: tenant.business_type === 'restaurant' ? 'Items available to order' : 'Available in catalogue', href: '/business/products' },
                 { label: 'Orders', value: metrics.orders, detail: 'All customer orders', href: '/business/orders' },
             ] : []),
         ] : []),
@@ -121,7 +121,7 @@ export default function Dashboard() {
                             <div className="flex items-center justify-between gap-3"><h2 className="font-semibold">Integrations</h2><span className="text-xs text-slate-500">Current workspace</span></div>
                             <div className="mt-4 grid gap-3 sm:grid-cols-2">
                                 <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">WhatsApp Cloud API</p><p className={integrations.whatsapp ? 'mt-2 text-sm font-semibold text-emerald-400' : 'mt-2 text-sm font-semibold text-amber-300'}>{integrations.whatsapp ? 'Connected and active' : 'Not connected'}</p><a href="/business/whatsapp" className="mt-2 inline-block text-xs text-blue-300 hover:underline">Manage connection</a></div>
-                                <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">Google Calendar</p><p className={integrations.google_calendar ? 'mt-2 text-sm font-semibold text-emerald-400' : 'mt-2 text-sm font-semibold text-amber-300'}>{integrations.google_calendar ? 'Connected' : 'Not connected'}</p><a href="/business/calendar" className="mt-2 inline-block text-xs text-blue-300 hover:underline">Manage calendar</a></div>
+                                {isAppointmentBusiness && <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">Google Calendar</p><p className={integrations.google_calendar ? 'mt-2 text-sm font-semibold text-emerald-400' : 'mt-2 text-sm font-semibold text-amber-300'}>{integrations.google_calendar ? 'Connected' : 'Not connected'}</p><a href="/business/calendar" className="mt-2 inline-block text-xs text-blue-300 hover:underline">Manage calendar</a></div>}
                             </div>
                         </div>
                         <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
@@ -142,12 +142,12 @@ export default function Dashboard() {
                             </ul>}
                         </div>
 
-                        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                        {isAppointmentBusiness && <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
                             <div className="flex items-center justify-between"><h2 className="font-semibold">Upcoming appointments</h2><a href="/business/appointments" className="text-xs text-blue-300 hover:underline">View schedule</a></div>
                             {upcoming_appointments.length === 0 ? <p className="mt-4 text-sm text-slate-500">No upcoming confirmed appointments.</p> : <ul className="mt-3 divide-y divide-slate-800">
                                 {upcoming_appointments.map(item => <li key={item.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-200">{item.customer || 'Customer'}</p><p className="mt-1 truncate text-xs text-slate-400">{item.service} · {item.staff || 'Staff unassigned'}</p></div><span className="whitespace-nowrap rounded-lg bg-slate-950 px-3 py-2 text-xs text-slate-300">{item.starts_at_label}</span></li>)}
                             </ul>}
-                        </div>
+                        </div>}
                     </section>
                     <footer className="mt-8 border-t border-slate-800 pt-4 text-xs text-slate-500">Role: {current_user_role.replace('_', ' ')} · Workspace data is isolated to this business.</footer>
                 </div>
