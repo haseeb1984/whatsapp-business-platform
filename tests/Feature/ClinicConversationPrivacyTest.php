@@ -113,7 +113,7 @@ class ClinicConversationPrivacyTest extends TestCase
             'customer_id' => $otherConversation->customer_id,
             'service_id' => $service->id,
             'staff_id' => $staffMemberA->id,
-            'starts_at' => now()->addDays(3)->format('Y-m-d\\TH:i'),
+            'starts_at' => now()->addDays(3)->utc()->format('Y-m-d\\TH:i:sP'),
             'idempotency_key' => 'clinic-privacy-foreign-patient-hold',
             'source' => 'dashboard',
         ])->assertNotFound();
