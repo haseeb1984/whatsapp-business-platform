@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\MessageActor;
 use App\Models\Appointment;
+use App\Models\ConversationNote;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
@@ -107,6 +108,41 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
+            if (app(TenantContext::class)->tenant()->business_type === 'professional_services'
+                && $this->requiresQuoteHandover($context['inbound']->body)) {
+                $conversation = DB::transaction(function () use ($context): ?Conversation {
+                    $conversation = Conversation::query()->lockForUpdate()->find($context['conversation']->id);
+                    if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
+                        return null;
+                    }
+
+                    ConversationNote::query()->create([
+                        'conversation_id' => $conversation->id,
+                        'created_by_user_id' => null,
+                        'body' => 'Customer requested a project quotation or proposal. Manual scope review is required. No price, delivery date or project commitment was promised automatically.',
+                    ]);
+                    $conversation->forceFill([
+                        'automation_state' => 'WAITING_FOR_STAFF',
+                        'handover_requested_at' => now(),
+                        'handover_reason' => 'Project quotation request — staff scoping required',
+                    ])->save();
+
+                    return $conversation;
+                });
+
+                if ($conversation) {
+                    app(ConversationNotificationService::class)->handover($conversation->id);
+                    $messenger->sendText(
+                        $conversation,
+                        'I have passed your project quotation request to our team. They will review the requirements with you before confirming any price or delivery timeline.',
+                        MessageActor::Automation,
+                        $this->inboundMessageId,
+                    );
+                }
+
+                return;
+            }
+
             $reply = $commerce->handle(
                 $context['conversation'],
                 $context['inbound']->body,
@@ -164,6 +200,13 @@ class ProcessBookingConversationReply implements ShouldQueue
             );
         });
     }
+    private function requiresQuoteHandover(string $message): bool
+    {
+        return preg_match('/\\b(quote|quotation|estimate|proposal|tender|rfp|cost estimate|price estimate|project pricing)\\b/i', $message) === 1
+            || preg_match('/\\b(quotation chahiye|estimate chahiye|project ka quote|proposal bana dein|quote bana dein)\\b/iu', $message) === 1
+            || preg_match('/(کوٹیشن|تخمینہ|پروجیکٹ کی قیمت|پروپوزل|ٹینڈر)/u', $message) === 1;
+    }
+
     private function requiresClinicalHandover(string $message): bool
     {
         $patterns = [
