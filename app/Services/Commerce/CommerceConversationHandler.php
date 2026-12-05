@@ -20,6 +20,16 @@ class CommerceConversationHandler
         $message = trim($message);
         if ($message === '') return null;
 
+        if ($businessType === 'restaurant' && $this->isOrderIntent($message)) {
+            $existingSession = CommerceOrderSession::query()->where('conversation_id', $conversation->id)->first();
+            if (! $existingSession || in_array($existingSession->state, ['completed', 'cancelled', 'expired'], true)) {
+                $availabilityMessage = $this->restaurantOrderingAvailabilityMessage();
+                if ($availabilityMessage !== null) {
+                    return $availabilityMessage;
+                }
+            }
+        }
+
         return DB::transaction(function () use ($conversation, $message, $inboundMessageId): ?string {
             $session = CommerceOrderSession::query()->where('conversation_id', $conversation->id)->lockForUpdate()->first();
             if ($session && $session->last_inbound_message_id === $inboundMessageId) return $session->last_reply;
@@ -184,6 +194,12 @@ class CommerceConversationHandler
     private function confirmOrder(Conversation $c,CommerceOrderSession $s,string $m): string
     {
         $a=strtoupper(trim($m));
+        if (app(TenantContext::class)->tenant()->business_type === 'restaurant') {
+            $availabilityMessage = $this->restaurantOrderingAvailabilityMessage();
+            if ($availabilityMessage !== null) {
+                return $availabilityMessage;
+            }
+        }
         if(in_array($a,['NO','N','CANCEL','NAHI','NAHIN','NAHI CHAHIYE','نہیں'],true)) { $s->forceFill(['state'=>'cancelled'])->save(); return 'Your order was not placed. Send “order” whenever you are ready.'; }
         if(!in_array($a,['YES','Y','CONFIRM','HAAN','HAN','JI','JEE','ہاں','جی'],true)) return 'Please reply YES to place the order or NO to cancel.';
         if($s->order_id && ($existing=Order::query()->find($s->order_id))) { $s->forceFill(['state'=>'completed'])->save(); return 'Your order is already recorded. Order number: '.$existing->order_number.'.'; }
@@ -219,6 +235,45 @@ class CommerceConversationHandler
         });
 
         return 'Thank you! Your order has been placed. Order number: '.$order->order_number.'. The business will contact you to confirm delivery and payment. No payment has been collected.';
+    }
+
+    private function restaurantOrderingAvailabilityMessage(): ?string
+    {
+        $tenant = app(TenantContext::class)->tenant();
+        $now = CarbonImmutable::now($tenant->timezone ?: 'UTC');
+        $holidays = BusinessHoliday::query()
+            ->whereDate('date', $now->toDateString())
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->get();
+
+        if ($holidays->where('is_closed', true)->isNotEmpty()) {
+            $names = $holidays->where('is_closed', true)->pluck('name')->filter()->unique()->implode(', ');
+            return 'Sorry, the restaurant is closed today'.($names !== '' ? ' for '.$names : '').'. Please order during our published opening hours.';
+        }
+
+        $specialHours = $holidays->first(fn (BusinessHoliday $holiday): bool => ! $holiday->is_closed && $holiday->opens_at && $holiday->closes_at);
+        if ($specialHours) {
+            $opensAt = substr((string) $specialHours->opens_at, 0, 5);
+            $closesAt = substr((string) $specialHours->closes_at, 0, 5);
+        } else {
+            $hours = BusinessHour::query()->where('weekday', $now->dayOfWeekIso - 1)->first();
+            if (! $hours) {
+                return 'Restaurant ordering hours have not been configured for today yet. Please contact the restaurant team.';
+            }
+            if ($hours->is_closed) {
+                return 'Sorry, the restaurant is closed today. Please order during our published opening hours.';
+            }
+            $opensAt = substr((string) $hours->opens_at, 0, 5);
+            $closesAt = substr((string) $hours->closes_at, 0, 5);
+        }
+
+        $currentTime = $now->format('H:i');
+        if ($currentTime < $opensAt || $currentTime >= $closesAt) {
+            return 'The restaurant is currently closed for orders. Today’s ordering hours are '.$opensAt.'–'.$closesAt.' ('.$now->timezoneName.').';
+        }
+
+        return null;
     }
 
     private function latestCustomerOrderStatus(Conversation $conversation): string
