@@ -11,13 +11,14 @@ class BusinessHoliday extends Model
     use HasUuids;
     use BelongsToTenant;
 
-    protected $fillable = ['date', 'name', 'is_closed', 'opens_at', 'closes_at'];
+    protected $fillable = ['date', 'name', 'recurs_annually', 'is_closed', 'opens_at', 'closes_at'];
 
     protected function casts(): array
     {
         return [
             'date' => 'date:Y-m-d',
             'is_closed' => 'boolean',
+            'recurs_annually' => 'boolean',
         ];
     }
 }
