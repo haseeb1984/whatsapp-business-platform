@@ -311,12 +311,64 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseCount('commerce_order_sessions', 0);
     }
 
-    private function retailConversation(string $slug): array
+    public function test_restaurant_customer_can_place_a_menu_order_for_pickup_without_delivery_address(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-pickup-order', 'restaurant');
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'I want to order', 'wamid-restaurant-pickup-start'),
+                $handler->handle($conversation, '1', 'wamid-restaurant-pickup-item'),
+                $handler->handle($conversation, '2', 'wamid-restaurant-pickup-qty'),
+                $handler->handle($conversation, 'DONE', 'wamid-restaurant-pickup-done'),
+                $handler->handle($conversation, 'PICKUP', 'wamid-restaurant-pickup-mode'),
+                $handler->handle($conversation, 'YES', 'wamid-restaurant-pickup-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Available menu items:', $replies[0]);
+        $this->assertStringContainsString('pickup or delivery', strtolower($replies[3]));
+        $this->assertStringContainsString('Fulfilment: Pickup', $replies[4]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[5]));
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->firstOrFail());
+        $this->assertSame('pickup', $order->fulfillment_type);
+        $this->assertNull($order->shipping_address);
+    }
+
+    public function test_restaurant_customer_can_place_a_menu_order_for_delivery_with_address(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-delivery-order', 'restaurant');
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'I want to order', 'wamid-restaurant-delivery-start'),
+                $handler->handle($conversation, '1', 'wamid-restaurant-delivery-item'),
+                $handler->handle($conversation, '1', 'wamid-restaurant-delivery-qty'),
+                $handler->handle($conversation, 'DONE', 'wamid-restaurant-delivery-done'),
+                $handler->handle($conversation, 'DELIVERY', 'wamid-restaurant-delivery-mode'),
+                $handler->handle($conversation, 'House 10, Street 2, Karachi', 'wamid-restaurant-delivery-address'),
+                $handler->handle($conversation, 'YES', 'wamid-restaurant-delivery-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('delivery address', strtolower($replies[4]));
+        $this->assertStringContainsString('Fulfilment: Delivery', $replies[5]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[6]));
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->firstOrFail());
+        $this->assertSame('delivery', $order->fulfillment_type);
+        $this->assertSame('House 10, Street 2, Karachi', $order->shipping_address);
+    }
+
+    private function retailConversation(string $slug, string $businessType = 'retail'): array
     {
         $tenant = Tenant::query()->create([
             'name' => 'Retail Shop',
             'slug' => $slug,
-            'business_type' => 'retail',
+            'business_type' => $businessType,
         ]);
 
         return TenantContext::runForTenant($tenant->id, function () use ($tenant): array {
