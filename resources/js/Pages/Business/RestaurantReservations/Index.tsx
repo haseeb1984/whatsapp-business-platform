@@ -7,7 +7,8 @@ type Reservation = {
     party_size: number;
     starts_at: string;
     ends_at: string;
-    status: 'pending_confirmation' | 'confirmed' | 'cancelled' | string;
+    status: 'pending_confirmation' | 'confirmed' | 'cancelled' | 'expired' | string;
+    hold_expires_at: string | null;
     source: string;
     note: string | null;
 };
@@ -47,14 +48,14 @@ export default function RestaurantReservationsIndex() {
                                         <div className="min-w-0">
                                             <h3 className="font-semibold">{reservation.customer || 'WhatsApp customer'} · {reservation.party_size} {reservation.party_size === 1 ? 'guest' : 'guests'}</h3>
                                             <p className="mt-1 text-sm text-slate-700">{reservation.starts_at}–{reservation.ends_at} · {reservation.table || 'Table unassigned'}</p>
-                                            <p className="mt-1 text-xs text-slate-500">Source: {reservation.source} · Status: {reservation.status.replaceAll('_', ' ')}</p>
+                                            <p className="mt-1 text-xs text-slate-500">Source: {reservation.source} · Status: {reservation.status.replaceAll('_', ' ')}{reservation.status === 'pending_confirmation' && reservation.hold_expires_at ? ' · Hold expires ' + reservation.hold_expires_at : ''}</p>
                                             {reservation.note && <p className="mt-2 text-sm text-slate-600">Note: {reservation.note}</p>}
                                         </div>
                                         <div className="flex shrink-0 gap-2">
                                             {reservation.status === 'pending_confirmation' && (
                                                 <button type="button" onClick={() => act(reservation.id, 'confirm')} className="rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800">Confirm</button>
                                             )}
-                                            {reservation.status !== 'cancelled' && (
+                                            {!['cancelled', 'expired'].includes(reservation.status) && (
                                                 <button type="button" onClick={() => act(reservation.id, 'cancel')} className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700 hover:bg-red-50">Cancel</button>
                                             )}
                                         </div>
