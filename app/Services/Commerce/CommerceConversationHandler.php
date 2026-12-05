@@ -15,7 +15,7 @@ class CommerceConversationHandler
 {
     public function handle(Conversation $conversation, string $message, string $inboundMessageId): ?string
     {
-        if (app(TenantContext::class)->tenant()->business_type !== 'retail') return null;
+        $businessType = app(TenantContext::class)->tenant()->business_type;\n        if (! in_array($businessType, ['retail', 'restaurant'], true)) return null;
         $message = trim($message);
         if ($message === '') return null;
 
@@ -35,7 +35,7 @@ class CommerceConversationHandler
                 if (! $this->isOrderIntent($message)) return null;
                 $session = CommerceOrderSession::query()->updateOrCreate(
                     ['conversation_id' => $conversation->id],
-                    ['state'=>'awaiting_product','product_id'=>null,'quantity'=>null,'shipping_address'=>null,'order_id'=>null,
+                    ['state'=>'awaiting_product','product_id'=>null,'quantity'=>null,'shipping_address'=>null,'fulfillment_type'=>null,'order_id'=>null,
                      'last_inbound_message_id'=>null,'last_reply'=>null,'expires_at'=>now()->addMinutes(30)]
                 );
                 $session = CommerceOrderSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
@@ -52,7 +52,7 @@ class CommerceConversationHandler
             $reply = match ($session->state) {
                 'awaiting_product' => $this->chooseProduct($session,$message),
                 'awaiting_quantity' => $this->chooseQuantity($session,$message),
-                'awaiting_address' => $this->saveAddress($session,$message),
+                'awaiting_address' => $this->saveAddress($session,$message),\n                'awaiting_fulfillment' => $this->chooseFulfillment($session,$message),
                 'awaiting_confirmation' => $this->confirmOrder($conversation,$session,$message),
                 'completed' => 'Your order is already recorded. Order number: '.(Order::query()->find($session->order_id)?->order_number ?? 'confirmed').'.',
                 default => 'Send “order” to start a new order, or “cancel” to stop.',
@@ -81,7 +81,7 @@ class CommerceConversationHandler
         if ($products->isEmpty()) return 'There are currently no products available to order. Please contact the business team.';
         $n=$this->choiceIndex($m,$products->count());
         if ($n===null) {
-            $lines=['Available products:'];
+            $lines=[app(TenantContext::class)->tenant()->business_type === 'restaurant' ? 'Available menu items:' : 'Available products:'];
             foreach($products as $i=>$p) $lines[]=($i+1).'. '.$p->name.' — '.$p->price_amount.' '.$p->currency;
             $cart=$this->cartSummary($s);
             if($cart!=='') $lines[]='Your cart: '.$cart;
@@ -143,7 +143,7 @@ class CommerceConversationHandler
         $order=Order::query()->create([
             'customer_id'=>$customer->id,'order_number'=>'JWA-'.now()->format('ymd').'-'.strtoupper(Str::random(6)),
             'status'=>'pending','subtotal_amount'=>$amount,'shipping_amount'=>'0.00','total_amount'=>$amount,'currency'=>$currency,
-            'customer_name'=>$customer->display_name,'customer_phone'=>$customer->whatsapp_wa_id,'shipping_address'=>$s->shipping_address,'placed_at'=>now(),
+            'customer_name'=>$customer->display_name,'customer_phone'=>$customer->whatsapp_wa_id,'shipping_address'=>$s->shipping_address,'fulfillment_type'=>$s->fulfillment_type ?? 'delivery','placed_at'=>now(),
         ]);
         foreach($locked as [$item,$p]) {
             $line=number_format((float)$p->price_amount*(int)$item->quantity,2,'.','');
