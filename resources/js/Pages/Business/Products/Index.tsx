@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { useState } from 'react';
 
 type Modifier = { name: string; price_delta: string };
-type Product = { id: string; modifiers: Modifier[]; sku: string | null; name: string; category: string | null; description: string | null; price_amount: string; currency: string; track_inventory: boolean; stock_quantity: number | null; low_stock_threshold: number; active: boolean; modifiers: Modifier[] };
+type Product = { id: string; sku: string | null; name: string; category: string | null; description: string | null; price_amount: string; currency: string; track_inventory: boolean; stock_quantity: number | null; low_stock_threshold: number; active: boolean; modifiers: Modifier[] };
 type Props = { products: Product[] };
 type FormData = Omit<Product, 'id' | 'price_amount' | 'stock_quantity'> & { price_amount: string; stock_quantity: number | null };
 const initial: FormData = { sku: '', name: '', category: '', description: '', price_amount: '0.00', currency: 'PKR', track_inventory: false, stock_quantity: null, low_stock_threshold: 0, active: true, modifiers: [] };
