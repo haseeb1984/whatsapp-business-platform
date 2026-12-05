@@ -336,6 +336,7 @@ class CommerceConversationHandler
                 'shipping_address' => null,
                 'shipping_fee_snapshot' => '0.00',
                 'delivery_zone_name' => null,
+                'delivery_fee_pending' => false,
                 'state' => 'awaiting_confirmation',
             ])->save();
             return $this->confirmationSummary($s, null);
@@ -384,6 +385,7 @@ class CommerceConversationHandler
             'fulfillment_type' => 'delivery',
             'shipping_fee_snapshot' => $zoneResult['fee_amount'] ?? '0.00',
             'delivery_zone_name' => $zoneResult['name'] ?? null,
+            'delivery_fee_pending' => empty($zoneResult['name']),
         ])->save();
 
         return $this->confirmationSummary($s, $message);
@@ -533,6 +535,7 @@ class CommerceConversationHandler
             'shipping_address' => $s->shipping_address,
             'fulfillment_type' => $s->fulfillment_type ?? 'delivery',
             'delivery_zone_name' => $s->delivery_zone_name,
+            'delivery_fee_pending' => (bool) $s->delivery_fee_pending,
             'placed_at' => now(),
         ]);
         foreach($locked as [$item,$p]) {
