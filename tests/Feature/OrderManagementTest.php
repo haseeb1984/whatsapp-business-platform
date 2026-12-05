@@ -27,7 +27,7 @@ class OrderManagementTest extends TestCase
                 'subtotal_amount' => '4500.00', 'shipping_amount' => '250.00',
                 'total_amount' => '4750.00', 'currency' => 'PKR',
                 'customer_name' => 'Retail Customer', 'customer_phone' => '+923001234567',
-                'shipping_address' => 'Karachi', 'placed_at' => now(),
+                'shipping_address' => 'Karachi', 'delivery_zone_name' => 'North Nazimabad', 'delivery_fee_pending' => false, 'placed_at' => now(),
             ]);
             OrderItem::query()->create([
                 'order_id' => $order->id, 'product_id' => null, 'product_name' => 'Black Sneakers',
@@ -41,6 +41,9 @@ class OrderManagementTest extends TestCase
             ->component('Business/Orders/Index')
             ->has('orders', 1)
             ->where('orders.0.order_number', 'ORD-2026-0001')
+            ->where('orders.0.shipping_amount', '250.00')
+            ->where('orders.0.delivery_zone_name', 'North Nazimabad')
+            ->where('orders.0.delivery_fee_pending', false)
             ->where('orders.0.items.0.product_name', 'Black Sneakers'));
 
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertSessionHasErrors('status');
