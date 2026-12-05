@@ -89,6 +89,7 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'business_name' => ['required', 'string', 'max:160'],
+            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic'])],
             'timezone' => ['required', 'timezone'],
             'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()],
         ]);
@@ -109,6 +110,7 @@ class AuthController extends Controller
 
             $tenant = Tenant::query()->create([
                 'name' => $validated['business_name'],
+                'business_type' => $validated['business_type'],
                 'slug' => $slug,
                 'timezone' => $validated['timezone'],
                 'status' => 'active',
