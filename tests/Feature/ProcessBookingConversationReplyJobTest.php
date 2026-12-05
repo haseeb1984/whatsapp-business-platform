@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\ProcessBookingConversationReply;
+use App\Models\ConversationNote;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Message;
@@ -65,6 +66,66 @@ class ProcessBookingConversationReplyJobTest extends TestCase
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
             ->handle($booking, $commerce, $calendar, $messenger);
+    }
+
+    public function test_professional_services_quote_request_is_handed_to_staff_without_promising_price_or_timeline(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Professional Services Workspace',
+            'slug' => 'professional-quote-job',
+            'business_type' => 'professional_services',
+        ]);
+
+        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998844']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'I need a quote for a website project',
+                'provider_message_id' => 'wamid.professional-quote',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound];
+        });
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')->once()->with(
+            Mockery::type(Conversation::class),
+            Mockery::on(fn (string $reply): bool => str_contains($reply, 'review the requirements') && str_contains($reply, 'price or delivery timeline')),
+            \App\Enums\MessageActor::Automation,
+            $inbound->id,
+        );
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $calendar, $messenger);
+
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+            'handover_reason' => 'Project quotation request — staff scoping required',
+        ]);
+        $note = TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->firstOrFail());
+        $this->assertNull($note->created_by_user_id);
+        $this->assertStringContainsString('No price, delivery date or project commitment', $note->body);
     }
 
     public function test_clinic_emergency_message_pauses_ai_and_escalates_without_attempting_booking(): void
