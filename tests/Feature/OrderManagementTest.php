@@ -296,7 +296,7 @@ class OrderManagementTest extends TestCase
         [$staff, $staffTenant] = $this->workspace('orders-staff@example.test', 'staff');
         $this->actingAs($staff)->withSession(['current_tenant_id' => $staffTenant->id])
             ->get('/business/orders')->assertForbidden();
-        $this->patch('/business/orders/'.$foreign->id.'/delivery-fee', ['shipping_amount' => '100.00'])->assertForbidden();
+        $this->patch('/business/orders/'.$foreign->id.'/delivery-fee', ['shipping_amount' => '100.00'])->assertNotFound();
     }
 
     public function test_cancelling_a_retail_order_restores_only_deducted_stock_once(): void
