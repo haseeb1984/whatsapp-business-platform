@@ -19,6 +19,10 @@ return new class extends Migration {
             $table->unique(['tenant_id', 'name']);
             $table->index(['tenant_id', 'active', 'capacity']);
         });
+
+        if (DB::getDriverName() === 'pgsql') {
+            DB::statement('ALTER TABLE restaurant_tables ADD CONSTRAINT restaurant_tables_capacity_check CHECK (capacity BETWEEN 1 AND 50)');
+        }
     }
 
     public function down(): void
