@@ -339,7 +339,7 @@ class BusinessIntentRouterTest extends TestCase
         $this->assertStringContainsString('Our available menu items:', $catalog->answer);
         $this->assertStringContainsString('Chicken Biryani', $catalog->answer);
         $this->assertSame('product_pricing', $pricing->intent);
-        $this->assertStringContainsString('Chicken Biryani — 650.00 PKR', $pricing->answer);
+        $this->assertStringContainsString('Chicken Biryani · Rice — 650.00 PKR', $pricing->answer);
     }
 
     public function test_clinic_pricing_questions_use_only_configured_active_services(): void
