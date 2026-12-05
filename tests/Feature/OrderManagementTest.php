@@ -387,6 +387,7 @@ class OrderManagementTest extends TestCase
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'cancelled'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'cancelled'])->assertRedirect();
 
         $restored = TenantContext::runForTenant($tenant->id, fn () => $product->fresh());
         $this->assertSame(5, (int) $restored->variants[0]['stock_quantity']);
