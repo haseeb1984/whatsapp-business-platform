@@ -44,6 +44,7 @@ class OrderController extends Controller
                         'line_total' => $item->line_total,
                         'base_unit_price' => $item->base_unit_price,
                         'modifiers_snapshot' => $item->modifiers_snapshot ?? [],
+                        'variant_snapshot' => $item->variant_snapshot ?? [],
                     ])->all(),
                 ])->all(),
         ]);
