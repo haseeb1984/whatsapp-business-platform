@@ -89,6 +89,37 @@ class OrderManagementTest extends TestCase
         ]);
     }
 
+    public function test_restaurant_order_can_move_through_preparation_ready_and_fulfilled_states(): void
+    {
+        [$user, $tenant] = $this->workspace('restaurant-order-lifecycle@example.test');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'order_number' => 'REST-READY-001',
+            'status' => 'pending',
+            'total_amount' => '1800.00',
+            'currency' => 'PKR',
+            'fulfillment_type' => 'pickup',
+        ]));
+
+        $customerNotifier = \Mockery::mock(OrderCustomerStatusNotificationService::class);
+        $customerNotifier->shouldReceive('notify')->times(4);
+        $this->app->instance(OrderCustomerStatusNotificationService::class, $customerNotifier);
+        Notification::fake();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'processing'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'ready'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertRedirect();
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'fulfilled',
+            'fulfillment_type' => 'pickup',
+        ]);
+    }
+
     public function test_business_team_is_notified_when_order_status_changes_but_not_for_noop_updates(): void
     {
         [$user, $tenant] = $this->workspace('orders-notify@example.test');
