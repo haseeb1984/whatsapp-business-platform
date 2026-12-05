@@ -26,6 +26,7 @@ class RestaurantReservationController extends Controller
                 'starts_at' => $reservation->starts_at?->setTimezone($timezone)->format('D, d M Y H:i'),
                 'ends_at' => $reservation->ends_at?->setTimezone($timezone)->format('H:i'),
                 'status' => $reservation->status,
+                'hold_expires_at' => $reservation->hold_expires_at?->setTimezone($timezone)->format('H:i'),
                 'source' => $reservation->source,
                 'note' => $reservation->customer_note,
             ])->all(),
@@ -35,7 +36,11 @@ class RestaurantReservationController extends Controller
 
     public function confirm(string $reservationId, RestaurantReservationService $reservations): RedirectResponse
     {
-        $reservations->confirm($reservationId);
+        $reservation = $reservations->confirm($reservationId);
+
+        if ($reservation->status === 'expired') {
+            return back()->with('error', 'The temporary table hold expired before confirmation. Ask the customer to submit a new request.');
+        }
 
         return back()->with('success', 'Restaurant reservation confirmed.');
     }
