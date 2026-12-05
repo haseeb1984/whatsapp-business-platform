@@ -113,28 +113,36 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
         Route::post('/business/holidays', [BusinessHolidayController::class, 'store'])->name('business.holidays.store');
         Route::put('/business/holidays/{holiday}', [BusinessHolidayController::class, 'update'])->name('business.holidays.update');
         Route::delete('/business/holidays/{holiday}', [BusinessHolidayController::class, 'destroy'])->name('business.holidays.destroy');
-        Route::get('/business/services', [ServiceController::class, 'index'])->name('business.services.index');
-        Route::post('/business/services', [ServiceController::class, 'store'])->name('business.services.store');
-        Route::put('/business/services/{service}', [ServiceController::class, 'update'])->name('business.services.update');
-        Route::delete('/business/services/{service}', [ServiceController::class, 'destroy'])->name('business.services.destroy');
-        Route::get('/business/products', [ProductController::class, 'index'])->name('business.products.index');
-        Route::post('/business/products', [ProductController::class, 'store'])->name('business.products.store');
-        Route::put('/business/products/{product}', [ProductController::class, 'update'])->name('business.products.update');
-        Route::delete('/business/products/{product}', [ProductController::class, 'destroy'])->name('business.products.destroy');
-        Route::get('/business/orders', [OrderController::class, 'index'])->name('business.orders.index');
-        Route::patch('/business/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('business.orders.status');
-        Route::get('/business/staff', [StaffController::class, 'index'])->name('business.staff.index');
+        Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
+            Route::get('/business/services', [ServiceController::class, 'index'])->name('business.services.index');
+            Route::post('/business/services', [ServiceController::class, 'store'])->name('business.services.store');
+            Route::put('/business/services/{service}', [ServiceController::class, 'update'])->name('business.services.update');
+            Route::delete('/business/services/{service}', [ServiceController::class, 'destroy'])->name('business.services.destroy');
+        });
+        Route::middleware('business.type:retail,restaurant')->group(function (): void {
+            Route::get('/business/products', [ProductController::class, 'index'])->name('business.products.index');
+            Route::post('/business/products', [ProductController::class, 'store'])->name('business.products.store');
+            Route::put('/business/products/{product}', [ProductController::class, 'update'])->name('business.products.update');
+            Route::delete('/business/products/{product}', [ProductController::class, 'destroy'])->name('business.products.destroy');
+            Route::get('/business/orders', [OrderController::class, 'index'])->name('business.orders.index');
+            Route::patch('/business/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('business.orders.status');
+        });
+        Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
+            Route::get('/business/staff', [StaffController::class, 'index'])->name('business.staff.index');
+        });
         Route::post('/business/invitations', [TenantInvitationController::class, 'store'])->middleware('throttle:10,1')->name('business.invitations.store');
         Route::delete('/business/invitations/{invitation}', [TenantInvitationController::class, 'destroy'])->name('business.invitations.destroy');
         Route::patch('/business/members/{user}/role', [TenantMembershipController::class, 'updateRole'])->name('business.members.role');
         Route::post('/business/members/{user}/suspend', [TenantMembershipController::class, 'suspend'])->name('business.members.suspend');
         Route::post('/business/members/{user}/reactivate', [TenantMembershipController::class, 'reactivate'])->name('business.members.reactivate');
         Route::delete('/business/members/{user}', [TenantMembershipController::class, 'destroy'])->name('business.members.destroy');
-        Route::post('/business/staff', [StaffController::class, 'store'])->name('business.staff.store');
-        Route::put('/business/staff/{staff}', [StaffController::class, 'update'])->name('business.staff.update');
-        Route::delete('/business/staff/{staff}', [StaffController::class, 'destroy'])->name('business.staff.destroy');
-        Route::get('/business/staff/{staff}/hours', [StaffWorkingHoursController::class, 'edit'])->name('business.staff.hours.edit');
-        Route::put('/business/staff/{staff}/hours', [StaffWorkingHoursController::class, 'update'])->name('business.staff.hours.update');
+        Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
+            Route::post('/business/staff', [StaffController::class, 'store'])->name('business.staff.store');
+            Route::put('/business/staff/{staff}', [StaffController::class, 'update'])->name('business.staff.update');
+            Route::delete('/business/staff/{staff}', [StaffController::class, 'destroy'])->name('business.staff.destroy');
+            Route::get('/business/staff/{staff}/hours', [StaffWorkingHoursController::class, 'edit'])->name('business.staff.hours.edit');
+            Route::put('/business/staff/{staff}/hours', [StaffWorkingHoursController::class, 'update'])->name('business.staff.hours.update');
+        });
         Route::get('/business/faqs', [FaqController::class, 'index'])->name('business.faqs.index');
         Route::post('/business/faqs', [FaqController::class, 'store'])->name('business.faqs.store');
         Route::put('/business/faqs/{faq}', [FaqController::class, 'update'])->name('business.faqs.update');
@@ -147,13 +155,15 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
         Route::put('/business/integrations/ai/groq', [AiProviderSettingsController::class, 'update'])->middleware('throttle:10,1')->name('business.integrations.ai.groq.update');
         Route::post('/business/integrations/ai/groq/test', [AiProviderSettingsController::class, 'test'])->middleware('throttle:5,1')->name('business.integrations.ai.groq.test');
         Route::delete('/business/integrations/ai/groq', [AiProviderSettingsController::class, 'destroy'])->middleware('throttle:5,1')->name('business.integrations.ai.groq.destroy');
-        Route::get('/business/calendar', [GoogleCalendarConnectionController::class, 'index'])->name('business.calendar.index');
-        Route::get('/business/calendar/calendars', [GoogleCalendarConnectionController::class, 'calendars'])->name('business.calendar.calendars');
-        Route::put('/business/calendar/default', [GoogleCalendarConnectionController::class, 'updateDefaultCalendar'])->middleware('throttle:20,1')->name('business.calendar.default.update');
-        Route::put('/business/calendar/staff/{staff}', [GoogleCalendarConnectionController::class, 'updateStaffCalendar'])->middleware('throttle:20,1')->name('business.calendar.staff.update');
-        Route::get('/business/calendar/connect', [GoogleCalendarConnectionController::class, 'connect'])->middleware('throttle:5,1')->name('business.calendar.connect');
-        Route::get('/business/calendar/callback', [GoogleCalendarConnectionController::class, 'callback'])->middleware('throttle:10,1')->name('business.calendar.callback');
-        Route::delete('/business/calendar', [GoogleCalendarConnectionController::class, 'disconnect'])->middleware('throttle:5,1')->name('business.calendar.disconnect');
+        Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
+            Route::get('/business/calendar', [GoogleCalendarConnectionController::class, 'index'])->name('business.calendar.index');
+            Route::get('/business/calendar/calendars', [GoogleCalendarConnectionController::class, 'calendars'])->name('business.calendar.calendars');
+            Route::put('/business/calendar/default', [GoogleCalendarConnectionController::class, 'updateDefaultCalendar'])->middleware('throttle:20,1')->name('business.calendar.default.update');
+            Route::put('/business/calendar/staff/{staff}', [GoogleCalendarConnectionController::class, 'updateStaffCalendar'])->middleware('throttle:20,1')->name('business.calendar.staff.update');
+            Route::get('/business/calendar/connect', [GoogleCalendarConnectionController::class, 'connect'])->middleware('throttle:5,1')->name('business.calendar.connect');
+            Route::get('/business/calendar/callback', [GoogleCalendarConnectionController::class, 'callback'])->middleware('throttle:10,1')->name('business.calendar.callback');
+            Route::delete('/business/calendar', [GoogleCalendarConnectionController::class, 'disconnect'])->middleware('throttle:5,1')->name('business.calendar.disconnect');
+        });
         Route::get('/business/whatsapp', [WhatsAppConnectionController::class, 'index'])->name('business.whatsapp.index');
         Route::post('/business/whatsapp', [WhatsAppConnectionController::class, 'store'])->middleware('throttle:10,1')->name('business.whatsapp.store');
         Route::post('/business/whatsapp/embedded-signup', [WhatsAppConnectionController::class, 'embeddedSignup'])->middleware('throttle:3,1')->name('business.whatsapp.embedded-signup');
@@ -175,11 +185,13 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
         Route::post('/conversations/{conversation}/handover', [ConversationController::class, 'requestHandover'])->middleware('throttle:30,1')->name('conversations.handover');
         Route::post('/conversations/{conversation}/reply', [ConversationController::class, 'reply'])->middleware('throttle:60,1')->name('conversations.reply');
         Route::post('/conversations/{conversation}/notes', [ConversationController::class, 'addNote'])->middleware('throttle:30,1')->name('conversations.notes.store');
-        Route::get('/business/appointments', [AppointmentController::class, 'index'])->name('business.appointments.index');
-        Route::get('/business/appointments/availability', [AppointmentController::class, 'availability'])->name('business.appointments.availability');
-        Route::post('/business/appointments/holds', [AppointmentController::class, 'createHold'])->middleware('throttle:30,1')->name('business.appointments.holds.store');
-        Route::post('/business/appointments/{appointment}/cancel-hold', [AppointmentController::class, 'cancelHold'])->middleware('throttle:30,1')->name('business.appointments.holds.cancel');
-        Route::middleware('tenant.role:business_admin')->group(function (): void {
+        Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
+            Route::get('/business/appointments', [AppointmentController::class, 'index'])->name('business.appointments.index');
+            Route::get('/business/appointments/availability', [AppointmentController::class, 'availability'])->name('business.appointments.availability');
+            Route::post('/business/appointments/holds', [AppointmentController::class, 'createHold'])->middleware('throttle:30,1')->name('business.appointments.holds.store');
+            Route::post('/business/appointments/{appointment}/cancel-hold', [AppointmentController::class, 'cancelHold'])->middleware('throttle:30,1')->name('business.appointments.holds.cancel');
+        });
+        Route::middleware(['tenant.role:business_admin', 'business.type:salon_beauty,professional_services,clinic'])->group(function (): void {
             Route::put('/business/appointments/policy', [BookingPolicyController::class, 'update'])->name('business.appointments.policy.update');
             Route::post('/business/appointments/{appointment}/confirm-calendar', [AppointmentController::class, 'confirmCalendar'])->middleware('throttle:10,1')->name('business.appointments.confirm-calendar');
             Route::post('/business/appointments/{appointment}/cancel', [AppointmentController::class, 'cancelConfirmed'])->middleware('throttle:10,1')->name('business.appointments.cancel');
