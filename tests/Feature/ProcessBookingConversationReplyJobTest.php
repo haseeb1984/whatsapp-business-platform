@@ -229,7 +229,6 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         $commerce->shouldNotReceive('handle');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
-        $restaurantReservations = app(RestaurantReservationConversationHandler::class);
         $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
         $calendar->shouldNotReceive('confirm');
 
