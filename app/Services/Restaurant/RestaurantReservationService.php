@@ -171,20 +171,23 @@ class RestaurantReservationService
         }
 
         $end = $start->addMinutes($durationMinutes);
-        $holiday = BusinessHoliday::query()->get()->first(function (BusinessHoliday $candidate) use ($start): bool {
+        $holidays = BusinessHoliday::query()->get()->filter(function (BusinessHoliday $candidate) use ($start): bool {
             $holidayDate = $candidate->date;
             if (! $holidayDate) {
                 return false;
             }
+
             return $candidate->recurs_annually
                 ? $holidayDate->format('m-d') === $start->format('m-d')
                 : $holidayDate->format('Y-m-d') === $start->format('Y-m-d');
         });
+        $holiday = $holidays->first(fn (BusinessHoliday $candidate): bool => ! $candidate->is_closed && $candidate->opens_at && $candidate->closes_at);
+
+        if ($holidays->contains(fn (BusinessHoliday $candidate): bool => $candidate->is_closed) || ($holidays->isNotEmpty() && ! $holiday)) {
+            throw ValidationException::withMessages(['starts_at' => 'The restaurant is closed on the selected holiday.']);
+        }
 
         if ($holiday) {
-            if ($holiday->is_closed || ! $holiday->opens_at || ! $holiday->closes_at) {
-                throw ValidationException::withMessages(['starts_at' => 'The restaurant is closed on the selected holiday.']);
-            }
             $opens = CarbonImmutable::parse($start->toDateString().' '.(string) $holiday->opens_at, $timezone);
             $closes = CarbonImmutable::parse($start->toDateString().' '.(string) $holiday->closes_at, $timezone);
         } else {
