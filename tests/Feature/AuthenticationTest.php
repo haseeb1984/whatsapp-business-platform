@@ -17,6 +17,7 @@ class AuthenticationTest extends TestCase
             'name' => 'Business Owner',
             'email' => 'owner@example.test',
             'business_name' => 'Example Studio',
+            'business_type' => 'salon_beauty',
             'timezone' => 'Asia/Karachi',
             'password' => 'StrongPassword123',
             'password_confirmation' => 'StrongPassword123',
@@ -29,6 +30,22 @@ class AuthenticationTest extends TestCase
         $this->assertAuthenticatedAs($user);
         $this->assertTrue($tenant->users()->whereKey($user->id)->wherePivot('role', 'business_admin')->exists());
         $this->assertSame('Asia/Karachi', $tenant->timezone);
+        $this->assertSame('salon_beauty', $tenant->business_type);
+    }
+
+    public function test_registration_rejects_unknown_business_types(): void
+    {
+        $this->from('/register')->post('/register', [
+            'name' => 'Retail Owner',
+            'email' => 'retail-owner@example.test',
+            'business_name' => 'Retail Shop',
+            'business_type' => 'unknown_vertical',
+            'timezone' => 'Asia/Karachi',
+            'password' => 'StrongPassword123',
+            'password_confirmation' => 'StrongPassword123',
+        ])->assertSessionHasErrors('business_type');
+
+        $this->assertDatabaseCount('tenants', 0);
     }
 
     public function test_registration_rejects_weak_passwords_and_duplicate_email_addresses(): void
