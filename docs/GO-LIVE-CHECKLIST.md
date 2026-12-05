@@ -155,3 +155,18 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 - This checkpoint is branch CI evidence only. The feature branch has not been merged to `main`; no production deployment is authorized or performed.
 - Junction Systems internal tenant has not been provisioned. Provisioning requires explicit owner confirmation and deliberate Platform Owner action.
 - Live Neon/Hostinger checks, cron/queue rehearsal, Meta Tech Provider approval and real-account acceptance, Google OAuth live acceptance, backup/restore drill, load/abuse testing, browser accessibility/performance review, and final deployment ZIP are still outstanding.
+
+## Business vertical acceptance (mandatory)
+
+Review `docs/BUSINESS-VERTICAL-SCENARIO-MATRIX.md` before any release. A service-provider happy path is not sufficient evidence for a multi-business platform.
+
+- [ ] Registration explicitly requires one supported business type: retail, salon/beauty, restaurant/food, professional services, or clinic/healthcare.
+- [ ] Verify each vertical's dashboard/navigation and server-side route access; irrelevant workflows must be unavailable, not merely hidden.
+- [ ] Execute the vertical's primary customer journey and its invalid-input, cancellation, idempotency, concurrency, tenant-isolation, provider-failure and human-handover cases.
+- [ ] Verify business-local opening hours, one-time closures, annual recurring holidays, multiple same-date holiday records and special-hours precedence.
+- [ ] Verify retail and restaurant commerce independently; do not treat product catalogue tests as proof of menu modifiers, dine-in, table reservations, delivery zones or returns/refunds.
+- [ ] Verify salon and professional-services booking independently; do not treat generic appointment tests as proof of quotations, resources/chairs, deposits or walk-ins.
+- [ ] Clinic remains disabled for production onboarding until sensitive-data minimization, privacy-specific role access/retention and clinical safety boundaries are independently reviewed and accepted.
+- [ ] Record a separate readiness decision for every vertical. Any unimplemented mandatory workflow or missing evidence keeps that vertical NOT READY.
+- Evidence: vertical matrix, per-vertical test report, route authorization tests, provider sandbox evidence and security/privacy review.
+
