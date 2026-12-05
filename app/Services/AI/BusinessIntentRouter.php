@@ -161,7 +161,14 @@ class BusinessIntentRouter
             $date = $isTomorrow ? $today->addDay() : $today;
             $label = $this->copy($language, $isTomorrow ? 'Tomorrow' : 'Today', $isTomorrow ? 'کل' : 'آج', $isTomorrow ? 'Kal' : 'Aaj');
             $holidays = BusinessHoliday::query()
-                ->whereDate('date', $date->toDateString())
+                ->where(function ($query) use ($date): void {
+                    $query->whereDate('date', $date->toDateString())
+                        ->orWhere(function ($recurring) use ($date): void {
+                            $recurring->where('recurs_annually', true)
+                                ->whereMonth('date', $date->month)
+                                ->whereDay('date', $date->day);
+                        });
+                })
                 ->orderBy('created_at')
                 ->orderBy('id')
                 ->get();
