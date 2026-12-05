@@ -311,6 +311,24 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseCount('commerce_order_sessions', 0);
     }
 
+    public function test_roman_urdu_food_order_intent_starts_the_restaurant_menu_flow(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-roman-urdu-order', 'restaurant');
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)->handle(
+            $conversation,
+            'Mujhe khana mangwana hai',
+            'wamid-restaurant-roman-urdu-order',
+        ));
+
+        $this->assertStringContainsString('Available menu items:', $reply);
+        $this->assertDatabaseHas('commerce_order_sessions', [
+            'tenant_id' => $tenant->id,
+            'conversation_id' => $conversation->id,
+            'state' => 'awaiting_product',
+        ]);
+    }
+
     public function test_restaurant_customer_can_place_a_menu_order_for_pickup_without_delivery_address(): void
     {
         [$tenant, $conversation] = $this->retailConversation('restaurant-pickup-order', 'restaurant');
