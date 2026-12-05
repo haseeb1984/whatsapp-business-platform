@@ -102,6 +102,35 @@ class ProductTest extends TestCase
         ]])->assertSessionHasErrors('variants.1.name');
     }
 
+    public function test_business_admin_can_configure_independent_variant_stock(): void
+    {
+        [$user, $tenant] = $this->workspace('products-variant-stock@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $payload = $this->attributes('Stocked T-Shirt') + [
+            'variants' => [
+                ['name' => 'Small', 'price_amount' => '900.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 8, 'low_stock_threshold' => 2],
+                ['name' => 'Large', 'price_amount' => '1100.00', 'active' => true, 'track_inventory' => false],
+            ],
+        ];
+        $this->post('/business/products', $payload)->assertRedirect();
+
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $this->assertTrue($product->variants[0]['track_inventory']);
+        $this->assertSame(8, $product->variants[0]['stock_quantity']);
+        $this->assertFalse($product->variants[1]['track_inventory']);
+        $this->assertNull($product->variants[1]['stock_quantity']);
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'variants' => [
+            ['id' => $product->variants[0]['id'], 'name' => 'Small', 'price_amount' => '950.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 6, 'low_stock_threshold' => 1],
+            ['id' => $product->variants[1]['id'], 'name' => 'Large', 'price_amount' => '1100.00', 'active' => true, 'track_inventory' => false],
+        ]])->assertRedirect();
+
+        $updated = TenantContext::runForTenant($tenant->id, fn () => $product->fresh());
+        $this->assertSame(6, $updated->variants[0]['stock_quantity']);
+        $this->assertSame(1, $updated->variants[0]['low_stock_threshold']);
+    }
+
     public function test_product_update_rejects_duplicate_variant_identifiers(): void
     {
         [$user, $tenant] = $this->workspace('products-duplicate-variant-ids@example.test');
