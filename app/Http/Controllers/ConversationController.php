@@ -31,6 +31,10 @@ class ConversationController extends Controller
             ->with(['customer', 'assignedUser', 'latestMessage'])
             ->when(($filters['state'] ?? 'all') !== 'all', fn ($query) => $query->where('automation_state', $filters['state']))
             ->when(($filters['status'] ?? 'open') !== 'all', fn ($query) => $query->where('status', $filters['status'] ?? 'open'))
+            ->when(
+                app(TenantContext::class)->tenant()->business_type === 'clinic' && app(TenantContext::class)->role() === 'staff',
+                fn ($query) => $query->where('assigned_user_id', $request->user()->id),
+            )
             ->when($filters['search'] ?? null, function ($query, string $search): void {
                 $query->whereHas('customer', function ($customer) use ($search): void {
                     $customer->where('display_name', 'like', '%'.$search.'%')
@@ -73,6 +77,10 @@ class ConversationController extends Controller
                 'notes.author',
             ])
             ->findOrFail($conversationId);
+
+        if (app(TenantContext::class)->tenant()->business_type === 'clinic' && app(TenantContext::class)->role() === 'staff') {
+            abort_unless($conversation->assigned_user_id === request()->user()->id, 404);
+        }
 
         $teamMembers = app(TenantContext::class)->tenant()->users()
             ->wherePivot('status', 'active')
@@ -119,6 +127,10 @@ class ConversationController extends Controller
         DB::transaction(function () use ($request, $conversationId): void {
             $conversation = Conversation::query()->lockForUpdate()->findOrFail($conversationId);
             abort_unless($conversation->status === 'open', 409, 'Closed conversations cannot be taken.');
+            if (app(TenantContext::class)->tenant()->business_type === 'clinic'
+                && app(TenantContext::class)->role() === 'staff') {
+                abort_unless($conversation->assigned_user_id === $request->user()->id, 403);
+            }
 
             if ($conversation->assigned_user_id !== null
                 && $conversation->assigned_user_id !== $request->user()->id
@@ -195,9 +207,13 @@ class ConversationController extends Controller
     public function requestHandover(Request $request, string $conversationId): RedirectResponse
     {
         $validated = $request->validate(['reason' => ['nullable', 'string', 'max:160']]);
-        DB::transaction(function () use ($conversationId, $validated): void {
+        DB::transaction(function () use ($request, $conversationId, $validated): void {
             $conversation = Conversation::query()->lockForUpdate()->findOrFail($conversationId);
             abort_unless($conversation->status === 'open' && $conversation->automation_state === 'AUTO_ACTIVE', 409);
+            if (app(TenantContext::class)->tenant()->business_type === 'clinic'
+                && app(TenantContext::class)->role() === 'staff') {
+                abort_unless($conversation->assigned_user_id === $request->user()->id, 403);
+            }
 
             $conversation->forceFill([
                 'automation_state' => 'WAITING_FOR_STAFF',
