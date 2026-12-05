@@ -73,6 +73,7 @@ class OrderManagementTest extends TestCase
         Notification::fake();
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
 
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertSessionHasErrors('status');
         $this->patch('/business/orders/'.$order->id.'/delivery-fee', ['shipping_amount' => '-10.00'])
             ->assertSessionHasErrors('shipping_amount');
         $this->patch('/business/orders/'.$order->id.'/delivery-fee', ['shipping_amount' => '180.00'])
@@ -86,6 +87,7 @@ class OrderManagementTest extends TestCase
             'total_amount' => '1980.00',
             'delivery_fee_pending' => false,
         ]);
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
     }
 
     public function test_customer_is_notified_when_manual_delivery_fee_is_confirmed(): void
