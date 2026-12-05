@@ -98,6 +98,7 @@ class ProductController extends Controller
             $variants = array_values($validated['variants'] ?? []);
             $existingIds = collect($product?->variants ?? [])->pluck('id')->filter()->all();
             $names = [];
+            $submittedIds = [];
             foreach ($variants as $index => &$variant) {
                 $name = mb_strtolower(trim($variant['name']));
                 if (in_array($name, $names, true)) {
@@ -107,6 +108,12 @@ class ProductController extends Controller
                 }
                 $names[] = $name;
 
+                if (! empty($variant['id']) && in_array($variant['id'], $submittedIds, true)) {
+                    throw ValidationException::withMessages([
+                        "variants.{$index}.id" => 'A variant can only appear once in the product options.',
+                    ]);
+                }
+
                 if (! empty($variant['id']) && ! in_array($variant['id'], $existingIds, true)) {
                     throw ValidationException::withMessages([
                         "variants.{$index}.id" => 'This variant does not belong to the selected product.',
@@ -114,6 +121,7 @@ class ProductController extends Controller
                 }
 
                 $variant['id'] = ($variant['id'] ?? null) ?: (string) Str::uuid();
+                $submittedIds[] = $variant['id'];
                 $variant['name'] = trim($variant['name']);
                 $variant['price_amount'] = number_format((float) $variant['price_amount'], 2, '.', '');
                 $variant['active'] = (bool) $variant['active'];
