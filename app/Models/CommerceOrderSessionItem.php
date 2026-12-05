@@ -12,9 +12,9 @@ class CommerceOrderSessionItem extends Model
     use HasUuids;
     use BelongsToTenant;
 
-    protected $fillable = ['session_id', 'product_id', 'quantity', 'selected_modifiers', 'unit_price_snapshot'];
+    protected $fillable = ['session_id', 'product_id', 'quantity', 'selected_modifiers', 'selected_variant', 'unit_price_snapshot'];
 
-    protected function casts(): array { return ['quantity' => 'integer', 'selected_modifiers' => 'array', 'unit_price_snapshot' => 'decimal:2']; }
+    protected function casts(): array { return ['quantity' => 'integer', 'selected_modifiers' => 'array', 'selected_variant' => 'array', 'unit_price_snapshot' => 'decimal:2']; }
 
     public function session(): BelongsTo { return $this->belongsTo(CommerceOrderSession::class, 'session_id'); }
     public function product(): BelongsTo { return $this->belongsTo(Product::class); }
