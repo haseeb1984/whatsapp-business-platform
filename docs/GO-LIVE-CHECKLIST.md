@@ -166,6 +166,7 @@ Review `docs/BUSINESS-VERTICAL-SCENARIO-MATRIX.md` before any release. A service
 - [ ] Verify business-local opening hours, one-time closures, annual recurring holidays, multiple same-date holiday records and special-hours precedence.
 - [ ] Verify retail and restaurant commerce independently; do not treat product catalogue tests as proof of menu modifiers, dine-in, table reservations, delivery zones or returns/refunds.
 - [ ] Verify salon and professional-services booking independently; do not treat generic appointment tests as proof of quotations, resources/chairs, deposits or walk-ins.
+- [ ] Verify clinic staff can only access assigned patient conversations, appointments and patient-picker entries; managers/admins have documented supervisory access.
 - [ ] Clinic remains disabled for production onboarding until sensitive-data minimization, privacy-specific role access/retention and clinical safety boundaries are independently reviewed and accepted.
 - [ ] Record a separate readiness decision for every vertical. Any unimplemented mandatory workflow or missing evidence keeps that vertical NOT READY.
 - Evidence: vertical matrix, per-vertical test report, route authorization tests, provider sandbox evidence and security/privacy review.
