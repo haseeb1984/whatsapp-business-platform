@@ -76,7 +76,7 @@ class ClinicConversationPrivacyTest extends TestCase
                 return Conversation::query()->create([
                     'customer_id' => $customer->id,
                     'status' => 'open',
-                    'automation_state' => 'WAITING_FOR_STAFF',
+                    'automation_state' => 'AUTO_ACTIVE',
                     'assigned_user_id' => $assignedUserId,
                     'last_message_at' => now(),
                 ]);
