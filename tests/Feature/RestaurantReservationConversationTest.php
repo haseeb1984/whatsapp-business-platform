@@ -6,6 +6,7 @@ use App\Models\BusinessHour;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\RestaurantReservation;
+use App\Models\RestaurantReservationSession;
 use App\Models\RestaurantTable;
 use App\Models\Tenant;
 use App\Services\Restaurant\RestaurantReservationConversationHandler;
