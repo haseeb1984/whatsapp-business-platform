@@ -107,12 +107,13 @@ class RestaurantReservationConversationHandler
         }
 
         if ($session->state === 'awaiting_party_size') {
-            if (preg_match('/^\s*([1-9][0-9]?)\s*$/u', $message, $match) !== 1 || (int) $match[1] > 50) {
+            $partySize = $this->extractPartySize($message);
+            if ($partySize === null || $partySize < 1 || $partySize > 50) {
                 return 'How many guests will be joining? Please reply with a number from 1 to 50.';
             }
 
             $session->forceFill([
-                'party_size' => (int) $match[1],
+                'party_size' => $partySize,
                 'state' => 'awaiting_date',
                 'expires_at' => now()->addMinutes(30),
             ])->save();
@@ -135,6 +136,15 @@ class RestaurantReservationConversationHandler
         }
 
         if ($session->state === 'awaiting_time') {
+            if (preg_match('/^\\d{4}-\\d{2}-\\d{2}$/D', $message) === 1) {
+                $date = CarbonImmutable::createFromFormat('!Y-m-d', $message, app(TenantContext::class)->tenant()->timezone ?: 'UTC');
+                if ($date && $date->format('Y-m-d') === $message) {
+                    $session->forceFill(['local_date' => $date->toDateString(), 'expires_at' => now()->addMinutes(30)])->save();
+
+                    return 'Date updated. What time would you prefer? Please use 24-hour format HH:MM, for example 19:30.';
+                }
+            }
+
             if (preg_match('/^([01][0-9]|2[0-3]):([0-5][0-9])$/D', $message) !== 1) {
                 return 'Please send the time in 24-hour HH:MM format, for example 19:30.';
             }
@@ -167,6 +177,20 @@ class RestaurantReservationConversationHandler
         }
 
         return 'To start a table request, send “book a table”.';
+    }
+
+    private function extractPartySize(string $message): ?int
+    {
+        if (preg_match('/^\\s*([1-9][0-9]?)\\s*$/u', $message, $match) === 1) {
+            return (int) $match[1];
+        }
+
+        if (preg_match('/\\b(?:table|reservation|booking)\\s+(?:for|of)\\s+([1-9][0-9]?)\\b/iu', $message, $match) === 1
+            || preg_match('/\\b([1-9][0-9]?)\\s+(?:guests?|people|persons?|seats?|log|afrad|banday)\\b/iu', $message, $match) === 1) {
+            return (int) $match[1];
+        }
+
+        return null;
     }
 
     private function isReservationIntent(string $message): bool
