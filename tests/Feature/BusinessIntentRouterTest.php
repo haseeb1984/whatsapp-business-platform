@@ -114,6 +114,23 @@ class BusinessIntentRouterTest extends TestCase
     }
 
 
+    public function test_annual_recurring_holiday_applies_in_a_later_year(): void
+    {
+        $tenant = $this->tenant('intent-annual-holiday');
+
+        TenantContext::runForTenant($tenant->id, fn () => BusinessHoliday::query()->create([
+            'date' => '2025-11-22',
+            'name' => 'Annual Foundation Day',
+            'recurs_annually' => true,
+            'is_closed' => true,
+        ]));
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('Are you open today?', 'en'));
+
+        $this->assertSame('answered', $result->status);
+        $this->assertStringContainsString('Annual Foundation Day', $result->answer);
+    }
+
     public function test_same_date_holidays_remain_separate_and_all_closures_are_respected(): void
     {
         $tenant = $this->tenant('intent-multiple-holidays');
