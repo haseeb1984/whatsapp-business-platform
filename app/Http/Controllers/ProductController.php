@@ -8,6 +8,8 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -29,6 +31,7 @@ class ProductController extends Controller
                 'low_stock_threshold' => $product->low_stock_threshold,
                 'active' => $product->active,
                 'modifiers' => $product->modifiers ?? [],
+                'variants' => $product->variants ?? [],
                 'allergen_notes' => $product->allergen_notes,
             ])->all(),
         ]);
@@ -75,6 +78,11 @@ class ProductController extends Controller
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'active' => ['required', 'boolean'],
             'allergen_notes' => ['nullable', 'string', 'max:500'],
+            'variants' => ['sometimes', 'nullable', 'array', 'max:30'],
+            'variants.*.id' => ['nullable', 'uuid'],
+            'variants.*.name' => ['required', 'string', 'max:80'],
+            'variants.*.price_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+            'variants.*.active' => ['required', 'boolean'],
             'modifiers' => ['nullable', 'array', 'max:12'],
             'modifiers.*.name' => ['required', 'string', 'max:80'],
             'modifiers.*.price_delta' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
@@ -86,6 +94,33 @@ class ProductController extends Controller
         }
         $validated['sku'] = $validated['sku'] ?: null;
         $validated['modifiers'] = array_values($validated['modifiers'] ?? []);
+        if (array_key_exists('variants', $validated)) {
+            $variants = array_values($validated['variants'] ?? []);
+            $existingIds = collect($product?->variants ?? [])->pluck('id')->filter()->all();
+            $names = [];
+            foreach ($variants as $index => &$variant) {
+                $name = mb_strtolower(trim($variant['name']));
+                if (in_array($name, $names, true)) {
+                    throw ValidationException::withMessages([
+                        "variants.{$index}.name" => 'Variant names must be unique within a product.',
+                    ]);
+                }
+                $names[] = $name;
+
+                if (! empty($variant['id']) && ! in_array($variant['id'], $existingIds, true)) {
+                    throw ValidationException::withMessages([
+                        "variants.{$index}.id" => 'This variant does not belong to the selected product.',
+                    ]);
+                }
+
+                $variant['id'] = $variant['id'] ?: (string) Str::uuid();
+                $variant['name'] = trim($variant['name']);
+                $variant['price_amount'] = number_format((float) $variant['price_amount'], 2, '.', '');
+                $variant['active'] = (bool) $variant['active'];
+            }
+            unset($variant);
+            $validated['variants'] = $variants;
+        }
         return $validated;
     }
 }
