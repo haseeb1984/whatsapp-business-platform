@@ -370,6 +370,31 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertSame('House 10, Street 2, Karachi', $order->shipping_address);
     }
 
+    public function test_restaurant_customer_can_cancel_an_open_cart_after_ordering_hours_end(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-cancel-after-close', 'restaurant');
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation, $tenant): void {
+            $handler = app(CommerceConversationHandler::class);
+            $handler->handle($conversation, 'I want to order', 'wamid-restaurant-late-start');
+            $handler->handle($conversation, '1', 'wamid-restaurant-late-item');
+            $handler->handle($conversation, '1', 'wamid-restaurant-late-qty');
+            $handler->handle($conversation, 'DONE', 'wamid-restaurant-late-done');
+            $handler->handle($conversation, 'PICKUP', 'wamid-restaurant-late-pickup');
+
+            $weekday = now($tenant->timezone)->dayOfWeekIso - 1;
+            BusinessHour::query()->where('weekday', $weekday)->update(['is_closed' => true]);
+
+            $reply = $handler->handle($conversation, 'NO', 'wamid-restaurant-late-cancel');
+            $this->assertStringContainsString('order was not placed', strtolower($reply));
+            $this->assertDatabaseHas('commerce_order_sessions', [
+                'tenant_id' => $tenant->id,
+                'conversation_id' => $conversation->id,
+                'state' => 'cancelled',
+            ]);
+        });
+    }
+
     public function test_restaurant_ordering_is_blocked_when_closed_or_on_a_holiday(): void
     {
         [$tenant, $conversation] = $this->retailConversation('restaurant-closed-order', 'restaurant');
