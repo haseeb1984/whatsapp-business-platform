@@ -200,6 +200,8 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
             Route::post('/business/staff/{staff}/exceptions', [StaffAvailabilityExceptionController::class, 'store'])->name('business.staff.exceptions.store');
             Route::put('/business/staff/{staff}/exceptions/{exception}', [StaffAvailabilityExceptionController::class, 'update'])->name('business.staff.exceptions.update');
             Route::delete('/business/staff/{staff}/exceptions/{exception}', [StaffAvailabilityExceptionController::class, 'destroy'])->name('business.staff.exceptions.destroy');
+        });
+        Route::middleware('tenant.role:business_admin')->group(function (): void {
             Route::put('/conversations/{conversation}/assign', [ConversationController::class, 'assign'])->middleware('throttle:30,1')->name('conversations.assign');
             Route::post('/conversations/{conversation}/close', [ConversationController::class, 'close'])->middleware('throttle:30,1')->name('conversations.close');
             Route::post('/conversations/{conversation}/reopen', [ConversationController::class, 'reopen'])->middleware('throttle:30,1')->name('conversations.reopen');
