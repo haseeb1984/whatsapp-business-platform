@@ -1,0 +1,40 @@
+<?php
+
+namespace App\Models;
+
+use App\Models\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class RestaurantReservation extends Model
+{
+    use HasUuids;
+    use BelongsToTenant;
+
+    protected $fillable = [
+        'customer_id', 'restaurant_table_id', 'party_size', 'starts_at', 'ends_at',
+        'status', 'source', 'idempotency_key', 'customer_note', 'confirmed_at', 'cancelled_at',
+    ];
+
+    protected function casts(): array
+    {
+        return [
+            'party_size' => 'integer',
+            'starts_at' => 'immutable_datetime',
+            'ends_at' => 'immutable_datetime',
+            'confirmed_at' => 'immutable_datetime',
+            'cancelled_at' => 'immutable_datetime',
+        ];
+    }
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+
+    public function restaurantTable(): BelongsTo
+    {
+        return $this->belongsTo(RestaurantTable::class);
+    }
+}
