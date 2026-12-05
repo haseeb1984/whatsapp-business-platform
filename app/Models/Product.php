@@ -13,7 +13,7 @@ class Product extends Model
 
     protected $fillable = [
         'sku', 'name', 'category', 'description', 'price_amount', 'currency',
-        'track_inventory', 'stock_quantity', 'low_stock_threshold', 'active',
+        'track_inventory', 'stock_quantity', 'low_stock_threshold', 'active', 'modifiers',
     ];
 
     protected function casts(): array
@@ -24,6 +24,7 @@ class Product extends Model
             'stock_quantity' => 'integer',
             'low_stock_threshold' => 'integer',
             'active' => 'boolean',
+            'modifiers' => 'array',
         ];
     }
 }
