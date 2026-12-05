@@ -416,7 +416,7 @@ class CommerceConversationHandler
                 ($item['id'] ?? null) === $session->variant_id && (bool) ($item['active'] ?? false)
             );
             if (! $variant) {
-                $variants = collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false))->values();
+                $variants = collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false) && $this->variantHasAvailableStock($item, $product))->values();
                 if ($variants->isEmpty()) {
                     $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
 
@@ -605,7 +605,9 @@ class CommerceConversationHandler
         $shippingFee = (float) ($s->shipping_fee_snapshot ?? 0);
         $total = $subtotal + $shippingFee;
         $lines = $items->map(function ($item) use ($currency): string {
-            $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
+            $modifierNames = collect($item->selected_modifiers ?? [])->map(fn (array $modifier): string =>
+                (! empty($modifier['group_name']) ? $modifier['group_name'].': ' : '').($modifier['name'] ?? '')
+            )->filter()->implode(', ');
             $variantName = $item->selected_variant['name'] ?? null;
             $label = $item->product->name.($variantName ? ' — '.$variantName : '').' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
             $lineTotal = $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity;
