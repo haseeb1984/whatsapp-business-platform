@@ -15,9 +15,10 @@ use Inertia\Response;
 
 class InternalWorkspaceController extends Controller
 {
-    public function index(): Response
+    public function index(Request $request): Response
     {
         return Inertia::render('Platform/InternalWorkspace', [
+            'defaultOwnerEmail' => mb_strtolower((string) $request->user()?->email),
             'workspace' => Tenant::query()->where('is_internal', true)->first(['id', 'name', 'slug', 'status', 'created_at']),
         ]);
     }
@@ -26,7 +27,12 @@ class InternalWorkspaceController extends Controller
     {
         $validated = $request->validate([
             'business_name' => ['required', 'string', 'max:160'],
-            'owner_email' => ['required', 'email', 'max:255', 'exists:users,email'],
+            'owner_email' => [
+                'required',
+                'email',
+                'max:255',
+                Rule::exists('users', 'email')->where(fn ($query) => $query->whereRaw('LOWER(email) = ?', [mb_strtolower((string) $request->input('owner_email'))])),
+            ],
             'timezone' => ['required', 'timezone'],
         ]);
 
@@ -35,7 +41,7 @@ class InternalWorkspaceController extends Controller
                 $workspace = Tenant::query()->where('internal_key', 'junction-systems')->lockForUpdate()->first();
                 abort_if($workspace, 409, 'The first-party workspace has already been provisioned.');
 
-                $owner = User::query()->where('email', mb_strtolower($validated['owner_email']))->lockForUpdate()->firstOrFail();
+                $owner = User::query()->whereRaw('LOWER(email) = ?', [mb_strtolower($validated['owner_email'])])->lockForUpdate()->firstOrFail();
                 $baseSlug = Str::slug($validated['business_name']) ?: 'junction-systems';
                 $slug = $baseSlug;
                 $suffix = 2;
