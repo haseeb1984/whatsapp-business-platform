@@ -217,6 +217,42 @@ class CommerceConversationHandlerTest extends TestCase
         ]);
     }
 
+    public function test_restaurant_customer_can_switch_to_pickup_when_delivery_area_does_not_cover_address(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-zone-pickup-fallback', 'restaurant');
+        $tenant->forceFill(['settings' => ['delivery_zones' => [[
+            'name' => 'North Nazimabad',
+            'match_terms' => ['North Nazimabad'],
+            'fee_amount' => '180.00',
+            'minimum_order_amount' => '0.00',
+            'active' => true,
+        ]]]])->save();
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-zone-pickup-start'),
+                $handler->handle($conversation, '1', 'wamid-zone-pickup-product'),
+                $handler->handle($conversation, '1', 'wamid-zone-pickup-quantity'),
+                $handler->handle($conversation, 'DONE', 'wamid-zone-pickup-done'),
+                $handler->handle($conversation, 'DELIVERY', 'wamid-zone-pickup-delivery'),
+                $handler->handle($conversation, 'House 9, Clifton, Karachi', 'wamid-zone-pickup-outside'),
+                $handler->handle($conversation, 'PICKUP', 'wamid-zone-pickup-switch'),
+                $handler->handle($conversation, 'YES', 'wamid-zone-pickup-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('does not match our configured delivery areas', strtolower($replies[5]));
+        $this->assertStringContainsString('Fulfilment: Pickup', $replies[6]);
+        $this->assertStringContainsString('Delivery fee: 0.00 PKR', $replies[6]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[7]));
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->firstOrFail());
+        $this->assertSame('pickup', $order->fulfillment_type);
+        $this->assertFalse($order->delivery_fee_pending);
+        $this->assertSame('0.00', $order->shipping_amount);
+    }
+
     public function test_delivery_quote_is_rejected_if_area_or_fee_changes_before_customer_confirms(): void
     {
         [$tenant, $conversation] = $this->retailConversation('commerce-delivery-zone-stale-quote');
