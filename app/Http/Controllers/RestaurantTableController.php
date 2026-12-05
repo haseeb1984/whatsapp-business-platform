@@ -37,7 +37,10 @@ class RestaurantTableController extends Controller
         $validated = $this->validated($request, $restaurantTable);
         $activeReservations = RestaurantReservation::query()
             ->where('restaurant_table_id', $restaurantTable->id)
-            ->whereIn('status', ['pending_confirmation', 'confirmed']);
+            ->where(function ($statusQuery): void {
+                $statusQuery->where('status', 'confirmed')
+                    ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', now()));
+            });
 
         if (! $validated['active'] && $activeReservations->exists()) {
             throw ValidationException::withMessages(['active' => 'This table has pending or confirmed reservations. Cancel or reassign them before deactivating it.']);
