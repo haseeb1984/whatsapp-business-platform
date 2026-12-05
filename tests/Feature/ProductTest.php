@@ -50,6 +50,7 @@ class ProductTest extends TestCase
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
 
         $payload = $this->attributes('Build Your Own Bowl') + [
+            'allergen_notes' => 'Contains dairy; shared kitchen handles nuts.',
             'modifiers' => [
                 ['name' => 'Extra avocado', 'price_delta' => '120.00'],
                 ['name' => 'Extra protein', 'price_delta' => '250.00'],
@@ -57,6 +58,7 @@ class ProductTest extends TestCase
         ];
         $this->post('/business/products', $payload)->assertRedirect();
         $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $this->assertSame('Contains dairy; shared kitchen handles nuts.', $product->allergen_notes);
         $this->assertSame('Extra avocado', $product->modifiers[0]['name']);
         $this->assertSame('250.00', $product->modifiers[1]['price_delta']);
 
