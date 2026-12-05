@@ -318,6 +318,49 @@ class BusinessIntentRouterTest extends TestCase
         $this->assertStringContainsString('Black Sneakers · Footwear — 4500.00 PKR', $pricing->answer);
     }
 
+    public function test_restaurant_menu_catalogue_and_prices_use_active_menu_items(): void
+    {
+        $tenant = $this->tenant('intent-restaurant-menu');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+
+        TenantContext::runForTenant($tenant->id, fn () => Product::query()->create([
+            'name' => 'Chicken Biryani',
+            'category' => 'Rice',
+            'price_amount' => '650.00',
+            'currency' => 'PKR',
+            'track_inventory' => false,
+            'active' => true,
+        ]));
+
+        $catalog = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('Show me your menu', 'en'));
+        $pricing = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('How much are your menu items?', 'en'));
+
+        $this->assertSame('product_catalog', $catalog->intent);
+        $this->assertStringContainsString('Our available menu items:', $catalog->answer);
+        $this->assertStringContainsString('Chicken Biryani', $catalog->answer);
+        $this->assertSame('product_pricing', $pricing->intent);
+        $this->assertStringContainsString('Chicken Biryani — 650.00 PKR', $pricing->answer);
+    }
+
+    public function test_clinic_pricing_questions_use_only_configured_active_services(): void
+    {
+        $tenant = $this->tenant('intent-clinic-services');
+        $tenant->forceFill(['business_type' => 'clinic'])->save();
+
+        TenantContext::runForTenant($tenant->id, fn () => Service::query()->create([
+            'name' => 'General Consultation',
+            'price_amount' => '2000.00',
+            'currency' => 'PKR',
+            'duration_minutes' => 20,
+            'active' => true,
+        ]));
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('How much does a consultation cost?', 'en'));
+
+        $this->assertSame('service_pricing', $result->intent);
+        $this->assertStringContainsString('General Consultation — 2000.00 PKR', $result->answer);
+    }
+
     private function tenant(string $slug): Tenant
     {
         return Tenant::query()->create([
