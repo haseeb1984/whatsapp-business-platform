@@ -212,7 +212,7 @@ class OrderManagementTest extends TestCase
     {
         $user = User::query()->create(['name' => 'Order User', 'email' => $email, 'password' => 'StrongPassword123']);
         $user->forceFill(['email_verified_at' => now()])->save();
-        $tenant = Tenant::query()->create(['name' => 'Order Workspace', 'slug' => str_replace(['@', '.'], '-', $email)]);
+        $tenant = Tenant::query()->create(['name' => 'Order Workspace', 'slug' => str_replace(['@', '.'], '-', $email), 'business_type' => 'retail']);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
         return [$user, $tenant];
     }
