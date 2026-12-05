@@ -14,6 +14,7 @@ use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\RestaurantTableController;
+use App\Http\Controllers\RestaurantReservationController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\TenantInvitationController;
 use App\Http\Controllers\TenantMembershipController;
@@ -121,6 +122,9 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
             Route::delete('/business/services/{service}', [ServiceController::class, 'destroy'])->name('business.services.destroy');
         });
         Route::middleware('business.type:restaurant')->group(function (): void {
+            Route::get('/business/restaurant-reservations', [RestaurantReservationController::class, 'index'])->name('business.restaurant-reservations.index');
+            Route::post('/business/restaurant-reservations/{reservationId}/confirm', [RestaurantReservationController::class, 'confirm'])->middleware('throttle:20,1')->name('business.restaurant-reservations.confirm');
+            Route::post('/business/restaurant-reservations/{reservationId}/cancel', [RestaurantReservationController::class, 'cancel'])->middleware('throttle:20,1')->name('business.restaurant-reservations.cancel');
             Route::get('/business/restaurant-tables', [RestaurantTableController::class, 'index'])->name('business.restaurant-tables.index');
             Route::post('/business/restaurant-tables', [RestaurantTableController::class, 'store'])->name('business.restaurant-tables.store');
             Route::put('/business/restaurant-tables/{restaurantTable}', [RestaurantTableController::class, 'update'])->name('business.restaurant-tables.update');
