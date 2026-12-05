@@ -383,7 +383,7 @@ class CommerceConversationHandlerTest extends TestCase
             $handler->handle($conversation, 'PICKUP', 'wamid-restaurant-late-pickup');
 
             $weekday = now($tenant->timezone)->dayOfWeekIso - 1;
-            BusinessHour::query()->where('weekday', $weekday)->update(['is_closed' => true]);
+            BusinessHour::query()->where('weekday', $weekday)->update(['is_closed' => true, 'opens_at' => null, 'closes_at' => null]);
 
             $reply = $handler->handle($conversation, 'NO', 'wamid-restaurant-late-cancel');
             $this->assertStringContainsString('order was not placed', strtolower($reply));
@@ -402,7 +402,7 @@ class CommerceConversationHandlerTest extends TestCase
         $weekday = now($tenant->timezone)->dayOfWeekIso - 1;
 
         TenantContext::runForTenant($tenant->id, function () use ($today, $weekday): void {
-            BusinessHour::query()->where('weekday', $weekday)->update(['is_closed' => true]);
+            BusinessHour::query()->where('weekday', $weekday)->update(['is_closed' => true, 'opens_at' => null, 'closes_at' => null]);
             BusinessHoliday::query()->create(['date' => $today, 'name' => 'Public Holiday', 'is_closed' => true]);
             BusinessHoliday::query()->create(['date' => $today, 'name' => 'Restaurant Staff Day', 'is_closed' => true]);
         });
