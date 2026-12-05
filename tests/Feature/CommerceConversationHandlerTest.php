@@ -325,7 +325,7 @@ class CommerceConversationHandlerTest extends TestCase
 
     public function test_customer_return_or_refund_request_is_recorded_for_staff_without_processing_payment(): void
     {
-        [$tenant, $conversation, $product] = $this->retailConversation('retail-refund-request');
+        [$tenant, $conversation] = $this->retailConversation('retail-refund-request');
         $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
             'customer_id' => $conversation->customer_id,
             'order_number' => 'RET-REFUND-001',
