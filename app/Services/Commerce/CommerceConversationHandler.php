@@ -1000,7 +1000,9 @@ class CommerceConversationHandler
             ->sortBy(fn (CommerceOrderSessionItem $item) => $item->product?->name ?? '')
             ->values()
             ->map(function ($item, int $index): string {
-                $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
+                $modifierNames = collect($item->selected_modifiers ?? [])->map(fn (array $modifier): string =>
+                    (! empty($modifier['group_name']) ? $modifier['group_name'].': ' : '').($modifier['name'] ?? '')
+                )->filter()->implode(', ');
                 $variantName = $item->selected_variant['name'] ?? null;
                 $label = ($item->product?->name ?? 'Unavailable product').($variantName ? ' — '.$variantName : '').' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
 
