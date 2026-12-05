@@ -272,27 +272,48 @@ class CommerceConversationHandler
         return 'You selected '.$product->name.' — '.$variant['name'].' ('.$variant['price_amount'].' '.$product->currency.'). How many would you like?';
     }
 
-    private function chooseQuantity(CommerceOrderSession $s, string $m): string
+    private function chooseQuantity(CommerceOrderSession $session, string $message): string
     {
-        if (! ctype_digit($m) || (int) $m < 1 || (int) $m > 20) {
+        if (! ctype_digit($message) || (int) $message < 1 || (int) $message > 20) {
             return 'Please enter a quantity from 1 to 20.';
         }
 
-        $product = Product::query()->where('active', true)->find($s->product_id);
+        $product = Product::query()->where('active', true)->find($session->product_id);
         if (! $product) {
-            $s->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'quantity' => null])->save();
+            $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
 
             return 'That product is no longer available. Please choose another product.';
         }
 
-        $existing = CommerceOrderSessionItem::query()->where('session_id', $s->id)->where('product_id', $product->id)->first();
-        $totalQuantity = (int) $m + (int) ($existing?->quantity ?? 0);
+        $selectedVariant = [];
+        $unitPrice = $product->price_amount;
+        if ($session->variant_id) {
+            $variant = collect($product->variants ?? [])->first(fn (array $item): bool =>
+                ($item['id'] ?? null) === $session->variant_id && (bool) ($item['active'] ?? false)
+            );
+            if (! $variant) {
+                $variants = collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false))->values();
+                $session->forceFill(['state' => 'awaiting_variant', 'variant_id' => null])->save();
+
+                return $this->variantPrompt($product, $variants);
+            }
+
+            $unitPrice = number_format((float) $variant['price_amount'], 2, '.', '');
+            $selectedVariant = [
+                'id' => $variant['id'],
+                'name' => $variant['name'],
+                'price_amount' => $unitPrice,
+            ];
+        }
+
+        $existing = CommerceOrderSessionItem::query()->where('session_id', $session->id)->where('product_id', $product->id)->first();
+        $totalQuantity = (int) $message + (int) ($existing?->quantity ?? 0);
         if ($product->track_inventory && $product->stock_quantity < $totalQuantity) {
             return 'Only '.$product->stock_quantity.' unit(s) are available; your cart already has '.(int) ($existing?->quantity ?? 0).'. Enter a smaller quantity.';
         }
 
         if (! empty($product->modifiers)) {
-            $s->forceFill(['state' => 'awaiting_modifiers', 'quantity' => (int) $m])->save();
+            $session->forceFill(['state' => 'awaiting_modifiers', 'quantity' => (int) $message])->save();
             $lines = ['Choose optional add-ons for '.$product->name.':'];
             foreach ($product->modifiers as $index => $modifier) {
                 $extra = number_format((float) ($modifier['price_delta'] ?? 0), 2, '.', '');
@@ -303,14 +324,14 @@ class CommerceConversationHandler
             return implode("\n", $lines);
         }
 
-        return $this->addProductToCart($s, $product, (int) $m, []);
+        return $this->addProductToCart($session, $product, (int) $message, [], $selectedVariant);
     }
 
     private function chooseModifiers(CommerceOrderSession $session, string $message): string
     {
         $product = Product::query()->where('active', true)->find($session->product_id);
         if (! $product) {
-            $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'quantity' => null])->save();
+            $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
 
             return 'That menu item is no longer available. Please choose another item.';
         }
@@ -334,26 +355,45 @@ class CommerceConversationHandler
             }
         }
 
-        return $this->addProductToCart($session, $product, (int) $session->quantity, $selected);
+        $selectedVariant = [];
+        if ($session->variant_id) {
+            $variant = collect($product->variants ?? [])->first(fn (array $item): bool =>
+                ($item['id'] ?? null) === $session->variant_id && (bool) ($item['active'] ?? false)
+            );
+            if (! $variant) {
+                $session->forceFill(['state' => 'awaiting_variant', 'variant_id' => null])->save();
+
+                return $this->variantPrompt($product, collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false))->values());
+            }
+            $selectedVariant = [
+                'id' => $variant['id'],
+                'name' => $variant['name'],
+                'price_amount' => number_format((float) $variant['price_amount'], 2, '.', ''),
+            ];
+        }
+
+        return $this->addProductToCart($session, $product, (int) $session->quantity, $selected, $selectedVariant);
     }
 
-    private function addProductToCart(CommerceOrderSession $session, Product $product, int $quantity, array $selectedModifiers): string
+    private function addProductToCart(CommerceOrderSession $session, Product $product, int $quantity, array $selectedModifiers, array $selectedVariant = []): string
     {
         $existing = CommerceOrderSessionItem::query()
             ->where('session_id', $session->id)
             ->where('product_id', $product->id)
             ->first();
         $existingModifiers = $existing?->selected_modifiers ?? [];
-        if ($existing && $existingModifiers !== $selectedModifiers) {
-            return 'This item is already in your cart with different add-ons. To avoid changing your existing selection, finish or cancel this order before adding it again.';
+        $existingVariant = $existing?->selected_variant ?? [];
+        if ($existing && ($existingModifiers !== $selectedModifiers || $existingVariant !== $selectedVariant)) {
+            return 'This item is already in your cart with a different variant or add-on selection. To avoid changing your existing selection, finish or cancel this order before adding it again.';
         }
 
+        $unitPrice = $selectedVariant['price_amount'] ?? $product->price_amount;
         $totalQuantity = $quantity + (int) ($existing?->quantity ?? 0);
         if ($product->track_inventory && (int) $product->stock_quantity < $totalQuantity) {
             return 'Only '.$product->stock_quantity.' unit(s) are available; your cart already has '.(int) ($existing?->quantity ?? 0).'. Enter a smaller quantity.';
         }
 
-        if ($existing && $existing->unit_price_snapshot !== null && (float) $existing->unit_price_snapshot !== (float) $product->price_amount) {
+        if ($existing && $existing->unit_price_snapshot !== null && (float) $existing->unit_price_snapshot !== (float) $unitPrice) {
             return 'The price of '.$product->name.' changed while it was in your cart. Please restart the order to review the current price.';
         }
 
@@ -362,7 +402,8 @@ class CommerceConversationHandler
             [
                 'quantity' => $totalQuantity,
                 'selected_modifiers' => $selectedModifiers,
-                'unit_price_snapshot' => $existing?->unit_price_snapshot ?? $product->price_amount,
+                'selected_variant' => $selectedVariant,
+                'unit_price_snapshot' => $existing?->unit_price_snapshot ?? $unitPrice,
             ],
         );
         $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'quantity' => null])->save();
