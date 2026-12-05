@@ -217,6 +217,37 @@ class CommerceConversationHandlerTest extends TestCase
         ]);
     }
 
+    public function test_delivery_quote_is_rejected_if_area_or_fee_changes_before_customer_confirms(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-delivery-zone-stale-quote');
+        $zone = [
+            'name' => 'North Nazimabad',
+            'match_terms' => ['North Nazimabad'],
+            'fee_amount' => '180.00',
+            'minimum_order_amount' => '0.00',
+            'active' => true,
+        ];
+        $tenant->forceFill(['settings' => ['delivery_zones' => [$zone]]])->save();
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            $handler = app(CommerceConversationHandler::class);
+            $handler->handle($conversation, 'order', 'wamid-stale-zone-start');
+            $handler->handle($conversation, '1', 'wamid-stale-zone-product');
+            $handler->handle($conversation, '1', 'wamid-stale-zone-quantity');
+            $handler->handle($conversation, 'DONE', 'wamid-stale-zone-done');
+            $handler->handle($conversation, 'House 4, North Nazimabad, Karachi', 'wamid-stale-zone-address');
+        });
+
+        $tenant->forceFill(['settings' => ['delivery_zones' => [[...$zone, 'fee_amount' => '250.00']]]])->save();
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'YES', 'wamid-stale-zone-confirm'));
+
+        $this->assertStringContainsString('delivery area or fee changed', strtolower($reply));
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseHas('products', ['tenant_id' => $tenant->id, 'stock_quantity' => 10]);
+    }
+
     public function test_delivery_zone_rejects_out_of_area_address_and_enforces_minimum_order(): void
     {
         [$tenant, $conversation] = $this->retailConversation('commerce-delivery-zone-guard');
