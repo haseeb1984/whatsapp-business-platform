@@ -51,6 +51,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
 
         $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
         $commerce->shouldReceive('handle')->once()->andReturn('Your order has been placed.');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
@@ -65,7 +67,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         );
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
-            ->handle($booking, $commerce, $calendar, $messenger);
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
     }
 
     public function test_salon_walk_in_request_is_handed_to_staff_without_confirming_availability(): void
@@ -115,7 +117,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         );
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
-            ->handle($booking, $commerce, $calendar, $messenger);
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
 
         $this->assertDatabaseHas('conversations', [
             'id' => $conversation->id,
@@ -174,7 +176,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         );
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
-            ->handle($booking, $commerce, $calendar, $messenger);
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
 
         $this->assertDatabaseHas('conversations', [
             'id' => $conversation->id,
@@ -190,7 +192,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
     }
 
-    public function test_restaurant_table_reservation_request_is_handed_to_staff_without_confirming_a_table(): void
+    public function test_restaurant_table_reservation_collects_guest_count_without_false_confirmation(): void
     {
         $tenant = Tenant::query()->create([
             'name' => 'Restaurant Workspace',
@@ -222,32 +224,32 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         $commerce->shouldNotReceive('handle');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
+        $restaurantReservations = app(RestaurantReservationConversationHandler::class);
         $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
         $calendar->shouldNotReceive('confirm');
-        $notifications = Mockery::mock(ConversationNotificationService::class);
-        $notifications->shouldReceive('handover')->once()->with($conversation->id);
-        $this->app->instance(ConversationNotificationService::class, $notifications);
 
         $messenger = Mockery::mock(WhatsAppMessageService::class);
         $messenger->shouldReceive('sendText')->once()->with(
             Mockery::type(Conversation::class),
-            Mockery::on(fn (string $reply): bool => str_contains($reply, 'must confirm availability') && str_contains($reply, 'not a confirmed reservation')),
-            \App\Enums\MessageActor::Automation,
+            Mockery::on(fn (string $reply): bool => str_contains($reply, 'What date') && str_contains($reply, 'YYYY-MM-DD')),
+            \\App\\Enums\\MessageActor::Automation,
             $inbound->id,
         );
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
-            ->handle($booking, $commerce, $calendar, $messenger);
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
 
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $session = RestaurantReservationSession::query()->firstOrFail();
+            $this->assertSame(4, $session->party_size);
+            $this->assertSame('awaiting_date', $session->state);
+            $this->assertDatabaseCount('restaurant_reservations', 0);
+        });
         $this->assertDatabaseHas('conversations', [
             'id' => $conversation->id,
             'tenant_id' => $tenant->id,
-            'automation_state' => 'WAITING_FOR_STAFF',
-            'handover_reason' => 'Restaurant table reservation request — availability confirmation required',
+            'automation_state' => 'AUTO_ACTIVE',
         ]);
-        $note = TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->firstOrFail());
-        $this->assertStringContainsString('No reservation was confirmed automatically', $note->body);
-        TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('appointments', 0));
     }
 
     public function test_professional_services_quote_request_is_handed_to_staff_without_promising_price_or_timeline(): void
@@ -297,7 +299,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         );
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
-            ->handle($booking, $commerce, $calendar, $messenger);
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
 
         $this->assertDatabaseHas('conversations', [
             'id' => $conversation->id,
@@ -357,7 +359,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         );
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
-            ->handle($booking, $commerce, $calendar, $messenger);
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
 
         $this->assertDatabaseHas('conversations', [
             'id' => $conversation->id,
@@ -413,7 +415,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         );
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
-            ->handle($booking, $commerce, $calendar, $messenger);
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
 
         $this->assertDatabaseHas('conversations', [
             'id' => $conversation->id,
@@ -456,7 +458,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         $messenger->shouldNotReceive('sendText');
 
         (new ProcessBookingConversationReply($other->id, $conversation->id, $inbound->id))
-            ->handle($booking, $commerce, $calendar, $messenger);
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
 
         $this->assertDatabaseCount('messages', 1);
         $this->assertFalse(app()->bound(TenantContext::class), 'A completed booking job must not leak tenant context.');
