@@ -259,9 +259,17 @@ class CommerceConversationHandler
             return 'Only '.$product->stock_quantity.' unit(s) are available; your cart already has '.(int) ($existing?->quantity ?? 0).'. Enter a smaller quantity.';
         }
 
+        if ($existing && $existing->unit_price_snapshot !== null && (float) $existing->unit_price_snapshot !== (float) $product->price_amount) {
+            return 'The price of '.$product->name.' changed while it was in your cart. Please restart the order to review the current price.';
+        }
+
         CommerceOrderSessionItem::query()->updateOrCreate(
             ['session_id' => $session->id, 'product_id' => $product->id],
-            ['quantity' => $totalQuantity, 'selected_modifiers' => $selectedModifiers],
+            [
+                'quantity' => $totalQuantity,
+                'selected_modifiers' => $selectedModifiers,
+                'unit_price_snapshot' => $existing?->unit_price_snapshot ?? $product->price_amount,
+            ],
         );
         $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'quantity' => null])->save();
 
@@ -299,11 +307,11 @@ class CommerceConversationHandler
     {
         $items = CommerceOrderSessionItem::query()->with('product')->where('session_id', $s->id)->get();
         $currency = $items->first()?->product?->currency ?? 'PKR';
-        $total = $items->sum(fn ($item) => $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? []) * (int) $item->quantity);
+        $total = $items->sum(fn ($item) => $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity);
         $lines = $items->map(function ($item) use ($currency): string {
             $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
             $label = $item->product->name.' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
-            $lineTotal = $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? []) * (int) $item->quantity;
+            $lineTotal = $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity;
 
             return $label.' — '.number_format($lineTotal, 2, '.', '').' '.$currency;
         })->all();
@@ -330,15 +338,29 @@ class CommerceConversationHandler
         $locked=[];
         foreach($items as $item) {
             $p=Product::query()->where('active',true)->lockForUpdate()->find($item->product_id);
-            if(!$p||($p->track_inventory&&(int)$p->stock_quantity<(int)$item->quantity)) return 'Sorry, a product in your cart is no longer in stock in the requested quantity. Please cancel or restart your order.';
-            $locked[]=[$item,$p];
+            if (! $p || ($p->track_inventory && (int) $p->stock_quantity < (int) $item->quantity)) {
+                return 'Sorry, a product in your cart is no longer in stock in the requested quantity. Please cancel or restart your order.';
+            }
+            if ($item->unit_price_snapshot !== null && (float) $item->unit_price_snapshot !== (float) $p->price_amount) {
+                return 'The price of '.$p->name.' changed after it was added. Your order was not placed; please restart and review the current price.';
+            }
+            foreach ($item->selected_modifiers ?? [] as $selectedModifier) {
+                $stillAvailable = collect($p->modifiers ?? [])->contains(fn (array $currentModifier): bool =>
+                    ($currentModifier['name'] ?? null) === ($selectedModifier['name'] ?? null)
+                    && number_format((float) ($currentModifier['price_delta'] ?? 0), 2, '.', '') === number_format((float) ($selectedModifier['price_delta'] ?? 0), 2, '.', '')
+                );
+                if (! $stillAvailable) {
+                    return 'A menu add-on or its price changed after it was selected. Your order was not placed; please restart and review the current menu.';
+                }
+            }
+            $locked[] = [$item, $p];
         }
         $currency=$locked[0][1]->currency; $total=0.0;
         foreach ($locked as [$item, $product]) {
             if ($product->currency !== $currency) {
                 return 'Your cart contains different currencies. Please restart your order.';
             }
-            $total += $this->modifierUnitPrice($product, $item->selected_modifiers ?? []) * (int) $item->quantity;
+            $total += $this->modifierUnitPrice($product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity;
         }
         $customer=$c->customer()->firstOrFail(); $amount=number_format($total,2,'.','');
         $order=Order::query()->create([
@@ -348,7 +370,7 @@ class CommerceConversationHandler
         ]);
         foreach($locked as [$item,$p]) {
             $selectedModifiers = $item->selected_modifiers ?? [];
-            $unitPrice = $this->modifierUnitPrice($p, $selectedModifiers);
+            $unitPrice = $this->modifierUnitPrice($p, $selectedModifiers, $item->unit_price_snapshot);
             $line = number_format($unitPrice * (int) $item->quantity, 2, '.', '');
             OrderItem::query()->create([
                 'order_id' => $order->id,
@@ -357,6 +379,7 @@ class CommerceConversationHandler
                 'sku' => $p->sku,
                 'quantity' => (int) $item->quantity,
                 'unit_price' => number_format($unitPrice, 2, '.', ''),
+                'base_unit_price' => $item->unit_price_snapshot ?? $p->price_amount,
                 'line_total' => $line,
                 'inventory_deducted' => $p->track_inventory,
                 'modifiers_snapshot' => $selectedModifiers,
@@ -488,9 +511,9 @@ class CommerceConversationHandler
         return 'Your order '.$order->order_number.' has been cancelled. Any reserved inventory has been released. Please contact the business team if you need further assistance.';
     }
 
-    private function modifierUnitPrice(Product $product, array $selectedModifiers): float
+    private function modifierUnitPrice(Product $product, array $selectedModifiers, ?string $basePrice = null): float
     {
-        $base = (float) $product->price_amount;
+        $base = (float) ($basePrice ?? $product->price_amount);
         $extras = collect($selectedModifiers)->sum(fn (array $modifier): float => (float) ($modifier['price_delta'] ?? 0));
 
         return round($base + $extras, 2);
