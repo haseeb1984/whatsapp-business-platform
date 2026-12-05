@@ -68,6 +68,66 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             ->handle($booking, $commerce, $calendar, $messenger);
     }
 
+    public function test_restaurant_table_reservation_request_is_handed_to_staff_without_confirming_a_table(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Restaurant Workspace',
+            'slug' => 'restaurant-table-reservation-job',
+            'business_type' => 'restaurant',
+        ]);
+
+        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998833']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Book a table for 4 at 7 PM',
+                'provider_message_id' => 'wamid.restaurant-table-reservation',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound];
+        });
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')->once()->with(
+            Mockery::type(Conversation::class),
+            Mockery::on(fn (string $reply): bool => str_contains($reply, 'must confirm availability') && str_contains($reply, 'not a confirmed reservation')),
+            \App\Enums\MessageActor::Automation,
+            $inbound->id,
+        );
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $calendar, $messenger);
+
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+            'handover_reason' => 'Restaurant table reservation request — availability confirmation required',
+        ]);
+        $note = TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->firstOrFail());
+        $this->assertStringContainsString('No reservation was confirmed automatically', $note->body);
+        TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('appointments', 0));
+    }
+
     public function test_professional_services_quote_request_is_handed_to_staff_without_promising_price_or_timeline(): void
     {
         $tenant = Tenant::query()->create([
