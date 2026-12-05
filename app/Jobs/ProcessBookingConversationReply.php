@@ -144,6 +144,41 @@ class ProcessBookingConversationReply implements ShouldQueue
             }
 
             if (app(TenantContext::class)->tenant()->business_type === 'restaurant'
+                && $this->requiresRestaurantDineInHandover($context['inbound']->body)) {
+                $conversation = DB::transaction(function () use ($context): ?Conversation {
+                    $conversation = Conversation::query()->lockForUpdate()->find($context['conversation']->id);
+                    if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
+                        return null;
+                    }
+
+                    ConversationNote::query()->create([
+                        'conversation_id' => $conversation->id,
+                        'created_by_user_id' => null,
+                        'body' => 'Customer requested dine-in service. Staff must confirm table availability and take/associate the dine-in order. No table or dine-in order was created automatically.',
+                    ]);
+                    $conversation->forceFill([
+                        'automation_state' => 'WAITING_FOR_STAFF',
+                        'handover_requested_at' => now(),
+                        'handover_reason' => 'Restaurant dine-in request — table and order handling required',
+                    ])->save();
+
+                    return $conversation;
+                });
+
+                if ($conversation) {
+                    app(ConversationNotificationService::class)->handover($conversation->id);
+                    $messenger->sendText(
+                        $conversation,
+                        'I have forwarded your dine-in request to the restaurant team. They will confirm table availability and help place the dine-in order; no table or order has been created yet.',
+                        MessageActor::Automation,
+                        $this->inboundMessageId,
+                    );
+                }
+
+                return;
+            }
+
+            if (app(TenantContext::class)->tenant()->business_type === 'restaurant'
                 && $this->requiresRestaurantReservationHandover($context['inbound']->body)) {
                 $conversation = DB::transaction(function () use ($context): ?Conversation {
                     $conversation = Conversation::query()->lockForUpdate()->find($context['conversation']->id);
@@ -275,6 +310,13 @@ class ProcessBookingConversationReply implements ShouldQueue
         return preg_match('/\\b(walk[- ]?in|walk[- ]?in appointment|do you accept walk ins|can i come now|come in now)\\b/iu', $message) === 1
             || preg_match('/\\b(abhi aa sakta|abhi aa sakti|walk in appointment chahiye|walk in karna)\\b/iu', $message) === 1
             || preg_match('/(بغیر اپائنٹمنٹ|واک اِن|ابھی آ سکتا|ابھی آ سکتی)/u', $message) === 1;
+    }
+
+    private function requiresRestaurantDineInHandover(string $message): bool
+    {
+        return preg_match('/\\b(dine[- ]?in|eat here|sit[- ]?down|table service|order at (the )?table)\\b/iu', $message) === 1
+            || preg_match('/\\b(yahin khana|restaurant mein khana|table par order)\\b/iu', $message) === 1
+            || preg_match('/(یہیں کھانا|وہیں کھانا|ٹیبل پر آرڈر)/u', $message) === 1;
     }
 
     private function requiresRestaurantReservationHandover(string $message): bool
