@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\BusinessHour;
 use App\Models\BusinessHoliday;
 use App\Models\CommerceOrderSession;
+use App\Models\ConversationNote;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Order;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Notifications\OrderActivityNotification;
 use App\Services\Commerce\OrderActivityNotificationService;
 use Illuminate\Support\Facades\Notification;
+use App\Services\Messaging\ConversationNotificationService;
 use App\Services\Commerce\CommerceConversationHandler;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -319,6 +321,47 @@ class CommerceConversationHandlerTest extends TestCase
             $this->assertNull($reply);
             TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('commerce_order_sessions', 0));
         }
+    }
+
+    public function test_customer_return_or_refund_request_is_recorded_for_staff_without_processing_payment(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('retail-refund-request');
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'customer_id' => $conversation->customer_id,
+            'order_number' => 'RET-REFUND-001',
+            'status' => 'fulfilled',
+            'subtotal_amount' => '2000.00',
+            'total_amount' => '2000.00',
+            'currency' => 'PKR',
+            'placed_at' => now(),
+        ]));
+
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)->handle(
+            $conversation,
+            'I want a refund',
+            'wamid-retail-refund-request',
+        ));
+
+        $this->assertStringContainsString('sent your return or refund request', strtolower($reply));
+        $this->assertStringContainsString('No refund has been processed automatically', $reply);
+        $note = TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->firstOrFail());
+        $this->assertStringContainsString('RET-REFUND-001', $note->body);
+        $this->assertStringContainsString('Manual staff review required', $note->body);
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+        ]);
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'fulfilled',
+        ]);
+        $this->assertDatabaseCount('orders', 1);
     }
 
     public function test_restaurant_customer_can_place_pickup_order_without_a_delivery_address(): void
