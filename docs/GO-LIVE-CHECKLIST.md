@@ -143,3 +143,15 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 - Calendar OAuth errors and calendar-list loading failures are surfaced safely in the settings UI. Staff notification preferences cover database notifications and configurable email channels.
 - Actual Neon connectivity/TLS, Hostinger plan/runtime/cron, live Meta and Google acceptance, production-like load/abuse testing, browser profiling, backup/restore drill and production deployment have **not** been verified by this checklist. PR #57's k6 staging smoke and throttle scripts are committed but have not been run against a supplied staging environment. Dashboard alerts are indicators only; operator paging/escalation and automatic recovery remain unimplemented.
 - No production deployment is authorized by this document.
+
+
+## Current branch checkpoint (2026-12-05)
+
+- Active implementation branch: `feature/client-owned-integrations-onboarding-pricing`.
+- Latest verified checkpoint: commit `f77402bafb04db20befcac568bcd989a12bf5e18`; full CI [run 47482007781](https://github.com/actions/runs/47482007781) passed.
+- The run includes SQLite and PostgreSQL 16 feature tests, migration rollback/replay on both databases, Composer validation/install and security audit, npm production dependency audit, Vite production build, and route-level lazy-chunk verification.
+- Internal workspace regression coverage verifies singleton/lifecycle protection, database-level protection against bulk suspension/marker removal/deletion, platform-owner separation from business membership, and ordinary dashboard access for an explicitly assigned internal Business Admin.
+- The Laravel framework lockfile is on patched version 13.44.1; Composer audit passes in the verified run.
+- This checkpoint is branch CI evidence only. The feature branch has not been merged to `main`; no production deployment is authorized or performed.
+- Junction Systems internal tenant has not been provisioned. Provisioning requires explicit owner confirmation and deliberate Platform Owner action.
+- Live Neon/Hostinger checks, cron/queue rehearsal, Meta Tech Provider approval and real-account acceptance, Google OAuth live acceptance, backup/restore drill, load/abuse testing, browser accessibility/performance review, and final deployment ZIP are still outstanding.
