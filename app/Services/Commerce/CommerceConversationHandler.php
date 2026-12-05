@@ -56,7 +56,11 @@ class CommerceConversationHandler
                 ])->save();
                 app(ConversationNotificationService::class)->handover($conversation->id);
 
-                return $this->remember($session, $inboundMessageId, 'I have sent your return or refund request to the business team for review. No refund has been processed automatically. Please do not send card details, passwords, or payment credentials in this chat.', 'handover');
+                $reply = 'I have sent your return or refund request to the business team for review. No refund has been processed automatically. Please do not send card details, passwords, or payment credentials in this chat.';
+
+                return $session
+                    ? $this->remember($session, $inboundMessageId, $reply, 'handover')
+                    : $reply;
             }
 
             if (preg_match('/^\\s*(cancel\\s+(my\\s+)?order|order\\s+cancel|mera\\s+order\\s+cancel(\\s+kar(\\s+do|na))?)\\s*$/iu', $message) === 1) {
