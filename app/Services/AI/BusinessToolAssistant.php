@@ -44,6 +44,14 @@ class BusinessToolAssistant
             'arguments' => [],
         ],
         [
+            'name' => 'list_available_tables',
+            'description' => 'Read-only restaurant table availability lookup for an exact local date/time and party size. Never create or confirm a reservation with this tool.',
+            'arguments' => [
+                'local_datetime' => ['type' => 'string', 'format' => 'YYYY-MM-DD HH:MM'],
+                'party_size' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50],
+            ],
+        ],
+        [
             'name' => 'list_available_slots',
             'description' => 'Read-only appointment availability lookup for an exact active service name and local ISO date; optional exact staff name. Use only when a customer explicitly asks for available appointment times and gives a date.',
             'arguments' => [
