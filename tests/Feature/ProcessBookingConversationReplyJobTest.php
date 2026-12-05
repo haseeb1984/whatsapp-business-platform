@@ -11,6 +11,7 @@ use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Booking\BookingConversationHandler;
 use App\Services\Commerce\CommerceConversationHandler;
 use App\Services\Messaging\WhatsAppMessageService;
+use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
@@ -64,6 +65,117 @@ class ProcessBookingConversationReplyJobTest extends TestCase
 
         (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
             ->handle($booking, $commerce, $calendar, $messenger);
+    }
+
+    public function test_clinic_emergency_message_pauses_ai_and_escalates_without_attempting_booking(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Clinic Workspace',
+            'slug' => 'clinic-emergency-job',
+            'business_type' => 'clinic',
+        ]);
+
+        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998866']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'I have severe chest pain and difficulty breathing',
+                'provider_message_id' => 'wamid.clinic-emergency',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound];
+        });
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')->once()->with(
+            Mockery::type(Conversation::class),
+            Mockery::on(fn (string $reply): bool => str_contains($reply, 'emergency services') && str_contains($reply, 'do not wait')),
+            \App\Enums\MessageActor::Automation,
+            $inbound->id,
+        );
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $calendar, $messenger);
+
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+            'handover_reason' => 'Clinic safety escalation — staff review required',
+        ]);
+    }
+
+    public function test_clinic_medication_advice_request_is_handed_to_staff_not_ai(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Clinic Workspace',
+            'slug' => 'clinic-medication-job',
+            'business_type' => 'clinic',
+        ]);
+
+        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998855']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'What medicine should I take for fever?',
+                'provider_message_id' => 'wamid.clinic-medication',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound];
+        });
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')->once()->with(
+            Mockery::type(Conversation::class),
+            Mockery::on(fn (string $reply): bool => str_contains($reply, 'cannot provide a diagnosis') && str_contains($reply, 'avoid sharing medical records')),
+            \App\Enums\MessageActor::Automation,
+            $inbound->id,
+        );
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $calendar, $messenger);
+
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+        ]);
     }
 
     public function test_booking_reply_job_cannot_read_another_tenants_conversation(): void
