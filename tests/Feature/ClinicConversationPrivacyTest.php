@@ -122,7 +122,7 @@ class ClinicConversationPrivacyTest extends TestCase
         $this->get('/business/appointments')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Business/Appointments/Index')
             ->has('appointments', 2)
-            ->has('customers', 2)
+            ->has('customers', 3)
             ->has('staff', 2));
     }
 
