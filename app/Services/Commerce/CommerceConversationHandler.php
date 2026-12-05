@@ -104,7 +104,8 @@ class CommerceConversationHandler
 
     private function isReturnOrRefundIntent(string $message): bool
     {
-        return preg_match('/\\b(return|refund|exchange|replace|replacement|damaged|broken|wrong item|missing item|not delivered|item not received)\\b/iu', $message) === 1
+        return preg_match('/\\b(refund|exchange|replace|replacement|damaged|broken|wrong item|missing item|not delivered|item not received)\\b/iu', $message) === 1
+            || preg_match('/\\b(return (this|the|my|an?)? ?(item|product|order)|i want to return|request a return|return request)\\b/iu', $message) === 1
             || preg_match('/\\b(wapas karna|refund chahiye|paisa wapas|tabdeel karna|galat item|toota hua)\\b/iu', $message) === 1
             || preg_match('/(واپس کرنا|رقم واپس|ریفنڈ|غلط چیز|خراب چیز)/u', $message) === 1;
     }
