@@ -130,9 +130,13 @@ class AppointmentController extends Controller
         ]);
 
         if ($this->isClinicStaff()) {
+            $staffId = $this->clinicStaffId();
             abort_unless(Customer::query()
                 ->whereKey($validated['customer_id'])
-                ->whereHas('conversations', fn ($query) => $query->where('assigned_user_id', $request->user()->id))
+                ->where(function ($customerQuery) use ($staffId, $request): void {
+                    $customerQuery->whereHas('conversations', fn ($query) => $query->where('assigned_user_id', $request->user()->id))
+                        ->orWhereHas('appointments', fn ($query) => $query->where('staff_id', $staffId));
+                })
                 ->exists(), 404);
         }
 
