@@ -99,6 +99,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
 
         $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
         $commerce->shouldNotReceive('handle');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
@@ -158,6 +160,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
 
         $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
         $commerce->shouldNotReceive('handle');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
@@ -221,6 +225,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
 
         $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $restaurantReservations = app(RestaurantReservationConversationHandler::class);
         $commerce->shouldNotReceive('handle');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
@@ -281,6 +286,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
 
         $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
         $commerce->shouldNotReceive('handle');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
@@ -341,6 +348,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
 
         $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
         $commerce->shouldNotReceive('handle');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
@@ -398,6 +407,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
 
         $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
         $commerce->shouldNotReceive('handle');
         $booking = Mockery::mock(BookingConversationHandler::class);
         $booking->shouldNotReceive('handle');
@@ -450,6 +461,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
 
         $booking = Mockery::mock(BookingConversationHandler::class);
         $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
         $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
         $messenger = Mockery::mock(WhatsAppMessageService::class);
         $booking->shouldNotReceive('handle');
