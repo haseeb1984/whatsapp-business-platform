@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Appointment;
+use App\Models\Service;
+use App\Models\Staff;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Tenant;
@@ -38,6 +41,81 @@ class ClinicConversationPrivacyTest extends TestCase
             'assigned_user_id' => $staffA->id,
             'automation_state' => 'HUMAN_ACTIVE',
         ]);
+    }
+
+    public function test_clinic_staff_appointment_dashboard_and_patient_picker_are_limited_to_their_own_patients(): void
+    {
+        [$tenant, $staffA, $staffB, $manager, $ownConversation, $otherConversation] = $this->clinicWorkspace();
+
+        [$staffMemberA, $staffMemberB, $ownAppointment, $otherAppointment, $service] = TenantContext::runForTenant($tenant->id, function () use ($staffA, $staffB, $ownConversation, $otherConversation): array {
+            $staffMemberA = Staff::query()->create(['name' => 'Practitioner A', 'user_id' => $staffA->id, 'active' => true]);
+            $staffMemberB = Staff::query()->create(['name' => 'Practitioner B', 'user_id' => $staffB->id, 'active' => true]);
+            $service = Service::query()->create([
+                'name' => 'General Consultation',
+                'price_amount' => '2000.00',
+                'currency' => 'PKR',
+                'duration_minutes' => 30,
+                'active' => true,
+            ]);
+
+            $createAppointment = function (Conversation $conversation, Staff $staff, string $key): Appointment {
+                $start = now()->addDays(2);
+
+                return Appointment::query()->create([
+                    'customer_id' => $conversation->customer_id,
+                    'service_id' => $service->id,
+                    'staff_id' => $staff->id,
+                    'service_name' => 'General Consultation',
+                    'price_amount' => '2000.00',
+                    'currency' => 'PKR',
+                    'duration_minutes' => 30,
+                    'starts_at' => $start,
+                    'ends_at' => $start->copy()->addMinutes(30),
+                    'reserved_starts_at' => $start,
+                    'reserved_ends_at' => $start->copy()->addMinutes(30),
+                    'status' => 'confirmed',
+                    'source' => 'dashboard',
+                    'idempotency_key' => $key,
+                    'calendar_sync_status' => 'synced',
+                ]);
+            };
+
+            return [
+                $staffMemberA,
+                $staffMemberB,
+                $createAppointment($ownConversation, $staffMemberA, 'clinic-privacy-own-appointment'),
+                $createAppointment($otherConversation, $staffMemberB, 'clinic-privacy-other-appointment'),
+                $service,
+            ];
+        });
+
+        $this->actingAs($staffA)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->get('/business/appointments')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Business/Appointments/Index')
+            ->has('appointments', 1)
+            ->where('appointments.0.id', $ownAppointment->id)
+            ->has('customers', 1)
+            ->has('staff', 1)
+            ->where('staff.0.id', $staffMemberA->id));
+
+        $this->getJson('/business/appointments/availability?service_id='.$service->id.'&date='.now()->addDays(2)->toDateString().'&staff_id='.$staffMemberB->id)
+            ->assertUnprocessable();
+
+        $this->post('/business/appointments/holds', [
+            'customer_id' => $ownConversation->customer_id,
+            'service_id' => $service->id,
+            'staff_id' => $staffMemberB->id,
+            'starts_at' => now()->addDays(3)->utc()->format('Y-m-d\\TH:i:sP'),
+            'idempotency_key' => 'clinic-privacy-foreign-staff-hold',
+            'source' => 'dashboard',
+        ])->assertSessionHasErrors('staff_id');
+
+        $this->actingAs($manager)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->get('/business/appointments')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Business/Appointments/Index')
+            ->has('appointments', 2)
+            ->has('customers', 2)
+            ->has('staff', 2));
     }
 
     public function test_clinic_manager_can_review_all_tenant_conversations_for_supervision(): void
