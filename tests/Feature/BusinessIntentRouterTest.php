@@ -114,6 +114,31 @@ class BusinessIntentRouterTest extends TestCase
     }
 
 
+    public function test_same_date_holidays_remain_separate_and_all_closures_are_respected(): void
+    {
+        $tenant = $this->tenant('intent-multiple-holidays');
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            BusinessHoliday::query()->create([
+                'date' => '2026-11-22',
+                'name' => 'Quaid e Azam Day',
+                'is_closed' => true,
+            ]);
+            BusinessHoliday::query()->create([
+                'date' => '2026-11-22',
+                'name' => 'Christmas Day',
+                'is_closed' => true,
+            ]);
+        });
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('Are you open today?', 'en'));
+
+        $this->assertSame('answered', $result->status);
+        $this->assertStringContainsString('Quaid e Azam Day', $result->answer);
+        $this->assertStringContainsString('Christmas Day', $result->answer);
+        TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('business_holidays', 2));
+    }
+
     public function test_tomorrow_hours_use_the_next_business_local_weekday(): void
     {
         $tenant = $this->tenant('intent-tomorrow-hours');
