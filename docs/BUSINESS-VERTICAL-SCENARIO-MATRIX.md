@@ -130,6 +130,9 @@ The current baseline has a shared product/order model and a separate service/app
 
 ## Current implementation snapshot (evidence, not a release sign-off)
 
+Business type is now selected during registration (with all five supported options validated server-side) and can be updated later from the business profile. Dashboard actions are filtered/labeled by vertical; retail and restaurant retain opening hours and holiday settings, while appointment-only cards and Google Calendar are shown only for appointment-led types.
+
+
 The following are present in the current branch or are being covered by the in-progress vertical tests. Anything listed as a gap remains a release blocker for that vertical.
 
 - **Retail:** tenant-scoped product catalogue, inventory-aware cart, address-based checkout, duplicate-delivery protection, stock recheck/deduction, customer order status/cancellation, business order management and one-time stock restoration have existing coverage. Variants, tax/discount/shipping-zone calculations, returns/refunds and payment processing remain gaps.
