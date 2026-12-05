@@ -1,5 +1,6 @@
 import FormErrorSummary from '../../../Components/FormErrorSummary';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 type Holiday = { id: string; date: string; name: string; recurs_annually: boolean; is_closed: boolean; opens_at: string | null; closes_at: string | null };
@@ -7,7 +8,8 @@ type Props = { holidays: Holiday[] };
 
 export default function BusinessHolidays() {
     const { holidays } = usePage<Props>().props;
-    const { data, setData, post, processing, errors, reset } = useForm({
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const { data, setData, post, put, processing, errors, reset } = useForm({
         date: '',
         name: '',
         recurs_annually: false,
@@ -16,9 +18,31 @@ export default function BusinessHolidays() {
         closes_at: '17:00',
     });
 
+    function clearForm() {
+        reset();
+        setEditingId(null);
+    }
+
     function submit(event: FormEvent) {
         event.preventDefault();
-        post('/business/holidays', { onSuccess: () => reset('date', 'name', 'recurs_annually') });
+        const options = { onSuccess: clearForm };
+        if (editingId) {
+            put('/business/holidays/' + editingId, options);
+        } else {
+            post('/business/holidays', options);
+        }
+    }
+
+    function editHoliday(holiday: Holiday) {
+        setEditingId(holiday.id);
+        setData({
+            date: holiday.date,
+            name: holiday.name,
+            recurs_annually: holiday.recurs_annually,
+            is_closed: holiday.is_closed,
+            opens_at: holiday.opens_at ?? '09:00',
+            closes_at: holiday.closes_at ?? '17:00',
+        });
     }
 
     const field = 'mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900';
@@ -36,14 +60,14 @@ export default function BusinessHolidays() {
                     <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2"><input type="checkbox" checked={data.recurs_annually} onChange={e => setData('recurs_annually', e.target.checked)} /> Repeat every year on this month and day</label>
                     <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2"><input type="checkbox" checked={data.is_closed} onChange={e => setData('is_closed', e.target.checked)} /> Closed all day</label>
                     {!data.is_closed && <><label className="text-sm text-slate-700">Opens<input type="time" className={field} value={data.opens_at} onChange={e => setData('opens_at', e.target.value)} />{errors.opens_at && <span className="text-red-600">{errors.opens_at}</span>}</label><label className="text-sm text-slate-700">Closes<input type="time" className={field} value={data.closes_at} onChange={e => setData('closes_at', e.target.value)} />{errors.closes_at && <span className="text-red-600">{errors.closes_at}</span>}</label></>}
-                    <div className="sm:col-span-2"><button disabled={processing} className="rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50">{processing ? 'Saving…' : 'Add holiday'}</button></div>
+                    <div className="sm:col-span-2"><button disabled={processing} className="rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50">{processing ? 'Saving…' : editingId ? 'Save changes' : 'Add holiday'}</button>{editingId && <button type="button" onClick={clearForm} className="ml-3 rounded-lg border border-slate-300 px-5 py-2.5 font-semibold text-slate-700">Cancel edit</button>}</div>
                 </form>
                 <section className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                     <h2 className="text-lg font-semibold text-slate-900">Configured dates</h2>
                     {holidays.length === 0 ? <p className="mt-4 text-sm text-slate-500">No holiday dates configured.</p> : <ul className="mt-4 divide-y divide-slate-100">
                         {holidays.map(holiday => <li key={holiday.id} className="flex flex-wrap items-center justify-between gap-3 py-4">
                             <div><p className="font-semibold text-slate-800">{holiday.name}</p><p className="text-sm text-slate-500">{holiday.date} · {holiday.recurs_annually ? 'Repeats annually' : 'One-time'} · {holiday.is_closed ? 'Closed all day' : holiday.opens_at + '–' + holiday.closes_at}</p></div>
-                            <button type="button" onClick={() => router.delete('/business/holidays/' + holiday.id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700 hover:bg-red-50">Remove</button>
+                            <div className="flex gap-2"><button type="button" onClick={() => editHoliday(holiday)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50">Edit</button><button type="button" onClick={() => router.delete('/business/holidays/' + holiday.id)} className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700 hover:bg-red-50">Remove</button></div>
                         </li>)}
                     </ul>}
                 </section>
