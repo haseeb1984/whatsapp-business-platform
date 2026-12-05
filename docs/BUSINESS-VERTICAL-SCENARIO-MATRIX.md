@@ -64,7 +64,7 @@ Supported business types:
 
 ### Shopping and orders
 - Start order; browse catalog; add multiple products; change/remove quantities; empty cart; invalid selection; session timeout/restart.
-- Tenant-configured delivery zones with case-insensitive address-term matching, most-specific-term selection, ambiguity rejection, per-zone fee and minimum order; quoted fee/zone snapshots are revalidated at confirmation. When no zones are configured, delivery fee/availability remains subject to manual business confirmation.
+- Tenant-configured delivery zones with case-insensitive address-term matching, most-specific-term selection, ambiguity rejection, per-zone fee and minimum order; quoted fee/zone snapshots are revalidated at confirmation. When no zones are configured, delivery fee/availability remains subject to manual business confirmation; the order is flagged as fee-pending, and authorized staff can confirm the fee once, update the total, and notify the customer.
 - Review subtotal/tax/discount/shipping/total; explicit YES/NO confirmation; no implicit payment collection.
 - Concurrent order confirmation must not oversell; duplicate inbound event must not duplicate order or decrement stock twice.
 - Customer order status, cancellation eligibility, stock release exactly once, return/refund request and human escalation.
