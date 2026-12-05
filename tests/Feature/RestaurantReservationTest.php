@@ -86,6 +86,23 @@ class RestaurantReservationTest extends TestCase
         });
     }
 
+    public function test_expired_pending_hold_releases_table_and_cannot_be_confirmed(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-expiry');
+        TenantContext::runForTenant($tenant->id, function () use ($customer): void {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $service = app(RestaurantReservationService::class);
+            $expired = $service->requestReservation($customer->id, '2026-12-02 19:00', 2, 'expiry-1');
+
+            CarbonImmutable::setTestNow('2026-12-01 09:00:00');
+            $replacement = $service->requestReservation($customer->id, '2026-12-02 19:00', 2, 'expiry-2');
+            $this->assertNotSame($expired->id, $replacement->id);
+            $this->assertSame('pending_confirmation', $replacement->status);
+            $this->assertSame('expired', $service->confirm($expired->id)->status);
+        });
+    }
+
     public function test_restaurant_reservation_respects_business_hours_and_holiday_closures(): void
     {
         [$tenant, $customer] = $this->workspace('reservation-hours');
