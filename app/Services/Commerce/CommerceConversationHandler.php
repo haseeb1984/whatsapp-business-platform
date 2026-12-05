@@ -70,29 +70,61 @@ class CommerceConversationHandler
             || preg_match('/(آرڈر کرنا|آرڈر دینا|خریدنا ہے|خریدنا چاہتا|خریدنا چاہتی)/u',$m)===1;
     }
 
-    private function chooseProduct(CommerceOrderSession $s,string $m): string
+    private function chooseProduct(CommerceOrderSession $s, string $m): string
     {
-        if (strtoupper($m)==='DONE') {
-            if (!CommerceOrderSessionItem::query()->where('session_id',$s->id)->exists()) return 'Please select at least one product before continuing.';
-            $s->forceFill(['state'=>'awaiting_address','product_id'=>null,'quantity'=>null])->save();
+        if (strtoupper($m) === 'DONE') {
+            if (! CommerceOrderSessionItem::query()->where('session_id', $s->id)->exists()) {
+                return 'Please select at least one item before continuing.';
+            }
+
+            $s->forceFill(['product_id' => null, 'quantity' => null])->save();
+            if (app(TenantContext::class)->tenant()->business_type === 'restaurant') {
+                $s->forceFill(['state' => 'awaiting_fulfillment'])->save();
+                return 'Would you like pickup or delivery? Reply PICKUP or DELIVERY.';
+            }
+
+            $s->forceFill(['state' => 'awaiting_address', 'fulfillment_type' => 'delivery'])->save();
             return 'Please send your complete delivery address. No payment will be collected in this chat.';
         }
-        $products=Product::query()->where('active',true)->where(fn($q)=>$q->where('track_inventory',false)->orWhere('stock_quantity','>',0))->orderBy('name')->limit(10)->get();
-        if ($products->isEmpty()) return 'There are currently no products available to order. Please contact the business team.';
-        $n=$this->choiceIndex($m,$products->count());
-        if ($n===null) {
-            $lines=[app(TenantContext::class)->tenant()->business_type === 'restaurant' ? 'Available menu items:' : 'Available products:'];
-            foreach($products as $i=>$p) $lines[]=($i+1).'. '.$p->name.' — '.$p->price_amount.' '.$p->currency;
-            $cart=$this->cartSummary($s);
-            if($cart!=='') $lines[]='Your cart: '.$cart;
-            $lines[]='Reply with a product number to add it, or DONE to continue. Send “cancel” to stop.';
-            return implode("\n",$lines);
+
+        $products = Product::query()
+            ->where('active', true)
+            ->where(fn ($query) => $query->where('track_inventory', false)->orWhere('stock_quantity', '>', 0))
+            ->orderBy('name')
+            ->limit(10)
+            ->get();
+
+        if ($products->isEmpty()) {
+            return app(TenantContext::class)->tenant()->business_type === 'restaurant'
+                ? 'There are currently no menu items available to order. Please contact the restaurant team.'
+                : 'There are currently no products available to order. Please contact the business team.';
         }
-        $p=$products->values()->get($n);
-        $currency=CommerceOrderSessionItem::query()->where('session_id',$s->id)->with('product')->first()?->product?->currency;
-        if($currency && $currency!==$p->currency) return 'Products with different currencies cannot be combined. Please choose a '.$currency.' product.';
-        $s->forceFill(['state'=>'awaiting_quantity','product_id'=>$p->id])->save();
-        return 'You selected '.$p->name.' ('.$p->price_amount.' '.$p->currency.'). How many would you like?';
+
+        $n = $this->choiceIndex($m, $products->count());
+        if ($n === null) {
+            $isRestaurant = app(TenantContext::class)->tenant()->business_type === 'restaurant';
+            $lines = [$isRestaurant ? 'Available menu items:' : 'Available products:'];
+            foreach ($products as $i => $product) {
+                $lines[] = ($i + 1).'. '.$product->name.' — '.$product->price_amount.' '.$product->currency;
+            }
+            $cart = $this->cartSummary($s);
+            if ($cart !== '') {
+                $lines[] = 'Your cart: '.$cart;
+            }
+            $lines[] = 'Reply with an item number to add it, or DONE to continue. Send “cancel” to stop.';
+
+            return implode("\n", $lines);
+        }
+
+        $product = $products->values()->get($n);
+        $currency = CommerceOrderSessionItem::query()->where('session_id', $s->id)->with('product')->first()?->product?->currency;
+        if ($currency && $currency !== $product->currency) {
+            return 'Items with different currencies cannot be combined. Please choose a '.$currency.' item.';
+        }
+
+        $s->forceFill(['state' => 'awaiting_quantity', 'product_id' => $product->id])->save();
+
+        return 'You selected '.$product->name.' ('.$product->price_amount.' '.$product->currency.'). How many would you like?';
     }
 
     private function chooseQuantity(CommerceOrderSession $s,string $m): string
