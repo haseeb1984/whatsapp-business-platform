@@ -94,7 +94,7 @@ class ProcessBookingConversationReply implements ShouldQueue
                 });
 
                 if ($conversation) {
-                    app(\\App\\Services\\Messaging\\ConversationNotificationService::class)->handover($conversation->id);
+                    app(ConversationNotificationService::class)->handover($conversation->id);
                     $messenger->sendText(
                         $conversation,
                         $this->clinicalSafetyReply($context['inbound']->body),
