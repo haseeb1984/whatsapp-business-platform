@@ -38,7 +38,7 @@ class RestaurantReservationConversationHandler
                     ? RestaurantReservation::query()->find($session->reservation_id)
                     : null;
                 $canRestart = in_array($session->state, ['cancelled', 'expired'], true)
-                    || ($linkedReservation !== null && in_array($linkedReservation->status, ['cancelled'], true));
+                    || ($linkedReservation !== null && in_array($linkedReservation->status, ['cancelled', 'expired'], true));
                 if ($canRestart && $this->isReservationIntent($message)) {
                     $session->forceFill([
                         'state' => 'awaiting_party_size',
@@ -101,8 +101,8 @@ class RestaurantReservationConversationHandler
 
             return $reservation->status === 'confirmed'
                 ? 'Your table reservation is confirmed. We look forward to welcoming you.'
-                : ($reservation->status === 'cancelled'
-                    ? 'This table reservation request was cancelled. Send “book a table” to make a new request.'
+                : (in_array($reservation->status, ['cancelled', 'expired'], true)
+                    ? 'This table reservation request has expired or was cancelled. Send “book a table” to make a new request.'
                     : 'Your table request has been sent to the restaurant team. It is not confirmed yet; the team will confirm it with you.');
         }
 
