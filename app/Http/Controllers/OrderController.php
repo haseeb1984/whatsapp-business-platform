@@ -121,9 +121,20 @@ class OrderController extends Controller
 
                     $product = Product::query()->lockForUpdate()->find($item->product_id);
                     if ($product) {
-                        $product->forceFill([
-                            'stock_quantity' => (int) ($product->stock_quantity ?? 0) + $item->quantity,
-                        ])->save();
+                        $variantSnapshot = $item->variant_snapshot ?? [];
+                        if (! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false)) {
+                            $variants = collect($product->variants ?? [])->map(function (array $variant) use ($variantSnapshot, $item): array {
+                                if (($variant['id'] ?? null) === $variantSnapshot['id']) {
+                                    $variant['stock_quantity'] = (int) ($variant['stock_quantity'] ?? 0) + (int) $item->quantity;
+                                }
+                                return $variant;
+                            })->values()->all();
+                            $product->forceFill(['variants' => $variants])->save();
+                        } else {
+                            $product->forceFill([
+                                'stock_quantity' => (int) ($product->stock_quantity ?? 0) + (int) $item->quantity,
+                            ])->save();
+                        }
                     }
                 }
                 $lockedOrder->stock_released_at = now();
