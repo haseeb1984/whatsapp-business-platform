@@ -200,4 +200,5 @@ class RestaurantReservationConversationHandler
             || preg_match('/\\b(?:table|mez)\\b.{0,40}\\b(chahiye|book|reserve|karwa|karna)\\b/iu', $message) === 1
             || preg_match('/\\b[1-9][0-9]?\\s+(?:logon|afrad|bandon)\\s+(?:ke liye|kay liye)\\s+(?:table|mez)\\b/iu', $message) === 1
             || preg_match('/(ٹیبل ریزرو|میز بک|میز ریزرو|ٹیبل بک|ٹیبل چاہیے|میز چاہیے)/u', $message) === 1;
-    }}
+    }
+}
