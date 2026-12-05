@@ -8,7 +8,7 @@ return new class extends Migration {
     public function up(): void
     {
         Schema::table('conversation_notes', function (Blueprint $table): void {
-            $table->dropForeign('conversation_notes_created_by_user_id_foreign');
+            $table->dropForeign(['created_by_user_id']);
             $table->foreignId('created_by_user_id')->nullable()->change();
             $table->foreign('created_by_user_id')
                 ->references('id')
