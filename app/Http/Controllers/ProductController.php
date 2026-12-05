@@ -133,9 +133,9 @@ class ProductController extends Controller
                 $required = (bool) ($modifier['required'] ?? false);
                 $minimum = (int) ($modifier['min_select'] ?? ($required ? 1 : 0));
                 $maximum = (int) ($modifier['max_select'] ?? 1);
-                if ($minimum > $maximum || $maximum > count($options)) {
+                if (($required && $minimum < 1) || $minimum > $maximum || $maximum > count($options)) {
                     throw ValidationException::withMessages([
-                        "modifiers.{$index}.max_select" => 'The maximum selections must be at least the minimum and cannot exceed the available options.',
+                        "modifiers.{$index}.max_select" => 'Required groups must have a minimum of one selection; the maximum must be at least the minimum and cannot exceed available options.',
                     ]);
                 }
                 $modifier = [
