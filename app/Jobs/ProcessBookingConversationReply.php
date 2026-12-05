@@ -10,6 +10,7 @@ use App\Models\Message;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Booking\BookingConversationHandler;
 use App\Services\Commerce\CommerceConversationHandler;
+use App\Services\Restaurant\RestaurantReservationConversationHandler;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
@@ -45,10 +46,11 @@ class ProcessBookingConversationReply implements ShouldQueue
     public function handle(
         BookingConversationHandler $booking,
         CommerceConversationHandler $commerce,
+        RestaurantReservationConversationHandler $restaurantReservations,
         AppointmentCalendarOrchestrator $calendar,
         WhatsAppMessageService $messenger,
     ): void {
-        TenantContext::runForTenant($this->tenantId, function () use ($booking, $commerce, $calendar, $messenger): void {
+        TenantContext::runForTenant($this->tenantId, function () use ($booking, $commerce, $restaurantReservations, $calendar, $messenger): void {
             $context = DB::transaction(function (): ?array {
                 $conversation = Conversation::query()->lockForUpdate()->find($this->conversationId);
                 if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
@@ -178,39 +180,23 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
-            if (app(TenantContext::class)->tenant()->business_type === 'restaurant'
-                && $this->requiresRestaurantReservationHandover($context['inbound']->body)) {
-                $conversation = DB::transaction(function () use ($context): ?Conversation {
-                    $conversation = Conversation::query()->lockForUpdate()->find($context['conversation']->id);
-                    if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
-                        return null;
-                    }
+            if (app(TenantContext::class)->tenant()->business_type === 'restaurant') {
+                $reservationReply = $restaurantReservations->handle(
+                    $context['conversation'],
+                    $context['inbound']->body,
+                    $context['inbound']->id,
+                );
 
-                    ConversationNote::query()->create([
-                        'conversation_id' => $conversation->id,
-                        'created_by_user_id' => null,
-                        'body' => 'Customer requested a restaurant table reservation. Staff must confirm date, time, guest count and table capacity. No reservation was confirmed automatically.',
-                    ]);
-                    $conversation->forceFill([
-                        'automation_state' => 'WAITING_FOR_STAFF',
-                        'handover_requested_at' => now(),
-                        'handover_reason' => 'Restaurant table reservation request — availability confirmation required',
-                    ])->save();
-
-                    return $conversation;
-                });
-
-                if ($conversation) {
-                    app(ConversationNotificationService::class)->handover($conversation->id);
+                if ($reservationReply !== null) {
                     $messenger->sendText(
-                        $conversation,
-                        'I have forwarded your table reservation request to the restaurant team. They must confirm availability before your table is booked; this message is not a confirmed reservation.',
+                        $context['conversation'],
+                        $reservationReply,
                         MessageActor::Automation,
                         $this->inboundMessageId,
                     );
-                }
 
-                return;
+                    return;
+                }
             }
 
             if (app(TenantContext::class)->tenant()->business_type === 'professional_services'
