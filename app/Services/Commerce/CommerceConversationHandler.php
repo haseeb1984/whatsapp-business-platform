@@ -42,7 +42,7 @@ class CommerceConversationHandler
             if ($this->isReturnOrRefundIntent($message)) {
                 $latestOrder = Order::query()
                     ->where('customer_id', $conversation->customer_id)
-                    ->latest('placed_at')
+                    ->orderByRaw('COALESCE(placed_at, created_at) DESC')
                     ->first();
                 ConversationNote::query()->create([
                     'conversation_id' => $conversation->id,
