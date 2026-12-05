@@ -59,6 +59,13 @@ export default function Dashboard() {
         if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);
         return !['Products & inventory', 'Orders'].includes(label);
     });
+    const businessAdminActions = businessAdminActions.map(([label, href]) => {
+        if (tenant.business_type === 'restaurant' && label === 'Products & inventory') return ['Menu & availability', href];
+        if (tenant.business_type === 'restaurant' && label === 'Orders') return ['Food orders', href];
+        if (tenant.business_type === 'clinic' && label === 'Services & pricing') return ['Clinic services', href];
+        if (tenant.business_type === 'clinic' && label === 'Staff & availability') return ['Practitioners & availability', href];
+        return [label, href];
+    });
     const cards = [
         { label: 'Open conversations', value: metrics.open_conversations, detail: metrics.waiting_for_staff + ' waiting for staff', href: '/conversations' },
         ...(isAppointmentBusiness ? [{ label: 'Upcoming appointments', value: metrics.upcoming_appointments, detail: 'Confirmed bookings', href: '/business/appointments' }] : []),
