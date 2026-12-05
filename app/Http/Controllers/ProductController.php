@@ -88,7 +88,13 @@ class ProductController extends Controller
             'variants.*.low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'modifiers' => ['nullable', 'array', 'max:12'],
             'modifiers.*.name' => ['required', 'string', 'max:80'],
-            'modifiers.*.price_delta' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+            'modifiers.*.price_delta' => ['nullable', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+            'modifiers.*.required' => ['sometimes', 'boolean'],
+            'modifiers.*.min_select' => ['sometimes', 'integer', 'min:0', 'max:20'],
+            'modifiers.*.max_select' => ['sometimes', 'integer', 'min:1', 'max:20'],
+            'modifiers.*.options' => ['sometimes', 'array', 'min:1', 'max:20'],
+            'modifiers.*.options.*.name' => ['required_with:modifiers.*.options', 'string', 'max:80'],
+            'modifiers.*.options.*.price_delta' => ['required_with:modifiers.*.options', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
         ]);
 
         if (! $validated['track_inventory']) {
@@ -96,7 +102,60 @@ class ProductController extends Controller
             $validated['low_stock_threshold'] = 0;
         }
         $validated['sku'] = $validated['sku'] ?: null;
-        $validated['modifiers'] = array_values($validated['modifiers'] ?? []);
+        $modifiers = array_values($validated['modifiers'] ?? []);
+        $modifierGroupNames = [];
+        foreach ($modifiers as $index => &$modifier) {
+            $modifier['name'] = trim($modifier['name']);
+            $groupName = mb_strtolower($modifier['name']);
+            if (in_array($groupName, $modifierGroupNames, true)) {
+                throw ValidationException::withMessages([
+                    "modifiers.{$index}.name" => 'Modifier group or option names must be unique at the same level.',
+                ]);
+            }
+            $modifierGroupNames[] = $groupName;
+
+            if (isset($modifier['options'])) {
+                $options = array_values($modifier['options']);
+                $optionNames = [];
+                foreach ($options as $optionIndex => &$option) {
+                    $option['name'] = trim($option['name']);
+                    $optionName = mb_strtolower($option['name']);
+                    if (in_array($optionName, $optionNames, true)) {
+                        throw ValidationException::withMessages([
+                            "modifiers.{$index}.options.{$optionIndex}.name" => 'Option names must be unique within a modifier group.',
+                        ]);
+                    }
+                    $optionNames[] = $optionName;
+                    $option['price_delta'] = number_format((float) $option['price_delta'], 2, '.', '');
+                }
+                unset($option);
+
+                $required = (bool) ($modifier['required'] ?? false);
+                $minimum = (int) ($modifier['min_select'] ?? ($required ? 1 : 0));
+                $maximum = (int) ($modifier['max_select'] ?? 1);
+                if ($minimum > $maximum || $maximum > count($options)) {
+                    throw ValidationException::withMessages([
+                        "modifiers.{$index}.max_select" => 'The maximum selections must be at least the minimum and cannot exceed the available options.',
+                    ]);
+                }
+                $modifier = [
+                    'name' => $modifier['name'],
+                    'required' => $required,
+                    'min_select' => $minimum,
+                    'max_select' => $maximum,
+                    'options' => $options,
+                ];
+            } else {
+                if (! array_key_exists('price_delta', $modifier) || $modifier['price_delta'] === null) {
+                    throw ValidationException::withMessages([
+                        "modifiers.{$index}.price_delta" => 'An extra price is required for a flat modifier option.',
+                    ]);
+                }
+                $modifier['price_delta'] = number_format((float) $modifier['price_delta'], 2, '.', '');
+            }
+        }
+        unset($modifier);
+        $validated['modifiers'] = $modifiers;
         if (array_key_exists('variants', $validated)) {
             $variants = array_values($validated['variants'] ?? []);
             $existingIds = collect($product?->variants ?? [])->pluck('id')->filter()->all();
