@@ -56,6 +56,69 @@ class OrderManagementTest extends TestCase
     }
 
 
+    public function test_business_admin_can_confirm_a_pending_manual_delivery_fee_and_update_order_total(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-delivery-fee@example.test');
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'order_number' => 'ORD-DELIVERY-FEE-001',
+            'status' => 'pending',
+            'subtotal_amount' => '1800.00',
+            'shipping_amount' => '0.00',
+            'total_amount' => '1800.00',
+            'currency' => 'PKR',
+            'fulfillment_type' => 'delivery',
+            'delivery_fee_pending' => true,
+        ]));
+
+        Notification::fake();
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->patch('/business/orders/'.$order->id.'/delivery-fee', ['shipping_amount' => '-10.00'])
+            ->assertSessionHasErrors('shipping_amount');
+        $this->patch('/business/orders/'.$order->id.'/delivery-fee', ['shipping_amount' => '180.00'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'tenant_id' => $tenant->id,
+            'subtotal_amount' => '1800.00',
+            'shipping_amount' => '180.00',
+            'total_amount' => '1980.00',
+            'delivery_fee_pending' => false,
+        ]);
+    }
+
+    public function test_delivery_fee_cannot_be_confirmed_twice_or_for_pickup_orders(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-delivery-fee-guard@example.test');
+        $delivery = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'order_number' => 'ORD-DELIVERY-FEE-002',
+            'status' => 'pending',
+            'subtotal_amount' => '1000.00',
+            'total_amount' => '1000.00',
+            'currency' => 'PKR',
+            'fulfillment_type' => 'delivery',
+            'delivery_fee_pending' => true,
+        ]));
+        $pickup = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'order_number' => 'ORD-DELIVERY-FEE-003',
+            'status' => 'pending',
+            'subtotal_amount' => '1000.00',
+            'total_amount' => '1000.00',
+            'currency' => 'PKR',
+            'fulfillment_type' => 'pickup',
+            'delivery_fee_pending' => false,
+        ]));
+
+        Notification::fake();
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->patch('/business/orders/'.$delivery->id.'/delivery-fee', ['shipping_amount' => '100.00'])->assertRedirect();
+        $this->patch('/business/orders/'.$delivery->id.'/delivery-fee', ['shipping_amount' => '200.00'])->assertSessionHasErrors('shipping_amount');
+        $this->patch('/business/orders/'.$pickup->id.'/delivery-fee', ['shipping_amount' => '100.00'])->assertSessionHasErrors('shipping_amount');
+        $this->assertDatabaseHas('orders', ['id' => $delivery->id, 'shipping_amount' => '100.00', 'total_amount' => '1100.00']);
+        $this->assertDatabaseHas('orders', ['id' => $pickup->id, 'shipping_amount' => '0.00', 'total_amount' => '1000.00']);
+    }
+
     public function test_internal_junction_workspace_can_manage_orders_through_the_ordinary_business_dashboard(): void
     {
         [$user, $tenant] = $this->workspace('junction-internal-orders@example.test');
