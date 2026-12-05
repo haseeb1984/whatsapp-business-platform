@@ -192,10 +192,12 @@ class CommerceConversationHandler
 
         $products = Product::query()
             ->where('active', true)
-            ->where(fn ($query) => $query->where('track_inventory', false)->orWhere('stock_quantity', '>', 0))
             ->orderBy('name')
-            ->limit(10)
-            ->get();
+            ->limit(30)
+            ->get()
+            ->filter(fn (Product $product): bool => $this->productHasAvailableStock($product))
+            ->take(10)
+            ->values();
 
         if ($products->isEmpty()) {
             return app(TenantContext::class)->tenant()->business_type === 'restaurant'
@@ -226,7 +228,7 @@ class CommerceConversationHandler
         }
 
         $allVariants = collect($product->variants ?? []);
-        $variants = $allVariants->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false))->values();
+        $variants = $allVariants->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false) && $this->variantHasAvailableStock($variant, $product))->values();
         if ($allVariants->isNotEmpty()) {
             if ($variants->isEmpty()) {
                 return 'No options are currently available for that product. Please contact the business team.';
@@ -261,7 +263,7 @@ class CommerceConversationHandler
             return 'That product is no longer available. Please choose another product.';
         }
 
-        $variants = collect($product->variants ?? [])->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false))->values();
+        $variants = collect($product->variants ?? [])->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false) && $this->variantHasAvailableStock($variant, $product))->values();
         if ($variants->isEmpty()) {
             $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
 
@@ -301,7 +303,7 @@ class CommerceConversationHandler
                 ($item['id'] ?? null) === $session->variant_id && (bool) ($item['active'] ?? false)
             );
             if (! $variant) {
-                $variants = collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false))->values();
+                $variants = collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false) && $this->variantHasAvailableStock($item, $product))->values();
                 if ($variants->isEmpty()) {
                     $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
 
@@ -317,13 +319,18 @@ class CommerceConversationHandler
                 'id' => $variant['id'],
                 'name' => $variant['name'],
                 'price_amount' => $unitPrice,
+                'track_inventory' => $this->variantTracksInventory($variant, $product),
             ];
         }
 
         $existing = CommerceOrderSessionItem::query()->where('session_id', $session->id)->where('product_id', $product->id)->first();
         $totalQuantity = (int) $message + (int) ($existing?->quantity ?? 0);
-        if ($product->track_inventory && $product->stock_quantity < $totalQuantity) {
-            return 'Only '.$product->stock_quantity.' unit(s) are available; your cart already has '.(int) ($existing?->quantity ?? 0).'. Enter a smaller quantity.';
+        $tracksVariantInventory = ! empty($selectedVariant) && (bool) ($selectedVariant['track_inventory'] ?? false);
+        $availableStock = $tracksVariantInventory
+            ? (int) (collect($product->variants ?? [])->firstWhere('id', $selectedVariant['id'])['stock_quantity'] ?? 0)
+            : (int) ($product->stock_quantity ?? 0);
+        if (($tracksVariantInventory || $product->track_inventory) && $availableStock < $totalQuantity) {
+            return 'Only '.$availableStock.' unit(s) are available for this selection; your cart already has '.(int) ($existing?->quantity ?? 0).'. Enter a smaller quantity.';
         }
 
         if (! empty($product->modifiers)) {
@@ -598,8 +605,8 @@ class CommerceConversationHandler
         $locked=[];
         foreach($items as $item) {
             $p=Product::query()->where('active',true)->lockForUpdate()->find($item->product_id);
-            if (! $p || ($p->track_inventory && (int) $p->stock_quantity < (int) $item->quantity)) {
-                return 'Sorry, a product in your cart is no longer in stock in the requested quantity. Please cancel or restart your order.';
+            if (! $p) {
+                return 'Sorry, a product in your cart is no longer available. Please cancel or restart your order.';
             }
             $expectedBasePrice = $p->price_amount;
             $activeVariants = collect($p->variants ?? [])->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false));
@@ -617,6 +624,15 @@ class CommerceConversationHandler
                     return 'A selected product option is no longer available or its price changed. Your order was not placed; please restart and review the current options.';
                 }
                 $expectedBasePrice = $currentVariant['price_amount'];
+                $variantTracksInventory = $this->variantTracksInventory($currentVariant, $p);
+                $availableStock = $variantTracksInventory
+                    ? (int) ($currentVariant['stock_quantity'] ?? 0)
+                    : (int) ($p->stock_quantity ?? 0);
+                if (($variantTracksInventory || $p->track_inventory) && $availableStock < (int) $item->quantity) {
+                    return 'Sorry, the selected product option is no longer in stock in the requested quantity. Please review your cart.';
+                }
+            } elseif ($p->track_inventory && (int) $p->stock_quantity < (int) $item->quantity) {
+                return 'Sorry, a product in your cart is no longer in stock in the requested quantity. Please cancel or restart your order.';
             }
             if ($item->unit_price_snapshot !== null && (float) $item->unit_price_snapshot !== (float) $expectedBasePrice) {
                 return 'The price of '.$p->name.' changed after it was added. Your order was not placed; please restart and review the current price.';
@@ -691,10 +707,26 @@ class CommerceConversationHandler
                 'unit_price' => number_format($unitPrice, 2, '.', ''),
                 'base_unit_price' => $item->unit_price_snapshot ?? $p->price_amount,
                 'line_total' => $line,
-                'inventory_deducted' => $p->track_inventory,
+                'inventory_deducted' => $p->track_inventory || (! empty($item->selected_variant) && (bool) ($item->selected_variant['track_inventory'] ?? false)),
                 'modifiers_snapshot' => $selectedModifiers,
             ]);
-            if($p->track_inventory) $p->decrement('stock_quantity',(int)$item->quantity);
+            if (! empty($item->selected_variant)) {
+                $variantSnapshot = $item->selected_variant;
+                $variantTracksInventory = (bool) ($variantSnapshot['track_inventory'] ?? false);
+                if ($variantTracksInventory) {
+                    $variants = collect($p->variants ?? [])->map(function (array $variant) use ($variantSnapshot, $item): array {
+                        if (($variant['id'] ?? null) === ($variantSnapshot['id'] ?? null)) {
+                            $variant['stock_quantity'] = max(0, (int) ($variant['stock_quantity'] ?? 0) - (int) $item->quantity);
+                        }
+                        return $variant;
+                    })->values()->all();
+                    $p->forceFill(['variants' => $variants])->save();
+                } elseif ($p->track_inventory) {
+                    $p->decrement('stock_quantity', (int) $item->quantity);
+                }
+            } elseif ($p->track_inventory) {
+                $p->decrement('stock_quantity', (int) $item->quantity);
+            }
         }
         $s->forceFill(['state'=>'completed','order_id'=>$order->id])->save();
 
@@ -802,9 +834,20 @@ class CommerceConversationHandler
 
                 $product = Product::query()->lockForUpdate()->find($item->product_id);
                 if ($product) {
-                    $product->forceFill([
-                        'stock_quantity' => (int) ($product->stock_quantity ?? 0) + (int) $item->quantity,
-                    ])->save();
+                    $variantSnapshot = $item->variant_snapshot ?? [];
+                    if (! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false)) {
+                        $variants = collect($product->variants ?? [])->map(function (array $variant) use ($variantSnapshot, $item): array {
+                            if (($variant['id'] ?? null) === $variantSnapshot['id']) {
+                                $variant['stock_quantity'] = (int) ($variant['stock_quantity'] ?? 0) + (int) $item->quantity;
+                            }
+                            return $variant;
+                        })->values()->all();
+                        $product->forceFill(['variants' => $variants])->save();
+                    } else {
+                        $product->forceFill([
+                            'stock_quantity' => (int) ($product->stock_quantity ?? 0) + (int) $item->quantity,
+                        ])->save();
+                    }
                 }
             }
         }
@@ -819,6 +862,40 @@ class CommerceConversationHandler
         });
 
         return 'Your order '.$order->order_number.' has been cancelled. Any reserved inventory has been released. Please contact the business team if you need further assistance.';
+    }
+
+    private function variantTracksInventory(array $variant, Product $product): bool
+    {
+        // Legacy variants inherit the parent product's inventory policy.
+        return array_key_exists('track_inventory', $variant)
+            ? (bool) $variant['track_inventory']
+            : (bool) $product->track_inventory;
+    }
+
+    private function variantHasAvailableStock(array $variant, Product $product): bool
+    {
+        if (! $this->variantTracksInventory($variant, $product)) {
+            return ! $product->track_inventory || (int) $product->stock_quantity > 0;
+        }
+
+        return (int) ($variant['stock_quantity'] ?? 0) > 0;
+    }
+
+    private function productHasAvailableStock(Product $product): bool
+    {
+        $variants = collect($product->variants ?? [])->filter(fn (array $variant): bool =>
+            (bool) ($variant['active'] ?? false) && $this->variantHasAvailableStock($variant, $product)
+        );
+
+        if ($variants->isNotEmpty()) {
+            return true;
+        }
+
+        if (! empty($product->variants)) {
+            return false;
+        }
+
+        return ! $product->track_inventory || (int) $product->stock_quantity > 0;
     }
 
     private function modifierUnitPrice(Product $product, array $selectedModifiers, ?string $basePrice = null): float
