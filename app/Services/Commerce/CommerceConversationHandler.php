@@ -246,7 +246,14 @@ class CommerceConversationHandler
         $tenant = app(TenantContext::class)->tenant();
         $now = CarbonImmutable::now($tenant->timezone ?: 'UTC');
         $holidays = BusinessHoliday::query()
-            ->whereDate('date', $now->toDateString())
+            ->where(function ($query) use ($now): void {
+                $query->whereDate('date', $now->toDateString())
+                    ->orWhere(function ($recurring) use ($now): void {
+                        $recurring->where('recurs_annually', true)
+                            ->whereMonth('date', $now->month)
+                            ->whereDay('date', $now->day);
+                    });
+            })
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();
