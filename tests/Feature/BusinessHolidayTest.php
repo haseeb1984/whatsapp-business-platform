@@ -51,7 +51,7 @@ class BusinessHolidayTest extends TestCase
         $this->assertDatabaseMissing('business_holidays', ['id' => $holiday->id]);
     }
 
-    public function test_holiday_rejects_invalid_special_hours_and_duplicate_dates(): void
+    public function test_holiday_rejects_invalid_special_hours_and_allows_multiple_entries_on_same_date(): void
     {
         [$user] = $this->workspace('holiday-validation@example.test');
         $this->actingAs($user);
@@ -71,8 +71,10 @@ class BusinessHolidayTest extends TestCase
         $payload['opens_at'] = null;
         $payload['closes_at'] = null;
         $this->post('/business/holidays', $payload)->assertRedirect();
-        $this->post('/business/holidays', $payload)->assertSessionHasErrors('date');
-        $this->assertDatabaseCount('business_holidays', 1);
+        $this->post('/business/holidays', [...$payload, 'name' => 'Second holiday on the same date'])->assertRedirect();
+        $this->assertDatabaseCount('business_holidays', 2);
+        $this->assertDatabaseHas('business_holidays', ['tenant_id' => app(\\App\\Support\\Tenancy\\TenantContext::class)->id(), 'date' => '2026-12-31', 'name' => 'New Year Eve']);
+        $this->assertDatabaseHas('business_holidays', ['tenant_id' => app(\\App\\Support\\Tenancy\\TenantContext::class)->id(), 'date' => '2026-12-31', 'name' => 'Second holiday on the same date']);
     }
 
     public function test_holidays_are_isolated_between_tenants(): void
