@@ -41,6 +41,7 @@ const adminActions = [
     ['Services & pricing', '/business/services'],
     ['Products & inventory', '/business/products'],
     ['Restaurant tables & seating', '/business/restaurant-tables'],
+    ['Restaurant reservations', '/business/restaurant-reservations'],
     ['Orders', '/business/orders'],
     ['Staff & availability', '/business/staff'],
     ['FAQs & AI answers', '/business/faqs'],
