@@ -123,6 +123,31 @@ class CommerceConversationHandler
 
     private function chooseProduct(CommerceOrderSession $s, string $m): string
     {
+        if (in_array(mb_strtoupper(trim($m)), ['CLEAR', 'CLEAR CART', 'EMPTY CART'], true)) {
+            CommerceOrderSessionItem::query()->where('session_id', $s->id)->delete();
+
+            return 'Your cart is now empty. Choose another item or send DONE to stop.';
+        }
+
+        if (preg_match('/^(?:remove|delete)\\s+(?:item\\s+)?([1-9][0-9]*)$/iu', trim($m), $matches) === 1) {
+            $items = CommerceOrderSessionItem::query()
+                ->with('product')
+                ->where('session_id', $s->id)
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->get();
+            $index = (int) $matches[1] - 1;
+            $item = $items->values()->get($index);
+            if (! $item) {
+                return 'That cart item number was not found. Please check your cart and try again.';
+            }
+
+            $removedName = $item->product?->name ?? 'item';
+            $item->delete();
+
+            return 'Removed '.$removedName.'. Cart: '.($this->cartSummary($s) ?: 'empty')."\\nReply with another item number, REMOVE 1, CLEAR CART, or DONE.";
+        }
+
         if (strtoupper($m) === 'DONE') {
             if (! CommerceOrderSessionItem::query()->where('session_id', $s->id)->exists()) {
                 return 'Please select at least one item before continuing.';
