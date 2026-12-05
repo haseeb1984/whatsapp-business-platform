@@ -1,0 +1,205 @@
+<?php
+
+namespace App\Services\Restaurant;
+
+use App\Models\BookingPolicy;
+use App\Models\BusinessHoliday;
+use App\Models\BusinessHour;
+use App\Models\Customer;
+use App\Models\RestaurantReservation;
+use App\Models\RestaurantTable;
+use App\Models\Tenant;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class RestaurantReservationService
+{
+    public function availableTables(string $localDateTime, int $partySize, int $durationMinutes = 90): array
+    {
+        [$start, $end] = $this->validatedWindow($localDateTime, $partySize, $durationMinutes);
+        $tables = RestaurantTable::query()->where('active', true)->where('capacity', '>=', $partySize)
+            ->orderBy('capacity')->orderBy('name')->get();
+        $available = [];
+
+        foreach ($tables as $table) {
+            $busy = RestaurantReservation::query()
+                ->where('restaurant_table_id', $table->id)
+                ->whereIn('status', ['pending_confirmation', 'confirmed'])
+                ->where('starts_at', '<', $end->utc())
+                ->where('ends_at', '>', $start->utc())
+                ->exists();
+            if (! $busy) {
+                $available[] = ['id' => $table->id, 'name' => $table->name, 'capacity' => $table->capacity];
+            }
+        }
+
+        return $available;
+    }
+
+    public function requestReservation(
+        string $customerId,
+        string $localDateTime,
+        int $partySize,
+        string $idempotencyKey,
+        string $source = 'whatsapp',
+        ?string $customerNote = null,
+        int $durationMinutes = 90,
+    ): RestaurantReservation {
+        if ($idempotencyKey === '' || mb_strlen($idempotencyKey) > 128) {
+            throw ValidationException::withMessages(['idempotency_key' => 'A valid request identifier is required.']);
+        }
+        if (! in_array($source, ['whatsapp', 'dashboard', 'api'], true)) {
+            throw ValidationException::withMessages(['source' => 'The reservation source is invalid.']);
+        }
+
+        [$start, $end] = $this->validatedWindow($localDateTime, $partySize, $durationMinutes);
+        $tenantId = app(TenantContext::class)->id();
+
+        return DB::transaction(function () use ($tenantId, $customerId, $start, $end, $partySize, $idempotencyKey, $source, $customerNote): RestaurantReservation {
+            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+
+            $existing = RestaurantReservation::query()->where('idempotency_key', $idempotencyKey)->first();
+            if ($existing) {
+                if ($existing->customer_id !== $customerId
+                    || $existing->party_size !== $partySize
+                    || ! $existing->starts_at?->equalTo($start->utc())) {
+                    throw ValidationException::withMessages(['idempotency_key' => 'This request identifier was already used for a different reservation.']);
+                }
+
+                return $existing;
+            }
+
+            Customer::query()->findOrFail($customerId);
+            $tables = RestaurantTable::query()->where('active', true)->where('capacity', '>=', $partySize)
+                ->orderBy('capacity')->orderBy('name')->lockForUpdate()->get();
+            $table = $tables->first(function (RestaurantTable $candidate) use ($start, $end): bool {
+                return ! RestaurantReservation::query()
+                    ->where('restaurant_table_id', $candidate->id)
+                    ->whereIn('status', ['pending_confirmation', 'confirmed'])
+                    ->where('starts_at', '<', $end->utc())
+                    ->where('ends_at', '>', $start->utc())
+                    ->exists();
+            });
+
+            if (! $table) {
+                throw ValidationException::withMessages(['starts_at' => 'No table with sufficient capacity is available for that time.']);
+            }
+
+            return RestaurantReservation::query()->create([
+                'customer_id' => $customerId,
+                'restaurant_table_id' => $table->id,
+                'party_size' => $partySize,
+                'starts_at' => $start->utc(),
+                'ends_at' => $end->utc(),
+                'status' => 'pending_confirmation',
+                'source' => $source,
+                'idempotency_key' => $idempotencyKey,
+                'customer_note' => $customerNote,
+            ]);
+        }, 3);
+    }
+
+    public function confirm(string $reservationId): RestaurantReservation
+    {
+        return DB::transaction(function () use ($reservationId): RestaurantReservation {
+            $reservation = RestaurantReservation::query()->lockForUpdate()->findOrFail($reservationId);
+            if ($reservation->status === 'confirmed') {
+                return $reservation;
+            }
+            if ($reservation->status !== 'pending_confirmation') {
+                throw ValidationException::withMessages(['reservation' => 'Only pending reservations can be confirmed.']);
+            }
+
+            $table = RestaurantTable::query()->whereKey($reservation->restaurant_table_id)->lockForUpdate()->firstOrFail();
+            if (! $table->active || $table->capacity < $reservation->party_size) {
+                throw ValidationException::withMessages(['reservation' => 'The assigned table is no longer suitable.']);
+            }
+
+            $conflict = RestaurantReservation::query()->where('id', '!=', $reservation->id)
+                ->where('restaurant_table_id', $table->id)
+                ->whereIn('status', ['pending_confirmation', 'confirmed'])
+                ->where('starts_at', '<', $reservation->ends_at)
+                ->where('ends_at', '>', $reservation->starts_at)
+                ->exists();
+            if ($conflict) {
+                throw ValidationException::withMessages(['reservation' => 'This table now has an overlapping reservation.']);
+            }
+
+            $reservation->forceFill(['status' => 'confirmed', 'confirmed_at' => now()])->save();
+
+            return $reservation->refresh();
+        }, 3);
+    }
+
+    public function cancel(string $reservationId): RestaurantReservation
+    {
+        return DB::transaction(function () use ($reservationId): RestaurantReservation {
+            $reservation = RestaurantReservation::query()->lockForUpdate()->findOrFail($reservationId);
+            if ($reservation->status === 'cancelled') {
+                return $reservation;
+            }
+            $reservation->forceFill(['status' => 'cancelled', 'cancelled_at' => now()])->save();
+
+            return $reservation->refresh();
+        }, 3);
+    }
+
+    private function validatedWindow(string $localDateTime, int $partySize, int $durationMinutes): array
+    {
+        if ($partySize < 1 || $partySize > 50) {
+            throw ValidationException::withMessages(['party_size' => 'Party size must be between 1 and 50.']);
+        }
+        if ($durationMinutes < 30 || $durationMinutes > 360) {
+            throw ValidationException::withMessages(['duration' => 'Reservation duration must be between 30 and 360 minutes.']);
+        }
+
+        $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
+        $start = CarbonImmutable::createFromFormat('!Y-m-d H:i', $localDateTime, $timezone);
+        if (! $start || $start->format('Y-m-d H:i') !== $localDateTime) {
+            throw ValidationException::withMessages(['starts_at' => 'Provide a valid local date and time.']);
+        }
+
+        $policy = BookingPolicy::query()->first();
+        $now = CarbonImmutable::now($timezone);
+        if ($start->lessThan($now->addMinutes($policy?->minimum_notice_minutes ?? 60))) {
+            throw ValidationException::withMessages(['starts_at' => 'Choose a time that meets the restaurant booking notice period.']);
+        }
+        if ($start->greaterThan($now->addDays($policy?->booking_horizon_days ?? 60)->endOfDay())) {
+            throw ValidationException::withMessages(['starts_at' => 'That date is outside the restaurant booking window.']);
+        }
+
+        $end = $start->addMinutes($durationMinutes);
+        $holiday = BusinessHoliday::query()->get()->first(function (BusinessHoliday $candidate) use ($start): bool {
+            $holidayDate = $candidate->date;
+            if (! $holidayDate) {
+                return false;
+            }
+            return $candidate->recurs_annually
+                ? $holidayDate->format('m-d') === $start->format('m-d')
+                : $holidayDate->format('Y-m-d') === $start->format('Y-m-d');
+        });
+
+        if ($holiday) {
+            if ($holiday->is_closed || ! $holiday->opens_at || ! $holiday->closes_at) {
+                throw ValidationException::withMessages(['starts_at' => 'The restaurant is closed on the selected holiday.']);
+            }
+            $opens = CarbonImmutable::parse($start->toDateString().' '.(string) $holiday->opens_at, $timezone);
+            $closes = CarbonImmutable::parse($start->toDateString().' '.(string) $holiday->closes_at, $timezone);
+        } else {
+            $hours = BusinessHour::query()->where('weekday', $start->dayOfWeekIso - 1)->first();
+            if (! $hours || $hours->is_closed || ! $hours->opens_at || ! $hours->closes_at) {
+                throw ValidationException::withMessages(['starts_at' => 'The restaurant is closed on the selected day.']);
+            }
+            $opens = CarbonImmutable::parse($start->toDateString().' '.(string) $hours->opens_at, $timezone);
+            $closes = CarbonImmutable::parse($start->toDateString().' '.(string) $hours->closes_at, $timezone);
+        }
+
+        if ($start->lessThan($opens) || $end->greaterThan($closes)) {
+            throw ValidationException::withMessages(['starts_at' => 'The requested reservation must fit entirely within restaurant opening hours.']);
+        }
+
+        return [$start, $end];
+    }
+}
