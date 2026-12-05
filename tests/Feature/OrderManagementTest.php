@@ -340,6 +340,59 @@ class OrderManagementTest extends TestCase
         $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->stock_released_at));
     }
 
+    public function test_business_admin_cancellation_restores_variant_stock_without_changing_parent_stock(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-variant-restock@example.test');
+        [$order, $product] = TenantContext::runForTenant($tenant->id, function (): array {
+            $variantId = '33333333-3333-4333-8333-333333333333';
+            $product = Product::query()->create([
+                'sku' => 'VARIANT-RESTOCK-1',
+                'name' => 'Variant Restock Product',
+                'price_amount' => '500.00',
+                'currency' => 'PKR',
+                'track_inventory' => false,
+                'stock_quantity' => null,
+                'variants' => [[
+                    'id' => $variantId,
+                    'name' => 'Large',
+                    'price_amount' => '600.00',
+                    'active' => true,
+                    'track_inventory' => true,
+                    'stock_quantity' => 3,
+                    'low_stock_threshold' => 1,
+                ]],
+                'active' => true,
+            ]);
+            $order = Order::query()->create([
+                'order_number' => 'ORD-VARIANT-RESTOCK-1',
+                'status' => 'pending',
+                'subtotal_amount' => '1200.00',
+                'total_amount' => '1200.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'variant_snapshot' => ['id' => $variantId, 'name' => 'Large', 'track_inventory' => true],
+                'quantity' => 2,
+                'unit_price' => '600.00',
+                'line_total' => '1200.00',
+                'inventory_deducted' => true,
+            ]);
+
+            return [$order, $product];
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'cancelled'])->assertRedirect();
+
+        $restored = TenantContext::runForTenant($tenant->id, fn () => $product->fresh());
+        $this->assertSame(5, (int) $restored->variants[0]['stock_quantity']);
+        $this->assertNull($restored->stock_quantity);
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create(['name' => 'Order User', 'email' => $email, 'password' => 'StrongPassword123']);
