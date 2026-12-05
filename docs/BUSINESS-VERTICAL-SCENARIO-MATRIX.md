@@ -75,7 +75,7 @@ Supported business types:
 
 ### Menu and service modes
 - Menu catalog uses tenant-owned products; businesses can configure up to 12 flat add-ons per item with optional extra prices. WhatsApp lets customers select multiple add-ons, validates option indexes, recalculates totals, and stores the selected names/prices as an immutable order snapshot. Base catalog price and selected modifier prices are rechecked before order placement.
-- Product sizes/variants, grouped required/optional modifier sets, per-modifier stock, allergen/dietary controls and time-based availability are not yet implemented; do not advertise these as supported.
+- Menu allergen notes can be maintained and shown to customers. Allergy/food-sensitivity questions are handed to staff; automation explicitly does not guarantee allergen safety, and the internal note avoids storing the customer's exact health detail. Structured dietary filters, verified ingredient/cross-contact controls, product sizes/variants, grouped required/optional modifier sets, per-modifier stock and time-based availability are not yet implemented.
 - Sold-out items, daily specials, time-based menus (breakfast/lunch/dinner), opening/closing times and holiday closures.
 - Dine-in, pickup and delivery modes; table/reservation handling where enabled; delivery areas, minimum order and estimated prep time.
 - Item changes after cart selection; modifier validation; unavailable modifier; kitchen notes with safe length/format limits.
