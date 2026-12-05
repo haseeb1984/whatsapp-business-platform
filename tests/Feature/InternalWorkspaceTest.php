@@ -99,6 +99,19 @@ class InternalWorkspaceTest extends TestCase
         $this->assertStringNotContainsString('Junction Systems', $export->streamedContent());
     }
 
+    public function test_internal_workspace_form_prefills_the_signed_in_platform_owner_as_the_default_business_admin(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+
+        $this->actingAs($admin)->get('/platform/internal-workspace')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Platform/InternalWorkspace')
+                ->where('defaultOwnerEmail', 'platform-admin@example.test')
+                ->where('workspace', null));
+    }
+
     public function test_only_platform_owner_can_provision_internal_workspace_for_an_existing_user(): void
     {
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
