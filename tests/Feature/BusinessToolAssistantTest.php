@@ -11,6 +11,7 @@ use App\Models\Staff;
 use App\Models\StaffService;
 use App\Models\StaffWorkingHour;
 use App\Models\Tenant;
+use App\Models\RestaurantTable;
 use App\Services\AI\BusinessToolAssistant;
 use App\Services\AI\BusinessToolRegistry;
 use App\Support\Tenancy\TenantContext;
@@ -201,6 +202,42 @@ class BusinessToolAssistantTest extends TestCase
         $this->assertStringContainsString('10:15 — Ayesha', $result->answer);
         $this->assertStringContainsString('Asia/Karachi', $result->answer);
         $this->assertStringContainsString('Google Calendar is not connected', $result->answer);
+    }
+
+    public function test_ai_can_check_restaurant_table_availability_without_creating_a_reservation(): void
+    {
+        $tenant = $this->tenant('business-tools-restaurant-tables');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-05 06:00:00 UTC'));
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            BusinessHour::query()->create([
+                'weekday' => 3,
+                'is_closed' => false,
+                'opens_at' => '10:00',
+                'closes_at' => '23:00',
+            ]);
+            RestaurantTable::query()->create(['name' => 'Window Table', 'capacity' => 4, 'active' => true]);
+            RestaurantTable::query()->create(['name' => 'Large Table', 'capacity' => 8, 'active' => true]);
+        });
+
+        $assistant = $this->assistant([
+            'decision' => 'tool',
+            'tool' => 'list_available_tables',
+            'arguments' => ['local_datetime' => '2026-12-10 19:00', 'party_size' => 4],
+        ]);
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => $assistant->answer(
+            'Do you have a table for 4 on 2026-12-10 at 19:00?',
+            'en',
+        ));
+
+        CarbonImmutable::setTestNow();
+        $this->assertSame('answered', $result->status);
+        $this->assertSame('table_availability', $result->intent);
+        $this->assertStringContainsString('Window Table — 4 seats', $result->answer);
+        $this->assertStringContainsString('availability check only, not a reservation', $result->answer);
+        TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('restaurant_reservations', 0));
     }
 
     public function test_malformed_provider_output_fails_closed(): void
