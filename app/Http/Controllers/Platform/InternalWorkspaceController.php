@@ -31,7 +31,7 @@ class InternalWorkspaceController extends Controller
                 'required',
                 'email',
                 'max:255',
-                Rule::exists('users', 'email')->where(fn ($query) => $query->whereRaw('LOWER(email) = ?', [mb_strtolower((string) $request->input('owner_email'))])),
+                Rule::exists('users', 'email')->where(fn ($query) => $query->whereRaw('LOWER(email) = ?', [mb_strtolower((string) $request->input('owner_email'))])->whereNotNull('email_verified_at')),
             ],
             'timezone' => ['required', 'timezone'],
         ]);
