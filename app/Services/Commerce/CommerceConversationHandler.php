@@ -197,14 +197,14 @@ class CommerceConversationHandler
     private function confirmOrder(Conversation $c,CommerceOrderSession $s,string $m): string
     {
         $a=strtoupper(trim($m));
+        if(in_array($a,['NO','N','CANCEL','NAHI','NAHIN','NAHI CHAHIYE','نہیں'],true)) { $s->forceFill(['state'=>'cancelled'])->save(); return 'Your order was not placed. Send “order” whenever you are ready.'; }
+        if(!in_array($a,['YES','Y','CONFIRM','HAAN','HAN','JI','JEE','ہاں','جی'],true)) return 'Please reply YES to place the order or NO to cancel.';
         if (app(TenantContext::class)->tenant()->business_type === 'restaurant') {
             $availabilityMessage = $this->restaurantOrderingAvailabilityMessage();
             if ($availabilityMessage !== null) {
                 return $availabilityMessage;
             }
         }
-        if(in_array($a,['NO','N','CANCEL','NAHI','NAHIN','NAHI CHAHIYE','نہیں'],true)) { $s->forceFill(['state'=>'cancelled'])->save(); return 'Your order was not placed. Send “order” whenever you are ready.'; }
-        if(!in_array($a,['YES','Y','CONFIRM','HAAN','HAN','JI','JEE','ہاں','جی'],true)) return 'Please reply YES to place the order or NO to cancel.';
         if($s->order_id && ($existing=Order::query()->find($s->order_id))) { $s->forceFill(['state'=>'completed'])->save(); return 'Your order is already recorded. Order number: '.$existing->order_number.'.'; }
         $items=CommerceOrderSessionItem::query()->where('session_id',$s->id)->get();
         if($items->isEmpty()) { $s->forceFill(['state'=>'awaiting_product'])->save(); return 'Your cart is empty. Please add a product before confirming.'; }
