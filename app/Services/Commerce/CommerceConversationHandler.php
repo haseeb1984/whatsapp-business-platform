@@ -68,7 +68,7 @@ class CommerceConversationHandler
         return preg_match('/^\s*(order|buy|purchase|shop)\s*$/i',$m)===1
             || preg_match('/\b(place|make|start)\s+(an?\s+)?order\b/i',$m)===1
             || preg_match('/\b(i want to buy|i would like to buy|i\'d like to buy|i want to order)\b/i',$m)===1
-            || preg_match('/\b(order karna|order dena|mujhe order|kharidna|khareedna|kharidna hai|khareedna hai)\b/iu',$m)===1
+            || preg_match('/\b(order karna|order dena|mujhe order|kharidna|khareedna|kharidna hai|khareedna hai|khana mangwana|khana order|food order|pizza mangwana|mujhe khana chahiye)\b/iu',$m)===1
             || preg_match('/(آرڈر کرنا|آرڈر دینا|خریدنا ہے|خریدنا چاہتا|خریدنا چاہتی)/u',$m)===1;
     }
 
