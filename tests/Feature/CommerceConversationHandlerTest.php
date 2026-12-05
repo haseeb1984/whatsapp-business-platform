@@ -67,6 +67,42 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertNotNull($session->order_id);
     }
 
+    public function test_internal_junction_workspace_can_process_a_retail_whatsapp_order(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('junction-internal-commerce');
+        $tenant->forceFill([
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+            'name' => 'Junction Systems',
+        ])->save();
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-junction-order-start'),
+                $handler->handle($conversation, '1', 'wamid-junction-order-product'),
+                $handler->handle($conversation, '2', 'wamid-junction-order-quantity'),
+                $handler->handle($conversation, 'DONE', 'wamid-junction-order-done'),
+                $handler->handle($conversation, 'House 12, Karachi', 'wamid-junction-order-address'),
+                $handler->handle($conversation, 'YES', 'wamid-junction-order-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('order has been placed', strtolower($replies[5]));
+        $this->assertDatabaseHas('orders', [
+            'tenant_id' => $tenant->id,
+            'customer_id' => $conversation->customer_id,
+            'status' => 'pending',
+            'total_amount' => '2000.00',
+        ]);
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'tenant_id' => $tenant->id,
+            'stock_quantity' => 8,
+        ]);
+    }
+
     public function test_customer_can_add_multiple_products_to_one_cart_and_stock_is_deducted(): void
     {
         [$tenant,$conversation,$first]=$this->retailConversation('commerce-multi-cart');
