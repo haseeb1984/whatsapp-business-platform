@@ -37,6 +37,12 @@ class RestaurantReservationConversationHandler
                 $linkedReservation = $session->reservation_id
                     ? RestaurantReservation::query()->find($session->reservation_id)
                     : null;
+                if ($linkedReservation
+                    && $linkedReservation->status === 'pending_confirmation'
+                    && $linkedReservation->hold_expires_at
+                    && $linkedReservation->hold_expires_at->lessThanOrEqualTo(CarbonImmutable::now())) {
+                    $linkedReservation->forceFill(['status' => 'expired'])->save();
+                }
                 $canRestart = in_array($session->state, ['cancelled', 'expired'], true)
                     || ($linkedReservation !== null && in_array($linkedReservation->status, ['cancelled', 'expired'], true));
                 if ($canRestart && $this->isReservationIntent($message)) {
