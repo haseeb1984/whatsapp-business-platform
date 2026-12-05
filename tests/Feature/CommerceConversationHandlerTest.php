@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Tenant;
+use Carbon\CarbonImmutable;
 use App\Models\User;
 use App\Notifications\OrderActivityNotification;
 use App\Services\Commerce\OrderActivityNotificationService;
@@ -452,12 +453,76 @@ class CommerceConversationHandlerTest extends TestCase
         ]);
     }
 
+    public function test_restaurant_ordering_is_blocked_outside_configured_opening_hours(): void
+    {
+        $testNow = CarbonImmutable::parse('2026-12-05 20:00:00', 'Asia/Karachi');
+        CarbonImmutable::setTestNow($testNow);
+
+        try {
+            [$tenant, $conversation] = $this->retailConversation('restaurant-outside-hours', 'restaurant');
+            $weekday = $testNow->dayOfWeekIso - 1;
+
+            TenantContext::runForTenant($tenant->id, fn () => BusinessHour::query()->where('weekday', $weekday)->update([
+                'opens_at' => '09:00',
+                'closes_at' => '17:00',
+            ]));
+
+            $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+                ->handle($conversation, 'I want to order', 'wamid-restaurant-outside-hours'));
+
+            $this->assertStringContainsString('currently closed for orders', strtolower($reply));
+            $this->assertStringContainsString('09:00–17:00', $reply);
+            $this->assertDatabaseCount('commerce_order_sessions', 0);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
+    public function test_restaurant_special_holiday_hours_override_the_regular_weekly_closure(): void
+    {
+        $testNow = CarbonImmutable::parse('2026-12-25 12:00:00', 'Asia/Karachi');
+        CarbonImmutable::setTestNow($testNow);
+
+        try {
+            [$tenant, $conversation] = $this->retailConversation('restaurant-special-holiday-hours', 'restaurant');
+            $weekday = $testNow->dayOfWeekIso - 1;
+
+            TenantContext::runForTenant($tenant->id, function () use ($tenant, $weekday): void {
+                BusinessHour::query()->where('weekday', $weekday)->update([
+                    'is_closed' => true,
+                    'opens_at' => null,
+                    'closes_at' => null,
+                ]);
+                BusinessHoliday::query()->create([
+                    'date' => '2026-12-25',
+                    'name' => 'Christmas Special Hours',
+                    'is_closed' => false,
+                    'opens_at' => '10:00',
+                    'closes_at' => '14:00',
+                ]);
+            });
+
+            $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+                ->handle($conversation, 'I want to order', 'wamid-restaurant-special-hours'));
+
+            $this->assertStringContainsString('Available menu items:', $reply);
+            $this->assertDatabaseHas('commerce_order_sessions', [
+                'tenant_id' => $tenant->id,
+                'conversation_id' => $conversation->id,
+                'state' => 'awaiting_product',
+            ]);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
     private function retailConversation(string $slug, string $businessType = 'retail'): array
     {
         $tenant = Tenant::query()->create([
             'name' => 'Retail Shop',
             'slug' => $slug,
             'business_type' => $businessType,
+            'timezone' => 'Asia/Karachi',
         ]);
 
         return TenantContext::runForTenant($tenant->id, function () use ($tenant): array {
