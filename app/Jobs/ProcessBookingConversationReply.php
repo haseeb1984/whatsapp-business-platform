@@ -314,6 +314,10 @@ class ProcessBookingConversationReply implements ShouldQueue
 
     private function requiresRestaurantDineInHandover(string $message): bool
     {
+        if ($this->requiresRestaurantReservationHandover($message)) {
+            return false;
+        }
+
         return preg_match('/\\b(dine[- ]?in|eat here|sit[- ]?down|table service|order at (the )?table)\\b/iu', $message) === 1
             || preg_match('/\\b(yahin khana|restaurant mein khana|table par order)\\b/iu', $message) === 1
             || preg_match('/(یہیں کھانا|وہیں کھانا|ٹیبل پر آرڈر)/u', $message) === 1;
