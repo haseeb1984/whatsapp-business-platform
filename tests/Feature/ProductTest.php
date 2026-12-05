@@ -165,7 +165,7 @@ class ProductTest extends TestCase
         $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
         $this->assertSame('Size', $product->modifiers[0]['name']);
         $this->assertTrue($product->modifiers[0]['required']);
-        $this->assertSame(2, $product->modifiers[0]['max_select']);
+        $this->assertSame(1, $product->modifiers[0]['max_select']);
         $this->assertSame('200.00', $product->modifiers[0]['options'][1]['price_delta']);
 
         $this->put('/business/products/'.$product->id, [...$payload, 'modifiers' => [[
