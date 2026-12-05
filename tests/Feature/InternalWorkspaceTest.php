@@ -200,6 +200,27 @@ class InternalWorkspaceTest extends TestCase
         $this->assertSame(1, Tenant::query()->where('is_internal', true)->count());
     }
 
+    public function test_platform_owner_cannot_access_internal_business_data_without_explicit_workspace_membership(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $this->internalWorkspace();
+
+        $this->actingAs($admin)->get('/dashboard')->assertForbidden();
+        $this->actingAs($admin)->get('/workspaces')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Workspaces/Index')->has('workspaces', 0));
+    }
+
+    public function test_explicit_internal_workspace_member_can_use_the_ordinary_business_dashboard(): void
+    {
+        $owner = $this->user('junction-owner@example.test');
+        $workspace = $this->internalWorkspace();
+        $workspace->users()->attach($owner->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $this->actingAs($owner)->get('/dashboard')->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->component('Dashboard'));
+    }
+
     private function internalWorkspace(): Tenant
     {
         $tenant = new Tenant([
