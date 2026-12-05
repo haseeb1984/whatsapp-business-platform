@@ -128,6 +128,18 @@ The current baseline has a shared product/order model and a separate service/app
 - Clinic must use privacy-safe appointment/enquiry workflows. Clinical advice, triage, patient records and prescriptions are out of scope unless explicitly designed and independently reviewed.
 - A business-type label or dashboard count is not evidence that a complete vertical workflow exists.
 
+## Current implementation snapshot (evidence, not a release sign-off)
+
+The following are present in the current branch or are being covered by the in-progress vertical tests. Anything listed as a gap remains a release blocker for that vertical.
+
+- **Retail:** tenant-scoped product catalogue, inventory-aware cart, address-based checkout, duplicate-delivery protection, stock recheck/deduction, customer order status/cancellation, business order management and one-time stock restoration have existing coverage. Variants, tax/discount/shipping-zone calculations, returns/refunds and payment processing remain gaps.
+- **Restaurant:** menu currently reuses tenant products; this branch adds restaurant-specific menu prompts, pickup/delivery selection, pickup without an address, delivery address capture, order fulfillment mode, kitchen-ready/out-for-delivery statuses and customer status updates. CI verification is pending. Modifiers/add-ons, allergen controls, time-based menus, table reservations, delivery zones/fees, prep-time estimates, rejection/refunds and payment processing remain gaps.
+- **Salon / Beauty:** service/staff scheduling, availability, appointment holds, lifecycle, rescheduling, reminders, business hours/holidays and Google Calendar integration have existing tests. Verify salon-specific add-ons, resource/chair constraints, deposits and walk-ins before claiming full salon readiness.
+- **Professional Services:** shared service/consultation appointment workflow, FAQ/knowledge, human handover and calendar integration exist. Lead qualification, quote/proposal lifecycle, project follow-up and meeting-type/location workflows remain gaps.
+- **Clinic:** only the shared service/appointment foundation exists. Privacy-specific access/retention controls, emergency-safe responses, clinical-intent boundaries and secure patient workflows are not yet proven. Clinic must not be marketed as clinically safe or production-ready until those gates pass.
+
+The internal Junction Systems tenant has regression coverage for dashboard, products, FAQs, appointment holds, conversation handover, booking intent, retail order placement and order management. The latest restaurant and vertical-eligibility tests are still subject to CI.
+
 ## Required test strategy
 
 For every supported vertical, run:
