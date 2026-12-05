@@ -335,14 +335,8 @@ class CommerceConversationHandler
 
         if (! empty($product->modifiers)) {
             $session->forceFill(['state' => 'awaiting_modifiers', 'quantity' => (int) $message])->save();
-            $lines = ['Choose optional add-ons for '.$product->name.':'];
-            foreach ($product->modifiers as $index => $modifier) {
-                $extra = number_format((float) ($modifier['price_delta'] ?? 0), 2, '.', '');
-                $lines[] = ($index + 1).'. '.$modifier['name'].' (+'.$extra.' '.$product->currency.')';
-            }
-            $lines[] = 'Reply with option numbers separated by commas (for example 1,2), or NONE for no add-ons.';
 
-            return implode("\n", $lines);
+            return $this->modifierPrompt($product);
         }
 
         return $this->addProductToCart($session, $product, (int) $message, [], $selectedVariant);
@@ -359,7 +353,47 @@ class CommerceConversationHandler
 
         $selected = [];
         $choice = mb_strtoupper(trim($message));
-        if (! in_array($choice, ['NONE', 'NO', '0'], true)) {
+        $hasGroups = collect($product->modifiers ?? [])->contains(fn (array $modifier): bool => isset($modifier['options']));
+        if ($hasGroups) {
+            $tokens = in_array($choice, ['NONE', 'NO', '0'], true) ? [] : (preg_split('/\\s*,\\s*/', $choice) ?: []);
+            $chosenByGroup = [];
+            foreach ($tokens as $token) {
+                if (preg_match('/^([1-9][0-9]*)\\.([1-9][0-9]*)$/', $token, $matches) !== 1) {
+                    return 'Please use group.option numbers, for example 1.2,2.1, or reply NONE.';
+                }
+                $groupIndex = (int) $matches[1] - 1;
+                $optionIndex = (int) $matches[2] - 1;
+                $group = $product->modifiers[$groupIndex] ?? null;
+                $options = isset($group['options']) ? $group['options'] : [['name' => $group['name'] ?? '', 'price_delta' => $group['price_delta'] ?? '0.00']];
+                if (! $group || ! isset($options[$optionIndex])) {
+                    return 'One of those modifier choices is not available. Please review the list and try again.';
+                }
+                $key = (string) $groupIndex;
+                $chosenByGroup[$key] ??= [];
+                if (in_array($optionIndex, $chosenByGroup[$key], true)) {
+                    return 'Please do not repeat a modifier choice.';
+                }
+                $chosenByGroup[$key][] = $optionIndex;
+            }
+
+            foreach ($product->modifiers as $groupIndex => $group) {
+                $options = isset($group['options']) ? $group['options'] : [['name' => $group['name'], 'price_delta' => $group['price_delta'] ?? '0.00']];
+                $minimum = isset($group['options']) ? (int) ($group['min_select'] ?? ((bool) ($group['required'] ?? false) ? 1 : 0)) : 0;
+                $maximum = isset($group['options']) ? (int) ($group['max_select'] ?? 1) : 1;
+                $selectedIndexes = $chosenByGroup[(string) $groupIndex] ?? [];
+                if (count($selectedIndexes) < $minimum || count($selectedIndexes) > $maximum) {
+                    return 'Please choose between '.$minimum.' and '.$maximum.' option(s) for '.$group['name'].'.';
+                }
+                foreach ($selectedIndexes as $optionIndex) {
+                    $option = $options[$optionIndex];
+                    $selected[] = [
+                        'name' => (string) $option['name'],
+                        'group_name' => (string) $group['name'],
+                        'price_delta' => number_format((float) ($option['price_delta'] ?? 0), 2, '.', ''),
+                    ];
+                }
+            }
+        } elseif (! in_array($choice, ['NONE', 'NO', '0'], true)) {
             $numbers = preg_split('/\\s*,\\s*/', $choice) ?: [];
             if (count($numbers) > count($product->modifiers) || count(array_unique($numbers)) !== count($numbers)) {
                 return 'Please choose valid, non-repeated option numbers, or reply NONE.';
@@ -643,10 +677,7 @@ class CommerceConversationHandler
                 return 'The price of '.$p->name.' changed after it was added. Your order was not placed; please restart and review the current price.';
             }
             foreach ($item->selected_modifiers ?? [] as $selectedModifier) {
-                $stillAvailable = collect($p->modifiers ?? [])->contains(fn (array $currentModifier): bool =>
-                    ($currentModifier['name'] ?? null) === ($selectedModifier['name'] ?? null)
-                    && number_format((float) ($currentModifier['price_delta'] ?? 0), 2, '.', '') === number_format((float) ($selectedModifier['price_delta'] ?? 0), 2, '.', '')
-                );
+                $stillAvailable = $this->modifierOptionIsCurrent($p, $selectedModifier);
                 if (! $stillAvailable) {
                     return 'A menu add-on or its price changed after it was selected. Your order was not placed; please restart and review the current menu.';
                 }
@@ -899,6 +930,58 @@ class CommerceConversationHandler
         }
 
         return ! $product->track_inventory || (int) $product->stock_quantity > 0;
+    }
+
+    private function modifierPrompt(Product $product): string
+    {
+        $hasGroups = collect($product->modifiers ?? [])->contains(fn (array $modifier): bool => isset($modifier['options']));
+        if (! $hasGroups) {
+            $lines = ['Choose optional add-ons for '.$product->name.':'];
+            foreach ($product->modifiers ?? [] as $index => $modifier) {
+                $extra = number_format((float) ($modifier['price_delta'] ?? 0), 2, '.', '');
+                $lines[] = ($index + 1).'. '.$modifier['name'].' (+'.$extra.' '.$product->currency.')';
+            }
+            $lines[] = 'Reply with option numbers separated by commas (for example 1,2), or NONE for no add-ons.';
+
+            return implode("\\n", $lines);
+        }
+
+        $lines = ['Choose options for '.$product->name.':'];
+        foreach ($product->modifiers ?? [] as $groupIndex => $group) {
+            $options = isset($group['options']) ? $group['options'] : [['name' => $group['name'], 'price_delta' => $group['price_delta'] ?? '0.00']];
+            $minimum = isset($group['options']) ? (int) ($group['min_select'] ?? ((bool) ($group['required'] ?? false) ? 1 : 0)) : 0;
+            $maximum = isset($group['options']) ? (int) ($group['max_select'] ?? 1) : 1;
+            $lines[] = ($groupIndex + 1).'. '.$group['name'].' (choose '.$minimum.'-'.$maximum.')';
+            foreach ($options as $optionIndex => $option) {
+                $extra = number_format((float) ($option['price_delta'] ?? 0), 2, '.', '');
+                $lines[] = '   '.($groupIndex + 1).'.'.($optionIndex + 1).' '.$option['name'].' (+'.$extra.' '.$product->currency.')';
+            }
+        }
+        $lines[] = 'Reply with group.option choices separated by commas (example 1.2,2.1), or NONE if all groups are optional.';
+
+        return implode("\\n", $lines);
+    }
+
+    private function modifierOptionIsCurrent(Product $product, array $selectedModifier): bool
+    {
+        foreach ($product->modifiers ?? [] as $modifier) {
+            if (isset($modifier['options'])) {
+                if (($modifier['name'] ?? null) !== ($selectedModifier['group_name'] ?? null)) {
+                    continue;
+                }
+                foreach ($modifier['options'] as $option) {
+                    if (($option['name'] ?? null) === ($selectedModifier['name'] ?? null)
+                        && number_format((float) ($option['price_delta'] ?? 0), 2, '.', '') === number_format((float) ($selectedModifier['price_delta'] ?? 0), 2, '.', '')) {
+                        return true;
+                    }
+                }
+            } elseif (($modifier['name'] ?? null) === ($selectedModifier['name'] ?? null)
+                && number_format((float) ($modifier['price_delta'] ?? 0), 2, '.', '') === number_format((float) ($selectedModifier['price_delta'] ?? 0), 2, '.', '')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function modifierUnitPrice(Product $product, array $selectedModifiers, ?string $basePrice = null): float
