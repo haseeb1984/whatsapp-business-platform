@@ -55,15 +55,8 @@ class BusinessHolidayController extends Controller
 
     private function validated(Request $request, ?BusinessHoliday $holiday = null): array
     {
-        $tenantId = app(TenantContext::class)->id();
-        $uniqueDate = Rule::unique('business_holidays', 'date')
-            ->where(fn ($query) => $query->where('tenant_id', $tenantId));
-        if ($holiday !== null) {
-            $uniqueDate->ignore($holiday->id);
-        }
-
         $validator = validator($request->all(), [
-            'date' => ['required', 'date_format:Y-m-d', $uniqueDate],
+            'date' => ['required', 'date_format:Y-m-d'],
             'name' => ['required', 'string', 'max:160'],
             'is_closed' => ['required', 'boolean'],
             'opens_at' => ['nullable', 'required_if:is_closed,false', 'date_format:H:i'],
