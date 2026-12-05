@@ -227,6 +227,7 @@ class InternalWorkspaceTest extends TestCase
     {
         $owner = $this->user('junction-owner@example.test');
         $workspace = $this->internalWorkspace();
+        $workspace->forceFill(['business_type' => 'retail'])->save();
         $workspace->users()->attach($owner->id, ['role' => 'business_admin', 'status' => 'active']);
 
         $this->actingAs($owner)->withSession(['current_tenant_id' => $workspace->id])
