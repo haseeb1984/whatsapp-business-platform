@@ -10,6 +10,7 @@ use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Booking\BookingConversationHandler;
 use App\Services\Commerce\CommerceConversationHandler;
 use App\Services\Messaging\WhatsAppMessageService;
+use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
