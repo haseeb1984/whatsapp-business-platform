@@ -186,7 +186,7 @@ class RestaurantReservationConversationHandler
         }
 
         if (preg_match('/\\b(?:table|reservation|booking)\\s+(?:for|of)\\s+([1-9][0-9]?)\\b/iu', $message, $match) === 1
-            || preg_match('/\\b([1-9][0-9]?)\\s+(?:guests?|people|persons?|seats?|log|afrad|banday)\\b/iu', $message, $match) === 1) {
+            || preg_match('/\\b([1-9][0-9]?)\\s+(?:guests?|people|persons?|seats?|logon?|afrad|banday|bandon)\\b/iu', $message, $match) === 1) {
             return (int) $match[1];
         }
 
@@ -195,8 +195,9 @@ class RestaurantReservationConversationHandler
 
     private function isReservationIntent(string $message): bool
     {
-        return preg_match('/\b(table reservation|reserve a table|book a table|table booking|reserve seats|dine[- ]in reservation|table for [1-9][0-9]?)\b/iu', $message) === 1
-            || preg_match('/\b(table reserve karna|table book karna|table chahiye|mez reserve|mez book|table booking)\b/iu', $message) === 1
-            || preg_match('/(ٹیبل ریزرو|میز بک|میز ریزرو|ٹیبل بک)/u', $message) === 1;
-    }
-}
+        return preg_match('/\\b(table reservation|reserve a table|book a table|table booking|reserve seats|dine[- ]in reservation|table for [1-9][0-9]?)\\b/iu', $message) === 1
+            || preg_match('/\\b(table reserve karna|table book karna|table chahiye|mez reserve|mez book|table booking)\\b/iu', $message) === 1
+            || preg_match('/\\b(?:table|mez)\\b.{0,40}\\b(chahiye|book|reserve|karwa|karna)\\b/iu', $message) === 1
+            || preg_match('/\\b[1-9][0-9]?\\s+(?:logon|afrad|bandon)\\s+(?:ke liye|kay liye)\\s+(?:table|mez)\\b/iu', $message) === 1
+            || preg_match('/(ٹیبل ریزرو|میز بک|میز ریزرو|ٹیبل بک|ٹیبل چاہیے|میز چاہیے)/u', $message) === 1;
+    }}
