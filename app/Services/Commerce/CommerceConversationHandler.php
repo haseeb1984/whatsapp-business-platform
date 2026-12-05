@@ -36,6 +36,7 @@ class CommerceConversationHandler
         }
 
         return DB::transaction(function () use ($conversation, $message, $inboundMessageId): ?string {
+            $conversation->refresh();
             $session = CommerceOrderSession::query()->where('conversation_id', $conversation->id)->lockForUpdate()->first();
             if ($session && $session->last_inbound_message_id === $inboundMessageId) return $session->last_reply;
 
