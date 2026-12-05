@@ -238,8 +238,10 @@ class AppointmentController extends Controller
         if ($this->isClinicStaff()) {
             $staffId = $this->clinicStaffId();
             if ($staffId) {
-                $query->whereHas('appointments', fn ($appointments) => $appointments->where('staff_id', $staffId))
-                    ->orWhereHas('conversations', fn ($conversations) => $conversations->where('assigned_user_id', request()->user()->id));
+                $query->where(function ($customerQuery) use ($staffId): void {
+                    $customerQuery->whereHas('appointments', fn ($appointments) => $appointments->where('staff_id', $staffId))
+                        ->orWhereHas('conversations', fn ($conversations) => $conversations->where('assigned_user_id', request()->user()->id));
+                });
             } else {
                 $query->whereRaw('1 = 0');
             }
