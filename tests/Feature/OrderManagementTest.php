@@ -88,6 +88,47 @@ class OrderManagementTest extends TestCase
         ]);
     }
 
+    public function test_customer_is_notified_when_manual_delivery_fee_is_confirmed(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-delivery-fee-customer@example.test');
+        [$customer, $conversation, $order] = TenantContext::runForTenant($tenant->id, function () use ($tenant): array {
+            $customer = \App\Models\Customer::query()->create([
+                'whatsapp_wa_id' => '923001112233',
+                'display_name' => 'Delivery Customer',
+            ]);
+            $conversation = \App\Models\Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $order = Order::query()->create([
+                'customer_id' => $customer->id,
+                'order_number' => 'ORD-DELIVERY-FEE-CUSTOMER',
+                'status' => 'pending',
+                'subtotal_amount' => '1000.00',
+                'total_amount' => '1000.00',
+                'currency' => 'PKR',
+                'fulfillment_type' => 'delivery',
+                'delivery_fee_pending' => true,
+            ]);
+
+            return [$customer, $conversation, $order];
+        });
+
+        $messenger = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')->once()->with(
+            \Mockery::type(\App\Models\Conversation::class),
+            \Mockery::on(fn (string $message): bool => str_contains($message, '180.00 PKR') && str_contains($message, '1180.00 PKR')),
+            \App\Enums\MessageActor::Automation,
+        );
+        $this->app->instance(\App\Services\Messaging\WhatsAppMessageService::class, $messenger);
+        Notification::fake();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->patch('/business/orders/'.$order->id.'/delivery-fee', ['shipping_amount' => '180.00'])
+            ->assertRedirect();
+    }
+
     public function test_delivery_fee_cannot_be_confirmed_twice_or_for_pickup_orders(): void
     {
         [$user, $tenant] = $this->workspace('orders-delivery-fee-guard@example.test');
