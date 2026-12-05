@@ -13,6 +13,7 @@ use App\Http\Controllers\BusinessHolidayController;
 use App\Http\Controllers\ServiceController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\RestaurantTableController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\TenantInvitationController;
 use App\Http\Controllers\TenantMembershipController;
@@ -118,6 +119,12 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
             Route::post('/business/services', [ServiceController::class, 'store'])->name('business.services.store');
             Route::put('/business/services/{service}', [ServiceController::class, 'update'])->name('business.services.update');
             Route::delete('/business/services/{service}', [ServiceController::class, 'destroy'])->name('business.services.destroy');
+        });
+        Route::middleware('business.type:restaurant')->group(function (): void {
+            Route::get('/business/restaurant-tables', [RestaurantTableController::class, 'index'])->name('business.restaurant-tables.index');
+            Route::post('/business/restaurant-tables', [RestaurantTableController::class, 'store'])->name('business.restaurant-tables.store');
+            Route::put('/business/restaurant-tables/{restaurantTable}', [RestaurantTableController::class, 'update'])->name('business.restaurant-tables.update');
+            Route::delete('/business/restaurant-tables/{restaurantTable}', [RestaurantTableController::class, 'destroy'])->name('business.restaurant-tables.destroy');
         });
         Route::middleware('business.type:retail,restaurant')->group(function (): void {
             Route::get('/business/products', [ProductController::class, 'index'])->name('business.products.index');
