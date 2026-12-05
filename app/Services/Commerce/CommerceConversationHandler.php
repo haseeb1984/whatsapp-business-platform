@@ -396,6 +396,7 @@ class CommerceConversationHandler
                 'id' => $variant['id'],
                 'name' => $variant['name'],
                 'price_amount' => number_format((float) $variant['price_amount'], 2, '.', ''),
+                'track_inventory' => $this->variantTracksInventory($variant, $product),
             ];
         }
 
