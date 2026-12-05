@@ -251,7 +251,7 @@ class CommerceConversationHandler
         }
         $lines[] = 'Reply with the option number.';
 
-        return implode("\\n", $lines);
+        return implode("\n", $lines);
     }
 
     private function chooseVariant(CommerceOrderSession $session, string $message): string
@@ -943,7 +943,7 @@ class CommerceConversationHandler
             }
             $lines[] = 'Reply with option numbers separated by commas (for example 1,2), or NONE for no add-ons.';
 
-            return implode("\\n", $lines);
+            return implode("\n", $lines);
         }
 
         $lines = ['Choose options for '.$product->name.':'];
@@ -959,7 +959,7 @@ class CommerceConversationHandler
         }
         $lines[] = 'Reply with group.option choices separated by commas (example 1.2,2.1), or NONE if all groups are optional.';
 
-        return implode("\\n", $lines);
+        return implode("\n", $lines);
     }
 
     private function modifierOptionIsCurrent(Product $product, array $selectedModifier): bool
