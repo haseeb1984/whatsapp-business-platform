@@ -28,6 +28,7 @@ class ProductController extends Controller
                 'stock_quantity' => $product->stock_quantity,
                 'low_stock_threshold' => $product->low_stock_threshold,
                 'active' => $product->active,
+                'modifiers' => $product->modifiers ?? [],
             ])->all(),
         ]);
     }
@@ -72,6 +73,9 @@ class ProductController extends Controller
             'stock_quantity' => ['nullable', 'required_if:track_inventory,true', 'integer', 'min:0', 'max:100000000'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'active' => ['required', 'boolean'],
+            'modifiers' => ['nullable', 'array', 'max:12'],
+            'modifiers.*.name' => ['required', 'string', 'max:80'],
+            'modifiers.*.price_delta' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
         ]);
 
         if (! $validated['track_inventory']) {
@@ -79,6 +83,7 @@ class ProductController extends Controller
             $validated['low_stock_threshold'] = 0;
         }
         $validated['sku'] = $validated['sku'] ?: null;
+        $validated['modifiers'] = array_values($validated['modifiers'] ?? []);
         return $validated;
     }
 }
