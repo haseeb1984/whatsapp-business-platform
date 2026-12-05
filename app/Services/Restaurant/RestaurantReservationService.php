@@ -26,7 +26,10 @@ class RestaurantReservationService
         foreach ($tables as $table) {
             $busy = RestaurantReservation::query()
                 ->where('restaurant_table_id', $table->id)
-                ->whereIn('status', ['pending_confirmation', 'confirmed'])
+                ->where(function ($statusQuery): void {
+                    $statusQuery->where('status', 'confirmed')
+                        ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', now()));
+                })
                 ->where('starts_at', '<', $end->utc())
                 ->where('ends_at', '>', $start->utc())
                 ->exists();
@@ -77,7 +80,10 @@ class RestaurantReservationService
             $table = $tables->first(function (RestaurantTable $candidate) use ($start, $end): bool {
                 return ! RestaurantReservation::query()
                     ->where('restaurant_table_id', $candidate->id)
-                    ->whereIn('status', ['pending_confirmation', 'confirmed'])
+                    ->where(function ($statusQuery): void {
+                        $statusQuery->where('status', 'confirmed')
+                            ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', now()));
+                    })
                     ->where('starts_at', '<', $end->utc())
                     ->where('ends_at', '>', $start->utc())
                     ->exists();
@@ -93,6 +99,7 @@ class RestaurantReservationService
                 'party_size' => $partySize,
                 'starts_at' => $start->utc(),
                 'ends_at' => $end->utc(),
+                'hold_expires_at' => now()->addMinutes(BookingPolicy::query()->first()?->hold_minutes ?? 10),
                 'status' => 'pending_confirmation',
                 'source' => $source,
                 'idempotency_key' => $idempotencyKey,
@@ -111,6 +118,11 @@ class RestaurantReservationService
             if ($reservation->status !== 'pending_confirmation') {
                 throw ValidationException::withMessages(['reservation' => 'Only pending reservations can be confirmed.']);
             }
+            if ($reservation->hold_expires_at && $reservation->hold_expires_at->isPast()) {
+                $reservation->forceFill(['status' => 'expired'])->save();
+
+                return $reservation->refresh();
+            }
 
             $table = RestaurantTable::query()->whereKey($reservation->restaurant_table_id)->lockForUpdate()->firstOrFail();
             if (! $table->active || $table->capacity < $reservation->party_size) {
@@ -119,7 +131,10 @@ class RestaurantReservationService
 
             $conflict = RestaurantReservation::query()->where('id', '!=', $reservation->id)
                 ->where('restaurant_table_id', $table->id)
-                ->whereIn('status', ['pending_confirmation', 'confirmed'])
+                ->where(function ($statusQuery): void {
+                    $statusQuery->where('status', 'confirmed')
+                        ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', now()));
+                })
                 ->where('starts_at', '<', $reservation->ends_at)
                 ->where('ends_at', '>', $reservation->starts_at)
                 ->exists();
