@@ -29,6 +29,7 @@ class ProductController extends Controller
                 'low_stock_threshold' => $product->low_stock_threshold,
                 'active' => $product->active,
                 'modifiers' => $product->modifiers ?? [],
+                'allergen_notes' => $product->allergen_notes,
             ])->all(),
         ]);
     }
@@ -73,6 +74,7 @@ class ProductController extends Controller
             'stock_quantity' => ['nullable', 'required_if:track_inventory,true', 'integer', 'min:0', 'max:100000000'],
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'active' => ['required', 'boolean'],
+            'allergen_notes' => ['nullable', 'string', 'max:500'],
             'modifiers' => ['nullable', 'array', 'max:12'],
             'modifiers.*.name' => ['required', 'string', 'max:80'],
             'modifiers.*.price_delta' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
