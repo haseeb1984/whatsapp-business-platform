@@ -1,0 +1,76 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BusinessHour;
+use App\Models\Conversation;
+use App\Models\Customer;
+use App\Models\RestaurantReservation;
+use App\Models\RestaurantTable;
+use App\Models\Tenant;
+use App\Services\Restaurant\RestaurantReservationConversationHandler;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class RestaurantReservationConversationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected function tearDown(): void
+    {
+        CarbonImmutable::setTestNow();
+        parent::tearDown();
+    }
+
+    public function test_whatsapp_table_request_collects_guest_date_and_time_then_creates_pending_reservation(): void
+    {
+        CarbonImmutable::setTestNow('2026-12-01 08:00:00');
+        $tenant = Tenant::query()->create(['name' => 'Restaurant', 'slug' => 'restaurant-reservation-chat']);
+        $tenant->forceFill(['business_type' => 'restaurant', 'timezone' => 'UTC'])->save();
+
+        [$customer, $conversation] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '15551234567', 'display_name' => 'Guest']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now(),
+            ]);
+            RestaurantTable::query()->create(['name' => 'Table 1', 'capacity' => 4, 'active' => true]);
+            BusinessHour::query()->create([
+                'weekday' => 2,
+                'is_closed' => false,
+                'opens_at' => '10:00:00',
+                'closes_at' => '23:00:00',
+            ]);
+
+            return [$customer, $conversation];
+        });
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation, $customer): void {
+            $handler = app(RestaurantReservationConversationHandler::class);
+
+            $this->assertStringContainsString('How many guests', $handler->handle($conversation, 'book a table', 'wamid-res-start'));
+            $this->assertStringContainsString('What date', $handler->handle($conversation, '4', 'wamid-res-guests'));
+            $this->assertStringContainsString('What time', $handler->handle($conversation, '2026-12-02', 'wamid-res-date'));
+            $reply = $handler->handle($conversation, '19:30', 'wamid-res-time');
+
+            $this->assertStringContainsString('not confirmed yet', strtolower($reply));
+            $this->assertDatabaseHas('restaurant_reservations', [
+                'tenant_id' => $tenant->id,
+                'customer_id' => $customer->id,
+                'party_size' => 4,
+                'status' => 'pending_confirmation',
+                'source' => 'whatsapp',
+            ]);
+            $reservation = RestaurantReservation::query()->firstOrFail();
+            $this->assertSame('request_created', $conversation->fresh()->status === 'closed' ? 'closed' : $reservation->status === 'pending_confirmation' ? 'request_created' : 'unexpected');
+
+            $duplicate = $handler->handle($conversation, '19:30', 'wamid-res-time');
+            $this->assertStringContainsString('sent to the restaurant team', $duplicate);
+            $this->assertDatabaseCount('restaurant_reservations', 1);
+        });
+    }
+}
