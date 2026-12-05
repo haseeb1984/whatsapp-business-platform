@@ -394,8 +394,8 @@ class CommerceConversationHandlerTest extends TestCase
 
         $this->assertStringContainsString('Extra cheese (+150.00 PKR)', $replies[2]);
         $this->assertStringContainsString('Extra sauce (+50.00 PKR)', $replies[2]);
-        $this->assertStringContainsString('Extra cheese, Extra sauce', $replies[4]);
-        $this->assertStringContainsString('2400.00 PKR', $replies[4]);
+        $this->assertStringContainsString('Extra cheese, Extra sauce', $replies[5]);
+        $this->assertStringContainsString('2400.00 PKR', $replies[5]);
         $this->assertStringContainsString('order has been placed', strtolower($replies[6]));
 
         $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->with('items')->firstOrFail());
@@ -460,7 +460,7 @@ class CommerceConversationHandlerTest extends TestCase
         $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
             ->handle($conversation, 'YES', 'wamid-price-change-confirm'));
 
-        $this->assertStringContainsString('price changed', strtolower($reply));
+        $this->assertStringContainsString('changed after it was added', strtolower($reply));
         $this->assertDatabaseCount('orders', 0);
         $this->assertDatabaseHas('products', [
             'id' => $product->id,
