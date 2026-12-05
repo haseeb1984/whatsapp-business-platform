@@ -39,7 +39,7 @@ class RestaurantTableController extends Controller
             ->where('restaurant_table_id', $restaurantTable->id)
             ->where(function ($statusQuery): void {
                 $statusQuery->where('status', 'confirmed')
-                    ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', now()));
+                    ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', CarbonImmutable::now()));
             });
 
         if (! $validated['active'] && $activeReservations->exists()) {
