@@ -494,18 +494,46 @@ class CommerceConversationHandler
             }
             $locked[] = [$item, $p];
         }
-        $currency=$locked[0][1]->currency; $total=0.0;
+        $currency = $locked[0][1]->currency;
+        $subtotal = 0.0;
         foreach ($locked as [$item, $product]) {
             if ($product->currency !== $currency) {
                 return 'Your cart contains different currencies. Please restart your order.';
             }
-            $total += $this->modifierUnitPrice($product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity;
+            $subtotal += $this->modifierUnitPrice($product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity;
         }
-        $customer=$c->customer()->firstOrFail(); $amount=number_format($total,2,'.','');
-        $order=Order::query()->create([
-            'customer_id'=>$customer->id,'order_number'=>'JWA-'.now()->format('ymd').'-'.strtoupper(Str::random(6)),
-            'status'=>'pending','subtotal_amount'=>$amount,'shipping_amount'=>'0.00','total_amount'=>$amount,'currency'=>$currency,
-            'customer_name'=>$customer->display_name,'customer_phone'=>$customer->whatsapp_wa_id,'shipping_address'=>$s->shipping_address,'fulfillment_type'=>$s->fulfillment_type ?? 'delivery','placed_at'=>now(),
+
+        $shippingFee = (float) ($s->shipping_fee_snapshot ?? 0);
+        if (($s->fulfillment_type ?? 'delivery') === 'delivery' && $s->delivery_zone_name) {
+            $zones = collect((app(TenantContext::class)->tenant()->settings ?? [])['delivery_zones'] ?? []);
+            $currentZone = $zones->first(fn (array $zone): bool => ($zone['name'] ?? null) === $s->delivery_zone_name && (bool) ($zone['active'] ?? false));
+            if (! $currentZone || (float) ($currentZone['fee_amount'] ?? 0) !== $shippingFee) {
+                return 'The delivery area or fee changed after you reviewed it. Please send your delivery address again for an updated quote.';
+            }
+            if ($subtotal < (float) ($currentZone['minimum_order_amount'] ?? 0)) {
+                return 'The minimum order for '.$s->delivery_zone_name.' has changed. Please add items and review the order again.';
+            }
+        }
+
+        $total = $subtotal + $shippingFee;
+        $customer = $c->customer()->firstOrFail();
+        $subtotalAmount = number_format($subtotal, 2, '.', '');
+        $shippingAmount = number_format($shippingFee, 2, '.', '');
+        $amount = number_format($total, 2, '.', '');
+        $order = Order::query()->create([
+            'customer_id' => $customer->id,
+            'order_number' => 'JWA-'.now()->format('ymd').'-'.strtoupper(Str::random(6)),
+            'status' => 'pending',
+            'subtotal_amount' => $subtotalAmount,
+            'shipping_amount' => $shippingAmount,
+            'total_amount' => $amount,
+            'currency' => $currency,
+            'customer_name' => $customer->display_name,
+            'customer_phone' => $customer->whatsapp_wa_id,
+            'shipping_address' => $s->shipping_address,
+            'fulfillment_type' => $s->fulfillment_type ?? 'delivery',
+            'delivery_zone_name' => $s->delivery_zone_name,
+            'placed_at' => now(),
         ]);
         foreach($locked as [$item,$p]) {
             $selectedModifiers = $item->selected_modifiers ?? [];
