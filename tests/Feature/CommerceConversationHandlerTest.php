@@ -365,6 +365,54 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
     }
 
+    public function test_restaurant_customer_can_select_paid_menu_addons_and_order_snapshot_preserves_the_price(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('restaurant-menu-addons', 'restaurant');
+        TenantContext::runForTenant($tenant->id, function () use ($product): void {
+            $product->forceFill([
+                'name' => 'Chicken Burger',
+                'modifiers' => [
+                    ['name' => 'Extra cheese', 'price_delta' => '150.00'],
+                    ['name' => 'Extra sauce', 'price_delta' => '50.00'],
+                ],
+            ])->save();
+        });
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'I want to order', 'wamid-menu-addon-start'),
+                $handler->handle($conversation, '1', 'wamid-menu-addon-product'),
+                $handler->handle($conversation, '2', 'wamid-menu-addon-quantity'),
+                $handler->handle($conversation, '1,2', 'wamid-menu-addon-selection'),
+                $handler->handle($conversation, 'DONE', 'wamid-menu-addon-done'),
+                $handler->handle($conversation, 'PICKUP', 'wamid-menu-addon-pickup'),
+                $handler->handle($conversation, 'YES', 'wamid-menu-addon-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Extra cheese (+150.00 PKR)', $replies[2]);
+        $this->assertStringContainsString('Extra sauce (+50.00 PKR)', $replies[2]);
+        $this->assertStringContainsString('Extra cheese, Extra sauce', $replies[4]);
+        $this->assertStringContainsString('2400.00 PKR', $replies[4]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[6]));
+
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->with('items')->firstOrFail());
+        $this->assertSame('2400.00', $order->total_amount);
+        $this->assertSame('1200.00', $order->items->first()->unit_price);
+        $this->assertSame('2400.00', $order->items->first()->line_total);
+        $this->assertSame([
+            ['name' => 'Extra cheese', 'price_delta' => '150.00'],
+            ['name' => 'Extra sauce', 'price_delta' => '50.00'],
+        ], $order->items->first()->modifiers_snapshot);
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'tenant_id' => $tenant->id,
+            'stock_quantity' => 8,
+        ]);
+    }
+
     public function test_restaurant_customer_can_place_pickup_order_without_a_delivery_address(): void
     {
         [$tenant, $conversation] = $this->retailConversation('restaurant-pickup-order', 'restaurant');
