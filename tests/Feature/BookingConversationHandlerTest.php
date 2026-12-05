@@ -123,6 +123,28 @@ class BookingConversationHandlerTest extends TestCase
         TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('conversation_booking_sessions', 0));
     }
 
+    public function test_internal_junction_workspace_can_start_its_own_whatsapp_booking_flow(): void
+    {
+        [$tenant, $conversation, $serviceId] = $this->conversation('junction-internal-booking');
+        $tenant->forceFill([
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+            'name' => 'Junction Systems',
+        ])->save();
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+            $conversation,
+            'I want to book an appointment',
+            'wamid.junction-internal-booking',
+        ));
+
+        $this->assertStringContainsString('which service would you like to book', strtolower($reply));
+        $session = TenantContext::runForTenant($tenant->id, fn () => ConversationBookingSession::query()->firstOrFail());
+        $this->assertSame('awaiting_service', $session->state);
+        $this->assertSame($serviceId, $session->offered_services[0]);
+        $this->assertSame($tenant->id, $session->tenant_id);
+    }
+
     private function conversation(string $slug): array
     {
         $user = User::query()->create([
