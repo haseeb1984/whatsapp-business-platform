@@ -16,7 +16,7 @@ class Order extends Model
     protected $fillable = [
         'customer_id', 'order_number', 'status', 'subtotal_amount', 'shipping_amount',
         'total_amount', 'currency', 'customer_name', 'customer_phone',
-        'shipping_address', 'customer_note', 'placed_at', 'fulfilled_at',
+        'shipping_address', 'fulfillment_type', 'customer_note', 'placed_at', 'fulfilled_at',
     ];
 
     protected function casts(): array
