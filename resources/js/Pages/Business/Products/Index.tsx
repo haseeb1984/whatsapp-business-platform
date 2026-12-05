@@ -2,10 +2,11 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 
-type Product = { id: string; sku: string | null; name: string; category: string | null; description: string | null; price_amount: string; currency: string; track_inventory: boolean; stock_quantity: number | null; low_stock_threshold: number; active: boolean };
+type Modifier = { name: string; price_delta: string };
+type Product = { id: string; modifiers: Modifier[]; sku: string | null; name: string; category: string | null; description: string | null; price_amount: string; currency: string; track_inventory: boolean; stock_quantity: number | null; low_stock_threshold: number; active: boolean; modifiers: Modifier[] };
 type Props = { products: Product[] };
 type FormData = Omit<Product, 'id' | 'price_amount' | 'stock_quantity'> & { price_amount: string; stock_quantity: number | null };
-const initial: FormData = { sku: '', name: '', category: '', description: '', price_amount: '0.00', currency: 'PKR', track_inventory: false, stock_quantity: null, low_stock_threshold: 0, active: true };
+const initial: FormData = { sku: '', name: '', category: '', description: '', price_amount: '0.00', currency: 'PKR', track_inventory: false, stock_quantity: null, low_stock_threshold: 0, active: true, modifiers: [] };
 
 export default function ProductsIndex() {
     const { products } = usePage<Props>().props;
@@ -18,7 +19,7 @@ export default function ProductsIndex() {
     }
     function edit(product: Product) {
         setEditingId(product.id);
-        setData({ sku: product.sku ?? '', name: product.name, category: product.category ?? '', description: product.description ?? '', price_amount: product.price_amount, currency: product.currency, track_inventory: product.track_inventory, stock_quantity: product.stock_quantity, low_stock_threshold: product.low_stock_threshold, active: product.active });
+        setData({ sku: product.sku ?? '', name: product.name, category: product.category ?? '', description: product.description ?? '', price_amount: product.price_amount, currency: product.currency, track_inventory: product.track_inventory, stock_quantity: product.stock_quantity, low_stock_threshold: product.low_stock_threshold, active: product.active, modifiers: (product.modifiers ?? []).map(m => ({ name: m.name, price_delta: String(m.price_delta) })) });
     }
     const field = 'mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900';
     return <main className="min-h-screen bg-slate-50 px-5 py-8 text-slate-900 sm:px-8"><Head title="Products & inventory" /><div className="mx-auto max-w-6xl">
@@ -31,6 +32,11 @@ export default function ProductsIndex() {
             <label className="text-sm font-medium">Price<input type="number" min="0" step="0.01" className={field} value={data.price_amount} onChange={e=>setData('price_amount',e.target.value)} required />{errors.price_amount && <span className="text-red-600">{errors.price_amount}</span>}</label>
             <label className="text-sm font-medium">Currency<input className={field} value={data.currency} onChange={e=>setData('currency',e.target.value.toUpperCase())} maxLength={3} required /></label>
             <label className="text-sm font-medium">Description<input className={field} value={data.description ?? ''} onChange={e=>setData('description',e.target.value)} maxLength={5000} /></label>
+            <fieldset className="rounded-xl border border-slate-200 p-4 sm:col-span-2 lg:col-span-3"><legend className="px-1 text-sm font-semibold">Optional menu add-ons / modifiers</legend><p className="mb-3 text-xs text-slate-600">Examples: Extra cheese, large size, add sauce. Additional price is added per item.</p>
+                {data.modifiers.map((modifier, index) => <div key={index} className="mb-2 grid gap-2 sm:grid-cols-[1fr_180px_auto]"><label className="text-xs">Option name<input className={field} value={modifier.name} maxLength={80} onChange={e=>setData('modifiers', data.modifiers.map((m,i)=>i===index?{...m,name:e.target.value}:m))} /></label><label className="text-xs">Extra price<input type="number" min="0" step="0.01" className={field} value={modifier.price_delta} onChange={e=>setData('modifiers', data.modifiers.map((m,i)=>i===index?{...m,price_delta:e.target.value}:m))} /></label><button type="button" className="self-end rounded-lg border px-3 py-2 text-sm" onClick={()=>setData('modifiers',data.modifiers.filter((_,i)=>i!==index))}>Remove</button></div>)}
+                {data.modifiers.length < 12 && <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={()=>setData('modifiers',[...data.modifiers,{name:'',price_delta:'0.00'}])}>Add option</button>}
+                {errors.modifiers && <p className="text-sm text-red-600">{errors.modifiers}</p>}
+            </fieldset>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={data.track_inventory} onChange={e=>setData('track_inventory',e.target.checked)} /> Track stock quantity</label>
             {data.track_inventory && <><label className="text-sm font-medium">Stock quantity<input type="number" min="0" className={field} value={data.stock_quantity ?? 0} onChange={e=>setData('stock_quantity',Number(e.target.value))} required /></label><label className="text-sm font-medium">Low-stock alert threshold<input type="number" min="0" className={field} value={data.low_stock_threshold} onChange={e=>setData('low_stock_threshold',Number(e.target.value))} /></label></>}
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={data.active} onChange={e=>setData('active',e.target.checked)} /> Active and available</label>
