@@ -31,7 +31,7 @@ Supported business types:
 - Create workspace; select each supported business type; edit name, description, contacts, address, locale and timezone.
 - Required/optional fields and navigation adapt to business type.
 - Configure weekly hours, multiple intervals, overnight hours, breaks, annual holidays, one-off closures and special hours.
-- Multiple holidays on one date remain separate entries; precedence between special hours and closures is explicit.
+- Multiple holidays on one date remain separate entries; any closed entry takes precedence over special hours. Multiple daily opening intervals and overnight hours remain unimplemented.
 - Change timezone and verify future schedules are recalculated/displayed correctly without corrupting stored instants.
 - Configure approved FAQs and knowledge; edit, deactivate and delete; verify AI never uses inactive or another tenant's content.
 
