@@ -25,7 +25,7 @@ class RestaurantReservationController extends Controller
                 'party_size' => $reservation->party_size,
                 'starts_at' => $reservation->starts_at?->setTimezone($timezone)->format('D, d M Y H:i'),
                 'ends_at' => $reservation->ends_at?->setTimezone($timezone)->format('H:i'),
-                'status' => $reservation->status,
+                'status' => $reservation->status === 'pending_confirmation' && $reservation->hold_expires_at?->lessThanOrEqualTo(now()) ? 'expired' : $reservation->status,
                 'hold_expires_at' => $reservation->hold_expires_at?->setTimezone($timezone)->format('H:i'),
                 'source' => $reservation->source,
                 'note' => $reservation->customer_note,
