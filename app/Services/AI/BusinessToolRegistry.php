@@ -308,7 +308,7 @@ class BusinessToolRegistry
         sort($keys);
         if ($keys !== ['local_datetime', 'party_size']
             || ! is_string($arguments['local_datetime'] ?? null)
-            || preg_match('/^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}$/D', $arguments['local_datetime']) !== 1
+            || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/D', $arguments['local_datetime']) !== 1
             || ! is_int($arguments['party_size'] ?? null)
             || $arguments['party_size'] < 1
             || $arguments['party_size'] > 50) {
@@ -316,9 +316,9 @@ class BusinessToolRegistry
         }
 
         try {
-            $tables = app(\App\\Services\\Restaurant\\RestaurantReservationService::class)
+            $tables = app(\App\Services\Restaurant\RestaurantReservationService::class)
                 ->availableTables($arguments['local_datetime'], $arguments['party_size']);
-        } catch (\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             return new BusinessIntentResult(
                 'answered',
                 'I cannot verify table availability for that date and time right now. The restaurant team can check it for you.',
