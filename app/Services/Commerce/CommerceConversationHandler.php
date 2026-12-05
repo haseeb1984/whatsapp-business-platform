@@ -293,6 +293,11 @@ class CommerceConversationHandler
             );
             if (! $variant) {
                 $variants = collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false))->values();
+                if ($variants->isEmpty()) {
+                    $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
+
+                    return 'The available options for this product have changed. Please choose another product.';
+                }
                 $session->forceFill(['state' => 'awaiting_variant', 'variant_id' => null])->save();
 
                 return $this->variantPrompt($product, $variants);
@@ -361,9 +366,15 @@ class CommerceConversationHandler
                 ($item['id'] ?? null) === $session->variant_id && (bool) ($item['active'] ?? false)
             );
             if (! $variant) {
+                $variants = collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false))->values();
+                if ($variants->isEmpty()) {
+                    $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
+
+                    return 'The available options for this product have changed. Please choose another product.';
+                }
                 $session->forceFill(['state' => 'awaiting_variant', 'variant_id' => null])->save();
 
-                return $this->variantPrompt($product, collect($product->variants ?? [])->filter(fn (array $item): bool => (bool) ($item['active'] ?? false))->values());
+                return $this->variantPrompt($product, $variants);
             }
             $selectedVariant = [
                 'id' => $variant['id'],
@@ -406,7 +417,7 @@ class CommerceConversationHandler
                 'unit_price_snapshot' => $existing?->unit_price_snapshot ?? $unitPrice,
             ],
         );
-        $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'quantity' => null])->save();
+        $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
 
         return 'Added '.$product->name.' x '.$quantity.'. Cart: '.$this->cartSummary($session)."\nReply with another item number, or DONE to continue.";
     }
