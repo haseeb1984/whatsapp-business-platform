@@ -40,6 +40,7 @@ const adminActions = [
     ['Holidays', '/business/holidays'],
     ['Services & pricing', '/business/services'],
     ['Products & inventory', '/business/products'],
+    ['Restaurant tables & seating', '/business/restaurant-tables'],
     ['Orders', '/business/orders'],
     ['Staff & availability', '/business/staff'],
     ['FAQs & AI answers', '/business/faqs'],
@@ -55,8 +56,8 @@ export default function Dashboard() {
     const isRetail = tenant.business_type === 'retail';
     const isAppointmentBusiness = ['salon_beauty', 'professional_services', 'clinic'].includes(tenant.business_type);
     const visibleAdminActions = adminActions.filter(([label]) => {
-        if (isRetail) return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);
-        if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);
+        if (isRetail) return !['Services & pricing', 'Staff & availability', 'Google Calendar', 'Restaurant tables & seating'].includes(label);
+        if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);\n        if (tenant.business_type !== 'restaurant') return label !== 'Restaurant tables & seating';
         return !['Products & inventory', 'Orders'].includes(label);
     });
     const businessAdminActions = visibleAdminActions.map(([label, href]) => {
