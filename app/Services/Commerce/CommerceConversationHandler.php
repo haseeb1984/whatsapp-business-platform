@@ -93,7 +93,6 @@ class CommerceConversationHandler
                 'awaiting_product' => $this->chooseProduct($session,$message),
                 'awaiting_quantity' => $this->chooseQuantity($session,$message),
                 'awaiting_modifiers' => $this->chooseModifiers($session,$message),
-                'awaiting_modifiers' => $this->chooseModifiers($session,$message),
                 'awaiting_address' => $this->saveAddress($session,$message),
                 'awaiting_fulfillment' => $this->chooseFulfillment($session,$message),
                 'awaiting_confirmation' => $this->confirmOrder($conversation,$session,$message),
