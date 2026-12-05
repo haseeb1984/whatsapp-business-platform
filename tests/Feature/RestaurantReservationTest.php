@@ -136,6 +136,42 @@ class RestaurantReservationTest extends TestCase
         });
     }
 
+    public function test_only_restaurant_business_admin_can_confirm_reservations_from_dashboard(): void
+    {
+        CarbonImmutable::setTestNow('2026-12-01 08:00:00');
+        $tenant = Tenant::query()->create(['name' => 'Restaurant dashboard', 'slug' => 'restaurant-reservation-dashboard']);
+        $tenant->forceFill(['business_type' => 'restaurant', 'timezone' => 'UTC'])->save();
+        $admin = User::query()->create(['name' => 'Restaurant Admin', 'email' => 'reservation-admin@example.test', 'password' => 'StrongPassword123']);
+        $staff = User::query()->create(['name' => 'Restaurant Staff', 'email' => 'reservation-staff@example.test', 'password' => 'StrongPassword123']);
+        $admin->forceFill(['email_verified_at' => now()])->save();
+        $staff->forceFill(['email_verified_at' => now()])->save();
+        $tenant->users()->attach($admin->id, ['role' => 'business_admin', 'status' => 'active']);
+        $tenant->users()->attach($staff->id, ['role' => 'staff', 'status' => 'active']);
+
+        [$customer, $pending, $staffPending] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '15550111222', 'display_name' => 'Guest']);
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            RestaurantTable::query()->create(['name' => 'Table B', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $service = app(RestaurantReservationService::class);
+
+            return [
+                $customer,
+                $service->requestReservation($customer->id, '2026-12-02 19:00', 2, 'dashboard-admin'),
+                $service->requestReservation($customer->id, '2026-12-02 21:00', 2, 'dashboard-staff'),
+            ];
+        });
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->get('/business/restaurant-reservations')->assertOk();
+        $this->post('/business/restaurant-reservations/'.$pending->id.'/confirm')->assertRedirect();
+        $this->assertDatabaseHas('restaurant_reservations', ['id' => $pending->id, 'status' => 'confirmed']);
+
+        $this->actingAs($staff)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/restaurant-reservations/'.$staffPending->id.'/confirm')->assertForbidden();
+        $this->assertDatabaseHas('restaurant_reservations', ['id' => $staffPending->id, 'status' => 'pending_confirmation']);
+    }
+
     public function test_reservation_data_is_tenant_scoped(): void
     {
         [$tenantA, $customerA] = $this->workspace('reservation-tenant-a');
