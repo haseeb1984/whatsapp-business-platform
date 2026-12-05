@@ -545,6 +545,76 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseCount('orders', 1);
     }
 
+    public function test_retail_customer_can_select_a_product_variant_and_order_uses_variant_price_snapshot(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-product-variant-order');
+        $smallId = (string) \Illuminate\Support\Str::uuid();
+        $largeId = (string) \Illuminate\Support\Str::uuid();
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'variants' => [
+                ['id' => $smallId, 'name' => 'Small', 'price_amount' => '900.00', 'active' => true],
+                ['id' => $largeId, 'name' => 'Large', 'price_amount' => '1200.00', 'active' => true],
+            ],
+        ])->save());
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-variant-start'),
+                $handler->handle($conversation, '1', 'wamid-variant-product'),
+                $handler->handle($conversation, '2', 'wamid-variant-choice'),
+                $handler->handle($conversation, '2', 'wamid-variant-quantity'),
+                $handler->handle($conversation, 'DONE', 'wamid-variant-done'),
+                $handler->handle($conversation, 'House 12, Karachi', 'wamid-variant-address'),
+                $handler->handle($conversation, 'YES', 'wamid-variant-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('1. Small — 900.00 PKR', $replies[1]);
+        $this->assertStringContainsString('Large (1200.00 PKR)', $replies[2]);
+        $this->assertStringContainsString('Test Product — Large x 2', $replies[5]);
+        $this->assertStringContainsString('Subtotal: 2400.00 PKR', $replies[5]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[6]));
+
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->with('items')->firstOrFail());
+        $this->assertSame('2400.00', $order->total_amount);
+        $this->assertSame('1200.00', $order->items->first()->base_unit_price);
+        $this->assertSame($largeId, $order->items->first()->variant_snapshot['id']);
+        $this->assertSame('Large', $order->items->first()->variant_snapshot['name']);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'stock_quantity' => 8]);
+    }
+
+    public function test_retail_variant_price_change_after_selection_prevents_order_confirmation(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-product-variant-stale-price');
+        $variantId = (string) \Illuminate\Support\Str::uuid();
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'variants' => [['id' => $variantId, 'name' => 'Medium', 'price_amount' => '1100.00', 'active' => true]],
+        ])->save());
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            $handler = app(CommerceConversationHandler::class);
+            $handler->handle($conversation, 'order', 'wamid-stale-variant-start');
+            $handler->handle($conversation, '1', 'wamid-stale-variant-product');
+            $handler->handle($conversation, '1', 'wamid-stale-variant-choice');
+            $handler->handle($conversation, '1', 'wamid-stale-variant-quantity');
+            $handler->handle($conversation, 'DONE', 'wamid-stale-variant-done');
+            $handler->handle($conversation, 'House 12, Karachi', 'wamid-stale-variant-address');
+        });
+
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'variants' => [['id' => $variantId, 'name' => 'Medium', 'price_amount' => '1300.00', 'active' => true]],
+        ])->save());
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'YES', 'wamid-stale-variant-confirm'));
+
+        $this->assertStringContainsString('selected product option', strtolower($reply));
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'stock_quantity' => 10]);
+    }
+
     public function test_restaurant_allergen_question_is_handed_to_staff_without_claiming_food_is_safe(): void
     {
         [$tenant, $conversation, $product] = $this->retailConversation('restaurant-allergen-handover', 'restaurant');
