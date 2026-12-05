@@ -3,12 +3,14 @@ namespace App\Services\Commerce;
 
 use App\Models\BusinessHoliday;
 use App\Models\BusinessHour;
+use App\Models\ConversationNote;
 use App\Models\CommerceOrderSession;
 use App\Models\CommerceOrderSessionItem;
 use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +38,26 @@ class CommerceConversationHandler
         return DB::transaction(function () use ($conversation, $message, $inboundMessageId): ?string {
             $session = CommerceOrderSession::query()->where('conversation_id', $conversation->id)->lockForUpdate()->first();
             if ($session && $session->last_inbound_message_id === $inboundMessageId) return $session->last_reply;
+
+            if ($this->isReturnOrRefundIntent($message)) {
+                $latestOrder = Order::query()
+                    ->where('customer_id', $conversation->customer_id)
+                    ->latest('placed_at')
+                    ->first();
+                ConversationNote::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'created_by_user_id' => null,
+                    'body' => 'Customer requested a return, exchange, or refund. Order reference: '.($latestOrder?->order_number ?? 'not identified').'. Manual staff review required. No refund or payment action was performed automatically.',
+                ]);
+                $conversation->forceFill([
+                    'automation_state' => 'WAITING_FOR_STAFF',
+                    'handover_requested_at' => now(),
+                    'handover_reason' => 'Customer return or refund request — staff review required',
+                ])->save();
+                app(ConversationNotificationService::class)->handover($conversation->id);
+
+                return $this->remember($session, $inboundMessageId, 'I have sent your return or refund request to the business team for review. No refund has been processed automatically. Please do not send card details, passwords, or payment credentials in this chat.', 'handover');
+            }
 
             if (preg_match('/^\\s*(cancel\\s+(my\\s+)?order|order\\s+cancel|mera\\s+order\\s+cancel(\\s+kar(\\s+do|na))?)\\s*$/iu', $message) === 1) {
                 return $this->cancelLatestCustomerOrder($conversation);
@@ -74,6 +96,13 @@ class CommerceConversationHandler
             };
             return $this->remember($session,$inboundMessageId,$reply);
         },3);
+    }
+
+    private function isReturnOrRefundIntent(string $message): bool
+    {
+        return preg_match('/\\b(return|refund|exchange|replace|replacement|damaged|broken|wrong item|missing item|not delivered|item not received)\\b/iu', $message) === 1
+            || preg_match('/\\b(wapas karna|refund chahiye|paisa wapas|tabdeel karna|galat item|toota hua)\\b/iu', $message) === 1
+            || preg_match('/(واپس کرنا|رقم واپس|ریفنڈ|غلط چیز|خراب چیز)/u', $message) === 1;
     }
 
     private function isOrderIntent(string $m): bool
