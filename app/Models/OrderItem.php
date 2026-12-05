@@ -12,11 +12,11 @@ class OrderItem extends Model
     use HasUuids;
     use BelongsToTenant;
 
-    protected $fillable = ['order_id', 'product_id', 'product_name', 'sku', 'quantity', 'unit_price', 'line_total', 'inventory_deducted'];
+    protected $fillable = ['order_id', 'product_id', 'product_name', 'sku', 'quantity', 'unit_price', 'line_total', 'inventory_deducted', 'modifiers_snapshot'];
 
     protected function casts(): array
     {
-        return ['quantity' => 'integer', 'inventory_deducted' => 'boolean', 'unit_price' => 'decimal:2', 'line_total' => 'decimal:2'];
+        return ['quantity' => 'integer', 'inventory_deducted' => 'boolean', 'unit_price' => 'decimal:2', 'line_total' => 'decimal:2', 'modifiers_snapshot' => 'array'];
     }
 
     public function order(): BelongsTo { return $this->belongsTo(Order::class); }
