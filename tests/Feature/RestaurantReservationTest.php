@@ -138,6 +138,7 @@ class RestaurantReservationTest extends TestCase
 
     private function workspace(string $slug): array
     {
+        CarbonImmutable::setTestNow('2026-12-01 08:00:00');
         $tenant = Tenant::query()->create(['name' => 'Restaurant '.$slug, 'slug' => $slug]);
         $tenant->forceFill(['business_type' => 'restaurant', 'timezone' => 'UTC'])->save();
         $customer = TenantContext::runForTenant($tenant->id, fn () => Customer::query()->create([
