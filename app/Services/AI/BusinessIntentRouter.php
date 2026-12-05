@@ -90,10 +90,17 @@ class BusinessIntentRouter
             return new BusinessIntentResult('not_handled', null, 'products_not_configured');
         }
 
+        $isRestaurant = app(TenantContext::class)->tenant()->business_type === 'restaurant';
         $heading = match ($language) {
-            'ur' => $includePrices ? 'ہماری موجودہ مصنوعات اور قیمتیں:' : 'ہماری دستیاب مصنوعات:',
-            'roman' => $includePrices ? 'Hamari mojooda products aur qeematain:' : 'Hamari available products:',
-            default => $includePrices ? 'Our current products and prices:' : 'Our available products:',
+            'ur' => $isRestaurant
+                ? ($includePrices ? 'ہمارے موجودہ مینو آئٹمز اور قیمتیں:' : 'ہمارے دستیاب مینو آئٹمز:')
+                : ($includePrices ? 'ہماری موجودہ مصنوعات اور قیمتیں:' : 'ہماری دستیاب مصنوعات:'),
+            'roman' => $isRestaurant
+                ? ($includePrices ? 'Hamari mojooda menu items aur qeematain:' : 'Hamari available menu items:')
+                : ($includePrices ? 'Hamari mojooda products aur qeematain:' : 'Hamari available products:'),
+            default => $isRestaurant
+                ? ($includePrices ? 'Our current menu items and prices:' : 'Our available menu items:')
+                : ($includePrices ? 'Our current products and prices:' : 'Our available products:'),
         };
         $lines = [$heading];
 
