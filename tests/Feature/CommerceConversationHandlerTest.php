@@ -179,6 +179,79 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $second->id, 'stock_quantity' => 4]);
     }
 
+    public function test_delivery_zone_fee_and_minimum_are_included_in_customer_quote_and_order_snapshot(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-delivery-zone-quote');
+        $tenant->forceFill(['settings' => ['delivery_zones' => [[
+            'name' => 'North Nazimabad',
+            'match_terms' => ['North Nazimabad'],
+            'fee_amount' => '180.00',
+            'minimum_order_amount' => '1200.00',
+            'active' => true,
+        ]]]])->save();
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-zone-order-start'),
+                $handler->handle($conversation, '1', 'wamid-zone-order-product'),
+                $handler->handle($conversation, '2', 'wamid-zone-order-quantity'),
+                $handler->handle($conversation, 'DONE', 'wamid-zone-order-done'),
+                $handler->handle($conversation, 'House 22, North Nazimabad, Karachi', 'wamid-zone-order-address'),
+                $handler->handle($conversation, 'YES', 'wamid-zone-order-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Delivery area: North Nazimabad', $replies[4]);
+        $this->assertStringContainsString('Delivery fee: 180.00 PKR', $replies[4]);
+        $this->assertStringContainsString('Total: 2180.00 PKR', $replies[4]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[5]));
+        $this->assertDatabaseHas('orders', [
+            'tenant_id' => $tenant->id,
+            'subtotal_amount' => '2000.00',
+            'shipping_amount' => '180.00',
+            'total_amount' => '2180.00',
+            'delivery_zone_name' => 'North Nazimabad',
+        ]);
+    }
+
+    public function test_delivery_zone_rejects_out_of_area_address_and_enforces_minimum_order(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-delivery-zone-guard');
+        $tenant->forceFill(['settings' => ['delivery_zones' => [[
+            'name' => 'North Nazimabad',
+            'match_terms' => ['North Nazimabad'],
+            'fee_amount' => '180.00',
+            'minimum_order_amount' => '1200.00',
+            'active' => true,
+        ]]]])->save();
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-zone-guard-start'),
+                $handler->handle($conversation, '1', 'wamid-zone-guard-product'),
+                $handler->handle($conversation, '1', 'wamid-zone-guard-quantity'),
+                $handler->handle($conversation, 'DONE', 'wamid-zone-guard-done'),
+                $handler->handle($conversation, 'House 10, Clifton, Karachi', 'wamid-zone-guard-outside'),
+                $handler->handle($conversation, 'House 10, North Nazimabad, Karachi', 'wamid-zone-guard-minimum'),
+                $handler->handle($conversation, 'BACK', 'wamid-zone-guard-back'),
+            ];
+        });
+
+        $this->assertStringContainsString('does not match our configured delivery areas', strtolower($replies[4]));
+        $this->assertStringContainsString('minimum order of 1200.00', strtolower($replies[5]));
+        $this->assertStringContainsString('Available products:', $replies[6]);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseHas('commerce_order_sessions', [
+            'tenant_id' => $tenant->id,
+            'conversation_id' => $conversation->id,
+            'state' => 'awaiting_product',
+        ]);
+    }
+
     public function test_stock_is_checked_again_at_confirmation_to_prevent_overselling(): void
     {
         [$tenant, $conversation, $product] = $this->retailConversation('commerce-stock-race');
