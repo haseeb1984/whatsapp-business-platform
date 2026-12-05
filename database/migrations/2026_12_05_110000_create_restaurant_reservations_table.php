@@ -15,6 +15,7 @@ return new class extends Migration {
             $table->unsignedSmallInteger('party_size');
             $table->timestampTz('starts_at');
             $table->timestampTz('ends_at');
+            $table->timestampTz('hold_expires_at')->nullable();
             $table->string('status', 24)->default('pending_confirmation');
             $table->string('source', 24)->default('whatsapp');
             $table->string('idempotency_key', 128);
