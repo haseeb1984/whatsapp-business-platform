@@ -108,6 +108,41 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
+            if (app(TenantContext::class)->tenant()->business_type === 'restaurant'
+                && $this->requiresRestaurantReservationHandover($context['inbound']->body)) {
+                $conversation = DB::transaction(function () use ($context): ?Conversation {
+                    $conversation = Conversation::query()->lockForUpdate()->find($context['conversation']->id);
+                    if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
+                        return null;
+                    }
+
+                    ConversationNote::query()->create([
+                        'conversation_id' => $conversation->id,
+                        'created_by_user_id' => null,
+                        'body' => 'Customer requested a restaurant table reservation. Staff must confirm date, time, guest count and table capacity. No reservation was confirmed automatically.',
+                    ]);
+                    $conversation->forceFill([
+                        'automation_state' => 'WAITING_FOR_STAFF',
+                        'handover_requested_at' => now(),
+                        'handover_reason' => 'Restaurant table reservation request — availability confirmation required',
+                    ])->save();
+
+                    return $conversation;
+                });
+
+                if ($conversation) {
+                    app(ConversationNotificationService::class)->handover($conversation->id);
+                    $messenger->sendText(
+                        $conversation,
+                        'I have forwarded your table reservation request to the restaurant team. They must confirm availability before your table is booked; this message is not a confirmed reservation.',
+                        MessageActor::Automation,
+                        $this->inboundMessageId,
+                    );
+                }
+
+                return;
+            }
+
             if (app(TenantContext::class)->tenant()->business_type === 'professional_services'
                 && $this->requiresQuoteHandover($context['inbound']->body)) {
                 $conversation = DB::transaction(function () use ($context): ?Conversation {
@@ -200,6 +235,13 @@ class ProcessBookingConversationReply implements ShouldQueue
             );
         });
     }
+    private function requiresRestaurantReservationHandover(string $message): bool
+    {
+        return preg_match('/\\b(table reservation|reserve a table|book a table|table booking|reserve seats|dine[- ]in reservation|table for \\d+)\\b/iu', $message) === 1
+            || preg_match('/\\b(table reserve karna|table book karna|table chahiye|mez reserve|mez book)\\b/iu', $message) === 1
+            || preg_match('/(ٹیبل ریزرو|میز بک|میز ریزرو|ٹیبل بک)/u', $message) === 1;
+    }
+
     private function requiresQuoteHandover(string $message): bool
     {
         return preg_match('/\\b(quote|quotation|estimate|proposal|tender|rfp|cost estimate|price estimate|project pricing)\\b/i', $message) === 1
