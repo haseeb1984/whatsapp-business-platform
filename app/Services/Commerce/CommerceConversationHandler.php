@@ -416,8 +416,12 @@ class CommerceConversationHandler
 
         $unitPrice = $selectedVariant['price_amount'] ?? $product->price_amount;
         $totalQuantity = $quantity + (int) ($existing?->quantity ?? 0);
-        if ($product->track_inventory && (int) $product->stock_quantity < $totalQuantity) {
-            return 'Only '.$product->stock_quantity.' unit(s) are available; your cart already has '.(int) ($existing?->quantity ?? 0).'. Enter a smaller quantity.';
+        $tracksVariantInventory = ! empty($selectedVariant) && (bool) ($selectedVariant['track_inventory'] ?? false);
+        $availableStock = $tracksVariantInventory
+            ? (int) (collect($product->variants ?? [])->firstWhere('id', $selectedVariant['id'])['stock_quantity'] ?? 0)
+            : (int) ($product->stock_quantity ?? 0);
+        if (($tracksVariantInventory || (empty($selectedVariant) && $product->track_inventory) || (! empty($selectedVariant) && ! $tracksVariantInventory && $product->track_inventory)) && $availableStock < $totalQuantity) {
+            return 'Only '.$availableStock.' unit(s) are available for this selection; your cart already has '.(int) ($existing?->quantity ?? 0).'. Enter a smaller quantity.';
         }
 
         if ($existing && $existing->unit_price_snapshot !== null && (float) $existing->unit_price_snapshot !== (float) $unitPrice) {
