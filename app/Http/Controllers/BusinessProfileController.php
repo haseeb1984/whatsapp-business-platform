@@ -18,6 +18,7 @@ class BusinessProfileController extends Controller
         return Inertia::render('Business/Profile/Edit', [
             'profile' => BusinessProfile::query()->first(),
             'businessType' => app(TenantContext::class)->tenant()->business_type,
+            'deliveryZones' => app(TenantContext::class)->tenant()->settings['delivery_zones'] ?? [],
             'timezones' => timezone_identifiers_list(),
         ]);
     }
@@ -34,22 +35,42 @@ class BusinessProfileController extends Controller
             'address' => ['nullable', 'string', 'max:2000'],
             'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
             'locale' => ['required', 'string', 'max:12', 'regex:/^[a-z]{2}(?:-[A-Z]{2})?$/'],
+            'delivery_zones' => ['nullable', 'array', 'max:30'],
+            'delivery_zones.*.name' => ['required', 'string', 'max:120'],
+            'delivery_zones.*.match_terms' => ['required', 'array', 'min:1', 'max:20'],
+            'delivery_zones.*.match_terms.*' => ['required', 'string', 'max:80'],
+            'delivery_zones.*.fee_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+            'delivery_zones.*.minimum_order_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+            'delivery_zones.*.active' => ['required', 'boolean'],
         ]);
 
         DB::transaction(function () use ($validated): void {
             $profile = BusinessProfile::query()->first();
 
             if ($profile) {
-                $profile->fill(array_diff_key($validated, ['business_type' => true]))->save();
+                $profile->fill(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true]))->save();
             } else {
-                BusinessProfile::query()->create(array_diff_key($validated, ['business_type' => true]));
+                BusinessProfile::query()->create(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true]));
             }
 
             $tenant = app(TenantContext::class)->tenant();
+            $settings = $tenant->settings ?? [];
+            if (in_array($validated['business_type'], ['retail', 'restaurant'], true)) {
+                $settings['delivery_zones'] = collect($validated['delivery_zones'] ?? [])
+                    ->map(fn (array $zone): array => [
+                        'name' => trim($zone['name']),
+                        'match_terms' => collect($zone['match_terms'])->map(fn (string $term): string => trim($term))->filter()->values()->all(),
+                        'fee_amount' => number_format((float) $zone['fee_amount'], 2, '.', ''),
+                        'minimum_order_amount' => number_format((float) $zone['minimum_order_amount'], 2, '.', ''),
+                        'active' => (bool) $zone['active'],
+                    ])->values()->all();
+            }
+
             $tenant->forceFill([
                 'business_type' => $validated['business_type'],
                 'timezone' => $validated['timezone'],
                 'locale' => $validated['locale'],
+                'settings' => $settings,
             ])->save();
         });
 
