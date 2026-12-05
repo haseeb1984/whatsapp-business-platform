@@ -86,7 +86,7 @@ Supported business types:
 - Order lifecycle: received, accepted, preparing, ready, picked up/out for delivery, delivered, rejected/cancelled.
 - Customer status updates, duplicate event protection, kitchen/business notifications and human handover.
 - Food order cancellation rules and refund request routing; no payment claim without a verified payment callback.
-- Restaurant table reservation is a distinct flow from staff/service appointment booking.
+- Restaurant table reservation is a distinct flow from staff/service appointment booking; requests are now handed to staff without falsely confirming a table, while automated table inventory/capacity and slot confirmation remain a gap.
 
 ## Salon / Beauty scenarios
 
@@ -136,7 +136,7 @@ Business type is now selected during registration (with all five supported optio
 The following are present in the current branch or are being covered by the in-progress vertical tests. Anything listed as a gap remains a release blocker for that vertical.
 
 - **Retail:** tenant-scoped product catalogue, inventory-aware cart, address-based checkout, duplicate-delivery protection, stock recheck/deduction, customer order status/cancellation, business order management, one-time stock restoration and return/refund request handover to staff have coverage. Automated returns/refunds, variants, tax/discount/shipping-zone calculations and payment processing remain gaps.
-- **Restaurant:** menu currently reuses tenant products; this branch adds restaurant-specific menu prompts, pickup/delivery selection, pickup without an address, delivery address capture, order fulfillment mode, kitchen-ready/out-for-delivery statuses, customer status updates and manual return/refund escalation. These changes have dedicated tests; final CI is pending. Modifiers/add-ons, allergen controls, time-based menus, table reservations, delivery zones/fees, prep-time estimates, rejection/refunds and payment processing remain gaps.
+- **Restaurant:** menu currently reuses tenant products; this branch adds restaurant-specific menu prompts, pickup/delivery selection, pickup without an address, delivery address capture, order fulfillment mode, kitchen-ready/out-for-delivery statuses, customer status updates and manual return/refund escalation. These changes have dedicated tests; final CI is pending. Modifiers/add-ons, allergen controls, time-based menus, automated table capacity/slot confirmation, menu modifiers/add-ons, allergen controls, time-based menus, delivery zones/fees, prep-time estimates, rejection/refunds and payment processing remain gaps.
 - **Salon / Beauty:** service/staff scheduling, availability, appointment holds, lifecycle, rescheduling, reminders, business hours/holidays and Google Calendar integration have existing tests. Verify salon-specific add-ons, resource/chair constraints, deposits and walk-ins before claiming full salon readiness.
 - **Professional Services:** shared service/consultation appointment workflow, FAQ/knowledge, human handover and calendar integration exist. Lead qualification, quote/proposal lifecycle, project follow-up and meeting-type/location workflows remain gaps.
 - **Clinic:** only the shared service/appointment foundation exists. Privacy-specific access/retention controls, emergency-safe responses, clinical-intent boundaries and secure patient workflows are not yet proven. Clinic must not be marketed as clinically safe or production-ready until those gates pass.
