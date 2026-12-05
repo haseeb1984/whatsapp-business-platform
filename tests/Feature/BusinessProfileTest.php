@@ -48,6 +48,62 @@ class BusinessProfileTest extends TestCase
         ]);
     }
 
+    public function test_retail_and_restaurant_profile_can_configure_delivery_zones_and_fees(): void
+    {
+        [$user, $tenant] = $this->workspace('profile-delivery-zones@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->put('/business/profile', [
+            'business_type' => 'restaurant',
+            'display_name' => 'Karachi Kitchen',
+            'timezone' => 'Asia/Karachi',
+            'locale' => 'en',
+            'delivery_zones' => [
+                [
+                    'name' => 'North Nazimabad',
+                    'match_terms' => ['North Nazimabad', 'Buffer Zone'],
+                    'fee_amount' => '180.00',
+                    'minimum_order_amount' => '1200.00',
+                    'active' => true,
+                ],
+                [
+                    'name' => 'Saddar',
+                    'match_terms' => ['Saddar', 'Regal Chowk'],
+                    'fee_amount' => '120.00',
+                    'minimum_order_amount' => '800.00',
+                    'active' => true,
+                ],
+            ],
+        ])->assertRedirect();
+
+        $zones = $tenant->fresh()->settings['delivery_zones'];
+        $this->assertCount(2, $zones);
+        $this->assertSame('180.00', $zones[0]['fee_amount']);
+        $this->assertSame(['North Nazimabad', 'Buffer Zone'], $zones[0]['match_terms']);
+        $this->assertTrue($zones[0]['active']);
+
+        $this->get('/business/profile')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('deliveryZones.0.name', 'North Nazimabad')
+            ->where('deliveryZones.1.fee_amount', '120.00'));
+    }
+
+    public function test_delivery_zone_names_and_address_terms_must_be_unique(): void
+    {
+        [$user, $tenant] = $this->workspace('profile-delivery-zones-duplicate@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->put('/business/profile', [
+            'business_type' => 'retail',
+            'display_name' => 'Duplicate Zones Shop',
+            'timezone' => 'Asia/Karachi',
+            'locale' => 'en',
+            'delivery_zones' => [
+                ['name' => 'Central', 'match_terms' => ['Saddar'], 'fee_amount' => '100.00', 'minimum_order_amount' => '0.00', 'active' => true],
+                ['name' => 'central', 'match_terms' => ['Garden'], 'fee_amount' => '150.00', 'minimum_order_amount' => '0.00', 'active' => true],
+            ],
+        ])->assertSessionHasErrors('delivery_zones.1.name');
+    }
+
     public function test_profile_records_are_isolated_between_tenants(): void
     {
         [, $tenantA] = $this->workspace('profile-a@example.test');
