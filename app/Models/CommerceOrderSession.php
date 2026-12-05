@@ -14,7 +14,7 @@ class CommerceOrderSession extends Model
 
     protected $fillable = [
         'conversation_id', 'state', 'product_id', 'quantity', 'shipping_address', 'fulfillment_type',
-        'order_id', 'shipping_fee_snapshot', 'delivery_zone_name', 'last_inbound_message_id', 'last_reply', 'expires_at',
+        'order_id', 'shipping_fee_snapshot', 'delivery_zone_name', 'delivery_fee_pending', 'last_inbound_message_id', 'last_reply', 'expires_at',
     ];
 
     protected function casts(): array
@@ -24,6 +24,7 @@ class CommerceOrderSession extends Model
             'last_reply' => 'encrypted',
             'quantity' => 'integer',
             'shipping_fee_snapshot' => 'decimal:2',
+            'delivery_fee_pending' => 'boolean',
             'expires_at' => 'immutable_datetime',
         ];
     }
