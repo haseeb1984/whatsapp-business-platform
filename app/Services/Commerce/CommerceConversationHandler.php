@@ -133,9 +133,9 @@ class CommerceConversationHandler
             $items = CommerceOrderSessionItem::query()
                 ->with('product')
                 ->where('session_id', $s->id)
-                ->orderBy('created_at')
-                ->orderBy('id')
-                ->get();
+                ->get()
+                ->sortBy(fn (CommerceOrderSessionItem $cartItem) => $cartItem->product?->name ?? '')
+                ->values();
             $index = (int) $matches[1] - 1;
             $item = $items->values()->get($index);
             if (! $item) {
