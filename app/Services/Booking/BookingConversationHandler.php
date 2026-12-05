@@ -24,6 +24,11 @@ class BookingConversationHandler
 
     public function handle(Conversation $conversation, string $message, string $inboundMessageId): ?string
     {
+        $businessType = app(TenantContext::class)->tenant()->business_type;
+        if (! in_array($businessType, ['salon_beauty', 'professional_services', 'clinic'], true)) {
+            return null;
+        }
+
         $message = trim($message);
         if ($message === '') {
             return null;
