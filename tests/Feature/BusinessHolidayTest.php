@@ -74,7 +74,7 @@ class BusinessHolidayTest extends TestCase
         $this->post('/business/holidays', [...$payload, 'name' => 'Second holiday on the same date'])->assertRedirect();
         $this->assertDatabaseCount('business_holidays', 2);
         $this->assertDatabaseHas('business_holidays', ['tenant_id' => $tenant->id, 'date' => '2026-12-31', 'name' => 'New Year Eve']);
-        $this->assertDatabaseHas('business_holidays', ['tenant_id' => app(TenantContext::class)->id(), 'date' => '2026-12-31', 'name' => 'Second holiday on the same date']);
+        $this->assertDatabaseHas('business_holidays', ['tenant_id' => $tenant->id, 'date' => '2026-12-31', 'name' => 'Second holiday on the same date']);
     }
 
     public function test_holidays_are_isolated_between_tenants(): void
