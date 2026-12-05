@@ -13,7 +13,7 @@ class CommerceOrderSession extends Model
     use BelongsToTenant;
 
     protected $fillable = [
-        'conversation_id', 'state', 'product_id', 'quantity', 'shipping_address', 'fulfillment_type',
+        'conversation_id', 'state', 'product_id', 'variant_id', 'quantity', 'shipping_address', 'fulfillment_type',
         'order_id', 'shipping_fee_snapshot', 'delivery_zone_name', 'delivery_fee_pending', 'last_inbound_message_id', 'last_reply', 'expires_at',
     ];
 
