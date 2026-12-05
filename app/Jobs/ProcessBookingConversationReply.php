@@ -76,6 +76,36 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
+            if (app(TenantContext::class)->tenant()->business_type === 'clinic'
+                && $this->requiresClinicalHandover($context['inbound']->body)) {
+                $conversation = DB::transaction(function () use ($context): ?Conversation {
+                    $conversation = Conversation::query()->lockForUpdate()->find($context['conversation']->id);
+                    if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
+                        return null;
+                    }
+
+                    $conversation->forceFill([
+                        'automation_state' => 'WAITING_FOR_STAFF',
+                        'handover_requested_at' => now(),
+                        'handover_reason' => 'Clinic safety escalation — staff review required',
+                    ])->save();
+
+                    return $conversation;
+                });
+
+                if ($conversation) {
+                    app(\\App\\Services\\Messaging\\ConversationNotificationService::class)->handover($conversation->id);
+                    $messenger->sendText(
+                        $conversation,
+                        $this->clinicalSafetyReply($context['inbound']->body),
+                        MessageActor::Automation,
+                        $this->inboundMessageId,
+                    );
+                }
+
+                return;
+            }
+
             $reply = $commerce->handle(
                 $context['conversation'],
                 $context['inbound']->body,
@@ -133,4 +163,33 @@ class ProcessBookingConversationReply implements ShouldQueue
             );
         });
     }
+    private function requiresClinicalHandover(string $message): bool
+    {
+        $patterns = [
+            '/\\b(chest pain|difficulty breathing|shortness of breath|cannot breathe|can.t breathe|unconscious|heavy bleeding|severe bleeding|stroke|heart attack|seizure)\\b/i',
+            '/\\b(saans nahi aa rahi|saans lene mein mushkil|seene mein shadeed dard|seene mein dard|behosh|shadeed bleeding)\\b/iu',
+            '/(سانس نہیں آ رہی|سانس لینے میں دشواری|سینے میں شدید درد|بے ہوش|شدید خون بہنا|فالج|دل کا دورہ)/u',
+            '/\\b(symptom|diagnos|medicine|medication|prescription|dosage|dose|test result|lab report|treatment advice|blood pressure|blood sugar)\\b/i',
+            '/\\b(what should i take|which medicine|can i take|meri dawa|kaunsi dawa|dawai bata|ilaj bata|report samjha)\\b/iu',
+            '/(علامات|تشخیص|دوا بتائیں|کون سی دوا|نسخہ|ٹیسٹ رپورٹ|علاج بتائیں|بلڈ پریشر|شوگر لیول)/u',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $message) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function clinicalSafetyReply(string $message): string
+    {
+        if (preg_match('/\\b(chest pain|difficulty breathing|shortness of breath|cannot breathe|can.t breathe|unconscious|heavy bleeding|severe bleeding|stroke|heart attack|seizure)\\b|سانس نہیں آ رہی|سینے میں شدید درد|بے ہوش|شدید خون بہنا/iu', $message) === 1) {
+            return 'This may need urgent medical attention. Please contact your local emergency services or go to the nearest emergency department now; do not wait for a WhatsApp reply. I have asked the clinic team to review this conversation.';
+        }
+
+        return 'I cannot provide a diagnosis, treatment or medication advice here. Please avoid sharing medical records or sensitive health details in this chat. I have asked the clinic team to assist you through its approved process.';
+    }
+
 }
