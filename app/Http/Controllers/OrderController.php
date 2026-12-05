@@ -33,6 +33,7 @@ class OrderController extends Controller
                     'shipping_address' => $order->shipping_address,
                     'fulfillment_type' => $order->fulfillment_type,
                     'delivery_zone_name' => $order->delivery_zone_name,
+                    'delivery_fee_pending' => $order->delivery_fee_pending,
                     'customer_note' => $order->customer_note,
                     'placed_at' => $order->placed_at?->toIso8601String(),
                     'items' => $order->items->map(fn ($item) => [
