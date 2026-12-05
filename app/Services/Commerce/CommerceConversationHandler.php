@@ -111,6 +111,7 @@ class CommerceConversationHandler
 
             $reply = match ($session->state) {
                 'awaiting_product' => $this->chooseProduct($session,$message),
+                'awaiting_variant' => $this->chooseVariant($session, $message),
                 'awaiting_quantity' => $this->chooseQuantity($session,$message),
                 'awaiting_modifiers' => $this->chooseModifiers($session,$message),
                 'awaiting_address' => $this->saveAddress($session,$message),
@@ -179,7 +180,7 @@ class CommerceConversationHandler
                 return 'Please select at least one item before continuing.';
             }
 
-            $s->forceFill(['product_id' => null, 'quantity' => null])->save();
+            $s->forceFill(['product_id' => null, 'variant_id' => null, 'quantity' => null])->save();
             if (app(TenantContext::class)->tenant()->business_type === 'restaurant') {
                 $s->forceFill(['state' => 'awaiting_fulfillment'])->save();
                 return 'Would you like pickup or delivery? Reply PICKUP or DELIVERY.';
@@ -207,7 +208,7 @@ class CommerceConversationHandler
             $isRestaurant = app(TenantContext::class)->tenant()->business_type === 'restaurant';
             $lines = [$isRestaurant ? 'Available menu items:' : 'Available products:'];
             foreach ($products as $i => $product) {
-                $lines[] = ($i + 1).'. '.$product->name.' — '.$product->price_amount.' '.$product->currency.(! empty($product->modifiers) ? ' (custom add-ons available)' : '').(! empty($product->allergen_notes) ? ' | Allergen info: '.$product->allergen_notes : '');
+                $lines[] = ($i + 1).'. '.$product->name.' — '.$product->price_amount.' '.$product->currency.(! empty($product->modifiers) ? ' (custom add-ons available)' : '').(! empty($product->variants) ? ' (variants available)' : '').(! empty($product->allergen_notes) ? ' | Allergen info: '.$product->allergen_notes : '');
             }
             $cart = $this->cartSummary($s);
             if ($cart !== '') {
@@ -224,9 +225,51 @@ class CommerceConversationHandler
             return 'Items with different currencies cannot be combined. Please choose a '.$currency.' item.';
         }
 
-        $s->forceFill(['state' => 'awaiting_quantity', 'product_id' => $product->id])->save();
+        $variants = collect($product->variants ?? [])->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false))->values();
+        if ($variants->isNotEmpty()) {
+            $s->forceFill(['state' => 'awaiting_variant', 'product_id' => $product->id, 'variant_id' => null])->save();
+
+            return $this->variantPrompt($product, $variants);
+        }
+
+        $s->forceFill(['state' => 'awaiting_quantity', 'product_id' => $product->id, 'variant_id' => null])->save();
 
         return 'You selected '.$product->name.' ('.$product->price_amount.' '.$product->currency.').'.(! empty($product->allergen_notes) ? ' Menu allergen information: '.$product->allergen_notes.'.' : '').' How many would you like?';
+    }
+
+    private function variantPrompt(Product $product, $variants): string
+    {
+        $lines = ['Choose an option for '.$product->name.':'];
+        foreach ($variants as $index => $variant) {
+            $lines[] = ($index + 1).'. '.$variant['name'].' — '.$variant['price_amount'].' '.$product->currency;
+        }
+        $lines[] = 'Reply with the option number.';
+
+        return implode("\\n", $lines);
+    }
+
+    private function chooseVariant(CommerceOrderSession $session, string $message): string
+    {
+        $product = Product::query()->where('active', true)->find($session->product_id);
+        if (! $product) {
+            $session->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'variant_id' => null])->save();
+
+            return 'That product is no longer available. Please choose another product.';
+        }
+
+        $variants = collect($product->variants ?? [])->filter(fn (array $variant): bool => (bool) ($variant['active'] ?? false))->values();
+        $index = $this->choiceIndex($message, $variants->count());
+        if ($index === null) {
+            return $this->variantPrompt($product, $variants);
+        }
+
+        $variant = $variants->get($index);
+        $session->forceFill([
+            'state' => 'awaiting_quantity',
+            'variant_id' => $variant['id'],
+        ])->save();
+
+        return 'You selected '.$product->name.' — '.$variant['name'].' ('.$variant['price_amount'].' '.$product->currency.'). How many would you like?';
     }
 
     private function chooseQuantity(CommerceOrderSession $s, string $m): string
