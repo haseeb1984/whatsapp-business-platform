@@ -16,6 +16,8 @@ class BusinessHolidayController extends Controller
         return Inertia::render('Business/Holidays/Index', [
             'holidays' => BusinessHoliday::query()
                 ->orderBy('date')
+                ->orderBy('created_at')
+                ->orderBy('id')
                 ->get()
                 ->map(fn (BusinessHoliday $holiday): array => [
                     'id' => $holiday->id,
