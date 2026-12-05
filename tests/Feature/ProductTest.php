@@ -102,6 +102,32 @@ class ProductTest extends TestCase
         ]])->assertSessionHasErrors('variants.1.name');
     }
 
+    public function test_product_update_rejects_duplicate_variant_identifiers(): void
+    {
+        [$user, $tenant] = $this->workspace('products-duplicate-variant-ids@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $payload = $this->attributes('Variant Identifier Test') + [
+            'variants' => [
+                ['name' => 'Small', 'price_amount' => '900.00', 'active' => true],
+                ['name' => 'Large', 'price_amount' => '1100.00', 'active' => true],
+            ],
+        ];
+        $this->post('/business/products', $payload)->assertRedirect();
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $variantId = $product->variants[0]['id'];
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'variants' => [
+            ['id' => $variantId, 'name' => 'Small', 'price_amount' => '900.00', 'active' => true],
+            ['id' => $variantId, 'name' => 'Large', 'price_amount' => '1100.00', 'active' => true],
+        ]])->assertSessionHasErrors('variants.1.id');
+
+        $unchanged = TenantContext::runForTenant($tenant->id, fn () => $product->fresh());
+        $this->assertCount(2, $unchanged->variants);
+        $this->assertSame('Small', $unchanged->variants[0]['name']);
+        $this->assertSame('Large', $unchanged->variants[1]['name']);
+    }
+
     public function test_products_are_isolated_between_tenants_and_foreign_products_are_not_mutable(): void
     {
         [$userA, $tenantA] = $this->workspace('products-a@example.test');
