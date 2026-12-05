@@ -165,6 +165,7 @@ Review `docs/BUSINESS-VERTICAL-SCENARIO-MATRIX.md` before any release. A service
 - [ ] Execute the vertical's primary customer journey and its invalid-input, cancellation, idempotency, concurrency, tenant-isolation, provider-failure and human-handover cases.
 - [ ] Verify business-local opening hours, one-time closures, annual recurring holidays, multiple same-date holiday records and special-hours precedence.
 - [ ] Verify retail and restaurant commerce independently; do not treat product catalogue tests as proof of menu modifiers, dine-in, table reservations, delivery zones or returns/refunds.
+- [ ] Verify restaurant flat add-on selection, invalid option rejection, modifier/base-price snapshot totals, stale-price refusal, pickup versus delivery and order-history snapshots. Explicitly disclose unsupported sizes/variants, grouped modifier rules, per-modifier stock, allergens, table capacity, delivery zones and automated refunds.
 - [ ] Verify salon and professional-services booking independently; do not treat generic appointment tests as proof of quotations, resources/chairs, deposits or walk-ins.
 - [ ] Verify clinic staff can only access assigned patient conversations, appointments and patient-picker entries; managers/admins have documented supervisory access.
 - [ ] Clinic remains disabled for production onboarding until sensitive-data minimization, privacy-specific role access/retention and clinical safety boundaries are independently reviewed and accepted.
