@@ -331,7 +331,13 @@ class CommerceConversationHandler
     {
         $choice = mb_strtolower(trim($message));
         if (in_array($choice, ['pickup', 'pick up', 'collect', 'collection'], true)) {
-            $s->forceFill(['fulfillment_type' => 'pickup', 'shipping_address' => null, 'state' => 'awaiting_confirmation'])->save();
+            $s->forceFill([
+                'fulfillment_type' => 'pickup',
+                'shipping_address' => null,
+                'shipping_fee_snapshot' => '0.00',
+                'delivery_zone_name' => null,
+                'state' => 'awaiting_confirmation',
+            ])->save();
             return $this->confirmationSummary($s, null);
         }
         if (in_array($choice, ['delivery', 'deliver'], true)) {
@@ -342,23 +348,96 @@ class CommerceConversationHandler
         return 'Please choose one option: PICKUP or DELIVERY.';
     }
 
-    private function saveAddress(CommerceOrderSession $s,string $m): string
+    private function saveAddress(CommerceOrderSession $s, string $message): string
     {
-        if(mb_strlen($m)<8||mb_strlen($m)>1000) return 'Please send a complete delivery address between 8 and 1000 characters.';
-        $items=CommerceOrderSessionItem::query()->with('product')->where('session_id',$s->id)->get();
-        if($items->isEmpty()||$items->contains(fn($i)=>!$i->product||!$i->product->active)) {
-            $s->forceFill(['state'=>'awaiting_product'])->save();
+        $choice = mb_strtoupper(trim($message));
+        if (in_array($choice, ['BACK', 'ADD ITEMS', 'ADD MORE'], true)) {
+            $s->forceFill(['state' => 'awaiting_product', 'product_id' => null, 'quantity' => null])->save();
+
+            return $this->chooseProduct($s, '');
+        }
+
+        if (mb_strlen($message) < 8 || mb_strlen($message) > 1000) {
+            return 'Please send a complete delivery address between 8 and 1000 characters, or reply BACK to add items.';
+        }
+
+        $items = CommerceOrderSessionItem::query()->with('product')->where('session_id', $s->id)->get();
+        if ($items->isEmpty() || $items->contains(fn ($item) => ! $item->product || ! $item->product->active)) {
+            $s->forceFill(['state' => 'awaiting_product'])->save();
+
             return 'A product in your cart is no longer available. Please review your cart.';
         }
-        $s->forceFill(['state'=>'awaiting_confirmation','shipping_address'=>$m,'fulfillment_type'=>'delivery'])->save();
-        return $this->confirmationSummary($s, $m);
+
+        $zoneResult = $this->resolveDeliveryZone($message);
+        if (isset($zoneResult['error'])) {
+            return $zoneResult['error'];
+        }
+
+        $subtotal = $items->sum(fn ($item) => $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity);
+        if (isset($zoneResult['minimum_order_amount']) && $subtotal < (float) $zoneResult['minimum_order_amount']) {
+            return 'Delivery in '.$zoneResult['name'].' requires a minimum order of '.number_format((float) $zoneResult['minimum_order_amount'], 2, '.', '').' '.$items->first()->product->currency.'. Your current subtotal is '.number_format($subtotal, 2, '.', '').'. Reply BACK to add more items.';
+        }
+
+        $s->forceFill([
+            'state' => 'awaiting_confirmation',
+            'shipping_address' => $message,
+            'fulfillment_type' => 'delivery',
+            'shipping_fee_snapshot' => $zoneResult['fee_amount'] ?? '0.00',
+            'delivery_zone_name' => $zoneResult['name'] ?? null,
+        ])->save();
+
+        return $this->confirmationSummary($s, $message);
+    }
+
+    private function resolveDeliveryZone(string $address): array
+    {
+        $settings = app(TenantContext::class)->tenant()->settings ?? [];
+        $allZones = collect($settings['delivery_zones'] ?? []);
+        if ($allZones->isEmpty()) {
+            return ['fee_amount' => '0.00', 'name' => null];
+        }
+
+        $activeZones = $allZones->filter(fn (array $zone): bool => (bool) ($zone['active'] ?? false));
+        if ($activeZones->isEmpty()) {
+            return ['error' => 'Delivery is currently unavailable because no delivery areas are active. Please contact the business team.'];
+        }
+
+        $matches = [];
+        foreach ($activeZones as $zone) {
+            foreach ($zone['match_terms'] ?? [] as $term) {
+                $term = trim((string) $term);
+                if ($term !== '' && mb_stripos($address, $term) !== false) {
+                    $matches[] = ['zone' => $zone, 'term_length' => mb_strlen($term)];
+                }
+            }
+        }
+
+        if ($matches === []) {
+            return ['error' => 'This address does not match our configured delivery areas. Please check the area name or contact the business team.'];
+        }
+
+        $longest = max(array_column($matches, 'term_length'));
+        $bestMatches = collect($matches)->where('term_length', $longest)->pluck('zone')->unique('name')->values();
+        if ($bestMatches->count() !== 1) {
+            return ['error' => 'Your address matches more than one delivery area. Please include a more specific neighborhood or landmark so the team can verify the correct fee.'];
+        }
+
+        $zone = $bestMatches->first();
+
+        return [
+            'name' => $zone['name'],
+            'fee_amount' => number_format((float) $zone['fee_amount'], 2, '.', ''),
+            'minimum_order_amount' => number_format((float) ($zone['minimum_order_amount'] ?? 0), 2, '.', ''),
+        ];
     }
 
     private function confirmationSummary(CommerceOrderSession $s, ?string $address): string
     {
         $items = CommerceOrderSessionItem::query()->with('product')->where('session_id', $s->id)->get();
         $currency = $items->first()?->product?->currency ?? 'PKR';
-        $total = $items->sum(fn ($item) => $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity);
+        $subtotal = $items->sum(fn ($item) => $this->modifierUnitPrice($item->product, $item->selected_modifiers ?? [], $item->unit_price_snapshot) * (int) $item->quantity);
+        $shippingFee = (float) ($s->shipping_fee_snapshot ?? 0);
+        $total = $subtotal + $shippingFee;
         $lines = $items->map(function ($item) use ($currency): string {
             $modifierNames = collect($item->selected_modifiers ?? [])->pluck('name')->filter()->implode(', ');
             $label = $item->product->name.' x '.$item->quantity.($modifierNames !== '' ? ' ('.$modifierNames.')' : '');
@@ -369,7 +448,16 @@ class CommerceConversationHandler
         $mode = $s->fulfillment_type === 'pickup' ? 'Pickup' : 'Delivery';
         $addressLine = $address ? "\nDelivery address: {$address}" : '';
 
-        return "Please confirm your order:\n".implode("\n", $lines)."\nSubtotal: ".number_format($total, 2, '.', '')." {$currency}\nFulfilment: {$mode}{$addressLine}\nReply YES to place this order or NO to cancel.";
+        $deliveryLine = $mode === 'Pickup'
+            ? "Delivery fee: 0.00 {$currency}"
+            : ($s->delivery_zone_name
+                ? 'Delivery area: '.$s->delivery_zone_name."\nDelivery fee: ".number_format($shippingFee, 2, '.', '')." {$currency}"
+                : "Delivery fee: to be confirmed by the business");
+        $totalLine = $mode === 'Pickup' || $s->delivery_zone_name
+            ? "\nTotal: ".number_format($total, 2, '.', '')." {$currency}"
+            : "\nTotal before delivery fee: ".number_format($subtotal, 2, '.', '')." {$currency}";
+
+        return "Please confirm your order:\n".implode("\n", $lines)."\nSubtotal: ".number_format($subtotal, 2, '.', '')." {$currency}\n{$deliveryLine}{$totalLine}\nFulfilment: {$mode}{$addressLine}\nReply YES to place this order or NO to cancel.";
     }
 
     private function confirmOrder(Conversation $c,CommerceOrderSession $s,string $m): string
