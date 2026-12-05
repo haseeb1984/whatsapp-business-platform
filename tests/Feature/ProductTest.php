@@ -44,6 +44,32 @@ class ProductTest extends TestCase
         $this->assertDatabaseMissing('products', ['id' => $product->id]);
     }
 
+    public function test_business_admin_can_manage_priced_product_modifiers_with_validation(): void
+    {
+        [$user, $tenant] = $this->workspace('products-modifiers@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $payload = $this->attributes('Build Your Own Bowl') + [
+            'modifiers' => [
+                ['name' => 'Extra avocado', 'price_delta' => '120.00'],
+                ['name' => 'Extra protein', 'price_delta' => '250.00'],
+            ],
+        ];
+        $this->post('/business/products', $payload)->assertRedirect();
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $this->assertSame('Extra avocado', $product->modifiers[0]['name']);
+        $this->assertSame('250.00', $product->modifiers[1]['price_delta']);
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'modifiers' => [
+            ['name' => 'Invalid negative extra', 'price_delta' => '-10.00'],
+        ]])->assertSessionHasErrors('modifiers.0.price_delta');
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'modifiers' => [
+            ['name' => 'Extra avocado', 'price_delta' => '150.00'],
+        ]])->assertRedirect();
+        $this->assertSame('150.00', TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->modifiers[0]['price_delta']));
+    }
+
     public function test_products_are_isolated_between_tenants_and_foreign_products_are_not_mutable(): void
     {
         [$userA, $tenantA] = $this->workspace('products-a@example.test');
