@@ -160,18 +160,33 @@ class BusinessIntentRouter
         if ($isToday || $isTomorrow) {
             $date = $isTomorrow ? $today->addDay() : $today;
             $label = $this->copy($language, $isTomorrow ? 'Tomorrow' : 'Today', $isTomorrow ? 'کل' : 'آج', $isTomorrow ? 'Kal' : 'Aaj');
-            $holiday = BusinessHoliday::query()->whereDate('date', $date->toDateString())->first();
+            $holidays = BusinessHoliday::query()
+                ->whereDate('date', $date->toDateString())
+                ->orderBy('created_at')
+                ->orderBy('id')
+                ->get();
+            $closedHolidays = $holidays->where('is_closed', true);
+            if ($closedHolidays->isNotEmpty()) {
+                $names = $closedHolidays->pluck('name')->filter()->unique()->implode(', ');
+                $suffix = $names !== ''
+                    ? $this->copy($language, ' for '.$names, '، '.$names.' کی وجہ سے', '، '.$names.' ki wajah se')
+                    : '';
+                $englishLabel = $language === 'en' ? mb_strtolower($label) : $label;
+
+                return new BusinessIntentResult('answered', $this->copy(
+                    $language,
+                    'We are closed '.$englishLabel.$suffix.'.',
+                    $label.' چھٹی ہے'.$suffix.'۔',
+                    $label.' chhutti hai'.$suffix.'.',
+                ), $isTomorrow ? 'tomorrow_hours' : 'today_hours');
+            }
+
+            $holiday = $holidays->first(fn (BusinessHoliday $entry): bool => ! $entry->is_closed && $entry->opens_at && $entry->closes_at);
             if ($holiday) {
-                if ($holiday->is_closed) {
-                    $suffix = $holiday->name ? $this->copy($language, ' for '.$holiday->name, '، '.$holiday->name.' کی وجہ سے', '، '.$holiday->name.' ki wajah se') : '';
-                    $englishLabel = $language === 'en' ? mb_strtolower($label) : $label;
-                    return new BusinessIntentResult('answered', $this->copy($language, 'We are closed '.$englishLabel.$suffix.'.', $label.' چھٹی ہے'.$suffix.'۔', $label.' chhutti hai'.$suffix.'.'), $isTomorrow ? 'tomorrow_hours' : 'today_hours');
-                }
-                if ($holiday->opens_at && $holiday->closes_at) {
-                    $hours = substr((string) $holiday->opens_at, 0, 5).'–'.substr((string) $holiday->closes_at, 0, 5);
-                    $answer = $this->copy($language, $label.'’s hours'.($holiday->name ? ' ('.$holiday->name.')' : '').' are '.$hours.' '.$timezone.'.', $label.' کے اوقات '.$hours.' ہیں۔ ٹائم زون: '.$timezone.'۔', $label.' ke auqat '.$hours.' hain. Timezone: '.$timezone.'.');
-                    return new BusinessIntentResult('answered', $answer, $isTomorrow ? 'tomorrow_hours' : 'today_hours');
-                }
+                $hours = substr((string) $holiday->opens_at, 0, 5).'–'.substr((string) $holiday->closes_at, 0, 5);
+                $answer = $this->copy($language, $label.'’s hours'.($holiday->name ? ' ('.$holiday->name.')' : '').' are '.$hours.' '.$timezone.'.', $label.' کے اوقات '.$hours.' ہیں۔ ٹائم زون: '.$timezone.'۔', $label.' ke auqat '.$hours.' hain. Timezone: '.$timezone.'.');
+
+                return new BusinessIntentResult('answered', $answer, $isTomorrow ? 'tomorrow_hours' : 'today_hours');
             }
 
             $hours = BusinessHour::query()->where('weekday', $date->dayOfWeekIso - 1)->first();
