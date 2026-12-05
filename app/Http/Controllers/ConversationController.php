@@ -105,7 +105,7 @@ class ConversationController extends Controller
             'notes' => $conversation->notes->map(fn (ConversationNote $note): array => [
                 'id' => $note->id,
                 'body' => $note->body,
-                'author' => $note->author?->name ?? 'Former user',
+                'author' => $note->created_by_user_id === null ? 'Automation' : ($note->author?->name ?? 'Former user'),
                 'created_at' => $note->created_at?->toIso8601String(),
             ])->all(),
             'team_members' => $teamMembers,
