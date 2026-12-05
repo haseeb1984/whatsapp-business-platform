@@ -283,16 +283,18 @@ class OrderManagementTest extends TestCase
         [$userA, $tenantA] = $this->workspace('orders-a@example.test');
         [, $tenantB] = $this->workspace('orders-b@example.test');
         $foreign = TenantContext::runForTenant($tenantB->id, fn () => Order::query()->create([
-            'order_number' => 'ORD-B-0001', 'status' => 'pending', 'total_amount' => '100.00', 'currency' => 'PKR',
+            'order_number' => 'ORD-B-0001', 'status' => 'pending', 'total_amount' => '100.00', 'currency' => 'PKR', 'fulfillment_type' => 'delivery', 'delivery_fee_pending' => true,
         ]));
         $this->actingAs($userA)->withSession(['current_tenant_id' => $tenantA->id]);
         $this->get('/business/orders')->assertOk()->assertInertia(fn ($page) => $page->has('orders', 0));
         $this->patch('/business/orders/'.$foreign->id.'/status', ['status' => 'cancelled'])->assertNotFound();
+        $this->patch('/business/orders/'.$foreign->id.'/delivery-fee', ['shipping_amount' => '100.00'])->assertNotFound();
         $this->assertDatabaseHas('orders', ['id' => $foreign->id, 'tenant_id' => $tenantB->id, 'status' => 'pending']);
 
         [$staff, $staffTenant] = $this->workspace('orders-staff@example.test', 'staff');
         $this->actingAs($staff)->withSession(['current_tenant_id' => $staffTenant->id])
             ->get('/business/orders')->assertForbidden();
+        $this->patch('/business/orders/'.$foreign->id.'/delivery-fee', ['shipping_amount' => '100.00'])->assertForbidden();
     }
 
     public function test_cancelling_a_retail_order_restores_only_deducted_stock_once(): void
