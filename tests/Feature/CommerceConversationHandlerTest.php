@@ -615,6 +615,34 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'stock_quantity' => 10]);
     }
 
+    public function test_restaurant_table_reservation_request_is_handed_to_staff_without_false_confirmation(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('restaurant-table-request', 'restaurant');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'I would like to reserve a table for 4 tonight', 'wamid-table-request'));
+
+        $this->assertStringContainsString('not reserved yet', strtolower($reply));
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+            'handover_reason' => 'Restaurant table reservation request — staff confirmation required',
+        ]);
+        $note = TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->firstOrFail());
+        $this->assertStringContainsString('actual table capacity', $note->body);
+        $this->assertStringContainsString('I would like to reserve a table for 4 tonight', $note->body);
+        $this->assertDatabaseCount('orders', 0);
+
+        $duplicateReply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'I would like to reserve a table for 4 tonight', 'wamid-table-request'));
+        $this->assertSame($reply, $duplicateReply);
+        $this->assertSame(1, TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->count()));
+    }
+
     public function test_restaurant_allergen_question_is_handed_to_staff_without_claiming_food_is_safe(): void
     {
         [$tenant, $conversation, $product] = $this->retailConversation('restaurant-allergen-handover', 'restaurant');
