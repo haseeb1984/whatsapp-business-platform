@@ -123,9 +123,9 @@ Supported business types:
 
 The current baseline has a shared product/order model and a separate service/appointment model. Do not treat this as proof that all vertical scenarios above are implemented.
 
-- Restaurant menu browsing currently reuses the tenant product catalogue concept; restaurant ordering has a dedicated conversation path and tests. Flat paid add-ons, allergen notes with staff escalation, pickup/delivery selection and manual dine-in/table handover exist, but product sizes, grouped modifiers, automated table booking, kitchen workflow and delivery-zone calculations remain incomplete.
-- A generic shipping-address checkout is not proof of delivery-zone coverage; delivery fees, minimums and area eligibility require dedicated implementation/verification.
-- Retail variants, taxes/discounts, shipping calculations, returns/refunds and payment collection require dedicated implementation/verification.
+- Restaurant menu browsing currently reuses the tenant product catalogue concept; restaurant ordering has a dedicated conversation path and tests. Flat paid add-ons, allergen notes with staff escalation, pickup/delivery selection, tenant-configured delivery fee/minimum rules and manual dine-in/table handover exist, but product sizes, grouped modifiers, automated table booking and kitchen workflow remain incomplete.
+- Delivery zones currently use tenant-configured address keywords (most-specific match wins) rather than geocoding or postal-code validation. If no zones are configured, delivery availability/fees are explicitly left for manual business confirmation.
+- Retail variants, taxes/discounts, automated returns/refunds and payment collection require dedicated implementation/verification. Delivery fee/minimum rules have been added, but address keyword matching must be tested against each business's real service areas.
 - Salon and professional-services appointment workflows share services/staff/availability/Google Calendar; vertical-specific onboarding and customer language still require verification.
 - Clinic must use privacy-safe appointment/enquiry workflows. Clinical advice, triage, patient records and prescriptions are out of scope unless explicitly designed and independently reviewed.
 - A business-type label or dashboard count is not evidence that a complete vertical workflow exists.
