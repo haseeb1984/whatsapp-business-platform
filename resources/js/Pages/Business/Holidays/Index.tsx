@@ -71,7 +71,7 @@ export default function BusinessHolidays() {
                         </li>)}
                     </ul>}
                 </section>
-                <p className="mt-4 text-xs text-slate-500">Special hours apply to one date only. Weekly hours remain unchanged. Overnight special hours are not supported.</p>
+                <p className="mt-4 text-xs text-slate-500">Special hours apply to the selected date, or the same month/day every year when recurrence is enabled. Weekly hours remain unchanged. Overnight special hours are not supported.</p>
             </div>
         </main>
     );
