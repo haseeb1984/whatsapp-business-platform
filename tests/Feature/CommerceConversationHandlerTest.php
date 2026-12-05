@@ -140,6 +140,45 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseHas('orders',['tenant_id'=>$tenant->id,'subtotal_amount'=>'3500.00']);
     }
 
+    public function test_customer_can_remove_a_cart_line_before_confirming_the_order(): void
+    {
+        [$tenant, $conversation, $first] = $this->retailConversation('commerce-remove-cart-line');
+        $second = TenantContext::runForTenant($tenant->id, fn () => Product::query()->create([
+            'sku' => 'SKU-REMOVE-SECOND',
+            'name' => 'Zulu Second Product',
+            'price_amount' => '500.00',
+            'currency' => 'PKR',
+            'track_inventory' => true,
+            'stock_quantity' => 5,
+            'active' => true,
+        ]));
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-remove-cart-start'),
+                $handler->handle($conversation, '1', 'wamid-remove-cart-first'),
+                $handler->handle($conversation, '2', 'wamid-remove-cart-first-qty'),
+                $handler->handle($conversation, '2', 'wamid-remove-cart-second'),
+                $handler->handle($conversation, '1', 'wamid-remove-cart-second-qty'),
+                $handler->handle($conversation, 'REMOVE 1', 'wamid-remove-cart-remove'),
+                $handler->handle($conversation, 'DONE', 'wamid-remove-cart-done'),
+                $handler->handle($conversation, 'House 30, Karachi', 'wamid-remove-cart-address'),
+                $handler->handle($conversation, 'YES', 'wamid-remove-cart-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Removed Test Product', $replies[5]);
+        $this->assertStringContainsString('1. Zulu Second Product x 1', $replies[5]);
+        $this->assertStringContainsString('Subtotal: 500.00 PKR', $replies[7]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[8]));
+        $this->assertDatabaseCount('order_items', 1);
+        $this->assertDatabaseHas('order_items', ['tenant_id' => $tenant->id, 'product_id' => $second->id, 'quantity' => 1]);
+        $this->assertDatabaseHas('products', ['id' => $first->id, 'stock_quantity' => 10]);
+        $this->assertDatabaseHas('products', ['id' => $second->id, 'stock_quantity' => 4]);
+    }
+
     public function test_stock_is_checked_again_at_confirmation_to_prevent_overselling(): void
     {
         [$tenant, $conversation, $product] = $this->retailConversation('commerce-stock-race');
