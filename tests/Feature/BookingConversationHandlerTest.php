@@ -145,6 +145,26 @@ class BookingConversationHandlerTest extends TestCase
         $this->assertSame($tenant->id, $session->tenant_id);
     }
 
+    public function test_all_appointment_led_verticals_can_start_their_booking_workflow(): void
+    {
+        foreach (['salon_beauty', 'professional_services', 'clinic'] as $businessType) {
+            [$tenant, $conversation] = $this->conversation('booking-supported-'.$businessType, $businessType);
+
+            $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+                $conversation,
+                'I want to book an appointment',
+                'wamid-booking-supported-'.$businessType,
+            ));
+
+            $this->assertStringContainsString('which service would you like to book', strtolower($reply));
+            TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseHas('conversation_booking_sessions', [
+                'tenant_id' => $tenant->id,
+                'conversation_id' => $conversation->id,
+                'state' => 'awaiting_service',
+            ]));
+        }
+    }
+
     public function test_retail_and_restaurant_messages_do_not_enter_staff_appointment_booking_flow(): void
     {
         foreach (['retail', 'restaurant'] as $businessType) {
