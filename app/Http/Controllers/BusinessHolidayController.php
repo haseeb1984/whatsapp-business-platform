@@ -23,6 +23,7 @@ class BusinessHolidayController extends Controller
                     'id' => $holiday->id,
                     'date' => $holiday->date->format('Y-m-d'),
                     'name' => $holiday->name,
+                    'recurs_annually' => $holiday->recurs_annually,
                     'is_closed' => $holiday->is_closed,
                     'opens_at' => $holiday->opens_at ? substr((string) $holiday->opens_at, 0, 5) : null,
                     'closes_at' => $holiday->closes_at ? substr((string) $holiday->closes_at, 0, 5) : null,
@@ -58,6 +59,7 @@ class BusinessHolidayController extends Controller
         $validator = validator($request->all(), [
             'date' => ['required', 'date_format:Y-m-d'],
             'name' => ['required', 'string', 'max:160'],
+            'recurs_annually' => ['sometimes', 'boolean'],
             'is_closed' => ['required', 'boolean'],
             'opens_at' => ['nullable', 'required_if:is_closed,false', 'date_format:H:i'],
             'closes_at' => ['nullable', 'required_if:is_closed,false', 'date_format:H:i'],
@@ -76,6 +78,7 @@ class BusinessHolidayController extends Controller
         });
 
         $data = $validator->validate();
+        $data['recurs_annually'] = (bool) ($data['recurs_annually'] ?? false);
         if ($data['is_closed']) {
             $data['opens_at'] = null;
             $data['closes_at'] = null;
