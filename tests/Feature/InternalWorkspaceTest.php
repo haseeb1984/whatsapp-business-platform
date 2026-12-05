@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Product;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Str;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -219,6 +221,38 @@ class InternalWorkspaceTest extends TestCase
 
         $this->actingAs($owner)->get('/dashboard')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Dashboard'));
+    }
+
+    public function test_internal_workspace_business_admin_can_use_the_same_tenant_scoped_product_workflow(): void
+    {
+        $owner = $this->user('junction-owner@example.test');
+        $workspace = $this->internalWorkspace();
+        $workspace->users()->attach($owner->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $this->actingAs($owner)->withSession(['current_tenant_id' => $workspace->id])
+            ->post('/business/products', [
+                'sku' => 'JUNC-WA-001',
+                'name' => 'Junction WA Subscription',
+                'category' => 'Software',
+                'description' => 'Platform subscription product',
+                'price_amount' => '5000.00',
+                'currency' => 'PKR',
+                'track_inventory' => false,
+                'stock_quantity' => null,
+                'low_stock_threshold' => 0,
+                'active' => true,
+            ])->assertRedirect();
+
+        $product = TenantContext::runForTenant($workspace->id, fn () => Product::query()->firstOrFail());
+
+        $this->assertSame($workspace->id, $product->tenant_id);
+        $this->assertSame('Junction WA Subscription', $product->name);
+        $this->assertFalse($product->track_inventory);
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'tenant_id' => $workspace->id,
+            'sku' => 'JUNC-WA-001',
+        ]);
     }
 
     private function internalWorkspace(): Tenant
