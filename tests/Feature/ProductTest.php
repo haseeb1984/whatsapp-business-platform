@@ -178,6 +178,17 @@ class ProductTest extends TestCase
                 ['name' => 'Large', 'price_delta' => '200.00'],
             ],
         ]]])->assertSessionHasErrors('modifiers.0.max_select');
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'modifiers' => [[
+            'name' => 'Size',
+            'required' => true,
+            'min_select' => 0,
+            'max_select' => 1,
+            'options' => [
+                ['name' => 'Regular', 'price_delta' => '0.00'],
+                ['name' => 'Large', 'price_delta' => '200.00'],
+            ],
+        ]]])->assertSessionHasErrors('modifiers.0.max_select');
     }
 
     public function test_product_update_rejects_duplicate_variant_identifiers(): void
