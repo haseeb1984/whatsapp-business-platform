@@ -48,6 +48,17 @@ class BusinessVerticalAccessTest extends TestCase
         $this->get('/business/orders')->assertNotFound();
     }
 
+    public function test_professional_services_workspace_exposes_appointments_not_commerce(): void
+    {
+        [$user, $tenant] = $this->workspace('professional_services');
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->get('/business/services')->assertOk();
+        $this->get('/business/appointments')->assertOk();
+        $this->get('/business/products')->assertNotFound();
+        $this->get('/business/orders')->assertNotFound();
+    }
+
     public function test_clinic_workspace_exposes_clinical_service_appointments_not_commerce(): void
     {
         [$user, $tenant] = $this->workspace('clinic');
