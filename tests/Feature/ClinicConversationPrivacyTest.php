@@ -28,6 +28,8 @@ class ClinicConversationPrivacyTest extends TestCase
         $this->get('/conversations/'.$other->id)->assertNotFound();
         $this->get('/conversations/'.$unassigned->id)->assertNotFound();
         $this->post('/conversations/'.$unassigned->id.'/take')->assertForbidden();
+        $this->post('/conversations/'.$unassigned->id.'/handover', ['reason' => 'Clinic staff review'])->assertForbidden();
+        $this->post('/conversations/'.$other->id.'/handover', ['reason' => 'Clinic staff review'])->assertForbidden();
         $this->post('/conversations/'.$own->id.'/take')->assertRedirect();
 
         $this->assertDatabaseHas('conversations', [
