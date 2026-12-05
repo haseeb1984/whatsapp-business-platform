@@ -113,7 +113,7 @@ class ProductController extends Controller
                     ]);
                 }
 
-                $variant['id'] = $variant['id'] ?: (string) Str::uuid();
+                $variant['id'] = ($variant['id'] ?? null) ?: (string) Str::uuid();
                 $variant['name'] = trim($variant['name']);
                 $variant['price_amount'] = number_format((float) $variant['price_amount'], 2, '.', '');
                 $variant['active'] = (bool) $variant['active'];
