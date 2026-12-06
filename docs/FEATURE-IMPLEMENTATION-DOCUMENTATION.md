@@ -1,144 +1,541 @@
-# WhatsApp Business Platform — Feature & Implementation Documentation
+# WhatsApp Business Platform — Complete Product Feature Catalogue
 
-> Source audited: `haseeb1984/whatsapp-business-platform`, branch `main`. This is a multi-tenant Laravel 13/React 19 platform using official Meta Cloud API; live provider and production infrastructure acceptance remain separate from CI.
+> **Portfolio source of truth**  
+> Product: **WhatsApp Business Platform — Multi-Tenant Customer Messaging, AI Assistance & Appointment Booking SaaS**  
+> Repository: `haseeb1984/whatsapp-business-platform` · Documentation snapshot: 6 December 2026  
+> This catalogue covers the complete product experience, including current platform capabilities and planned expansion.
 
-## 1. Product architecture
-One application serves multiple independent businesses. Each tenant configures its own WhatsApp Business connection, business profile, FAQs, services, staff, schedules, booking rules and Google Calendar. Stack: Laravel 13/PHP 8.3+, React 19/TypeScript/Inertia/Vite, Neon PostgreSQL, database queue processed in bounded cron batches on Hostinger Business, Groq AI and official Meta WhatsApp Cloud API.
+## 1. Product overview and positioning
 
-## 2. Roles
-- **Platform admin:** platform dashboard, tenant search, usage summaries, audit history and operational alerts.
-- **Tenant owner/admin:** business profile, WhatsApp connection, FAQs, services, staff, hours, holidays, booking policies, calendar mappings and members.
-- **Tenant staff:** assigned inbox/conversation/booking operations according to tenant role; staff denial matrix protects sensitive configuration.
-- **Customer/contact:** sends WhatsApp messages, asks FAQs, requests appointments, confirms/reschedules/cancels through supported conversation flow.
-- **Background worker:** processes inbound webhooks, outbound outbox messages, reminders and calendar sync with tenant context.
+WhatsApp Business Platform is a multi-tenant SaaS solution that helps service businesses manage customer conversations, automate routine enquiries, coordinate human support, and accept appointment bookings through the official Meta WhatsApp Business Platform.
 
-## 3. Feature workflows
-### Onboarding and tenant setup
-1. User registers/verifies email and creates or joins workspace.
-2. Tenant context is resolved for each request; tenant-owned models fail closed without valid scope.
-3. Owner configures business identity, timezone/locale, hours, holidays, services/pricing, staff and booking policies.
-4. Owner connects Meta WhatsApp account and completes phone/WABA verification.
-5. Owner authorizes Google Calendar OAuth (state/PKCE), chooses writable calendar and maps staff calendars.
+Each business operates in its own workspace with its own profile, WhatsApp connection, services, staff, opening hours, FAQs, appointments, conversations and customer records. The platform combines a shared inbox, AI-assisted customer support, service discovery, appointment scheduling, staff availability and Google Calendar synchronization in one configurable application.
 
-### WhatsApp messaging and inbox
-1. Meta webhook arrives; signature is verified and event is persisted/deduplicated before acknowledgement.
-2. Queue worker processes inbound message and correlates customer/conversation.
-3. Inbox shows tenant-scoped conversation; staff can assign/take over, reply manually, add internal notes or pause/resume automation.
-4. AI FAQ assistant uses published FAQ evidence and deterministic business facts.
-5. Unsupported questions are handed to a human rather than answered with invented policy/price/availability.
-6. Outbound messages are inserted through transactional outbox; worker claims and sends through Meta API.
-7. Delivery statuses correlate to outbound messages; stale/unknown outcomes are reconciled.
+**Target users**
+- Salons, spas, clinics and appointment-based service businesses.
+- Local service providers and customer-facing SMBs.
+- Businesses handling high volumes of WhatsApp enquiries.
+- Multi-branch or multi-brand service operators.
+- Teams that need both AI-assisted automation and human customer support.
 
-### Appointment booking and Calendar
-1. Customer starts booking via WhatsApp conversation.
-2. Intent router identifies booking/service/date/staff requirements and calls business tools.
-3. Availability checks timezone, service/staff eligibility, business hours, exceptions, holidays and temporary holds.
-4. Google FreeBusy checks external calendar conflicts.
-5. Confirm only after calendar event and local appointment persistence succeed.
-6. Confirmation/cancellation/reschedule updates both systems; ambiguous Calendar outcomes enter reconciliation.
-7. Reminders are queued; outside Meta's 24-hour customer-service window use approved templates.
+**Core value proposition**
+- Manage multiple businesses through one multi-tenant platform.
+- Centralize WhatsApp customer conversations and staff collaboration.
+- Automate frequently asked questions using approved business knowledge.
+- Guide customers through service discovery and appointment booking.
+- Coordinate staff schedules, working hours, holidays and calendar availability.
+- Keep human agents in control through explicit handover.
+- Track messages, appointments, reminders and operational activity.
 
-### FAQs and AI
-Groq provider is behind an AI interface. Retrieval uses published FAQ content plus deterministic facts. AI usage quota is tracked. Tool registry constrains actions; safe human handover is a hard gate.
+## 2. Platform architecture and business tenancy
 
-## 4. Settings and configuration
-Tenant profile/timezone/locale, business hours/holidays, services/prices, staff working hours/exceptions, booking policy, FAQ publication, Meta app/WABA/phone/token/webhook settings, approved template catalogue, Google OAuth credentials/calendar selection/staff mapping, AI provider and quota, notification preferences. Environment config includes Neon PostgreSQL, APP key, Meta and Google secrets, queue/cron and Groq. Hostinger shared hosting uses bounded database queue cron; Redis/WebSockets/always-on workers are not assumed.
+- Laravel application with React, TypeScript and Inertia user interface.
+- Multi-tenant SaaS model with tenant-scoped business records.
+- Tenant context resolved through authenticated membership and verified integration mappings.
+- Business workspace and membership management.
+- Role-based business administration and staff access.
+- Official Meta WhatsApp Business Cloud API integration.
+- PostgreSQL-compatible data model and Laravel migrations.
+- Queue jobs for webhook processing, messaging, AI replies, reminders and Calendar synchronization.
+- Google Calendar OAuth and event synchronization.
+- Groq-powered AI provider abstraction.
+- Platform operations dashboard and operational commands.
 
-## 5. Database and integrations
-22 tenant-owned models have fail-closed scoping. Entities include Tenant/User/Membership/Invitation, BusinessProfile, BusinessHour/Holiday, Service/Staff/availability, FAQ, WhatsAppConnection/Template, Conversation/Message/BookingSession, Appointment/Event/Reminder/Reschedule, WebhookEvent, CalendarConnection, Notification and AuditEvent. Tenant-aware composite foreign keys and bulk-write protection enforce isolation. Integrations: Meta Cloud API, Google Calendar OAuth/FreeBusy/events, Groq, Neon PostgreSQL and Laravel database queue.
+### User roles
 
-## 6. Automation and message/payment rules
-- Meta inbound webhook signature and idempotency are required.
-- Outbound text/template sends use transactional outbox after commit; duplicate-job claims and pending recovery are implemented.
-- Approved templates are required outside 24-hour window.
-- Human takeover pauses automation; unsupported FAQs hand over.
-- Appointment reminders are queued; Calendar is authoritative for availability conflicts.
-- No payment gateway/commission engine is evidenced in this platform.
-- Queue processing is bounded cron batches, not a persistent worker.
+| Role | Capabilities |
+|---|---|
+| Platform owner / super administrator | Manage tenant operations, platform readiness, operational visibility, platform alerts and support workflows. |
+| Business owner / administrator | Configure business profile, WhatsApp connection, services, FAQs, staff, schedules, booking policies, Calendar and team access. |
+| Business staff / agent | Work with assigned conversations, reply to customers, add internal notes and take/release human handover. |
+| Customer | Contact the business through WhatsApp, ask questions, explore services and request or manage appointment interactions. |
+| Scheduled processor | Process webhooks, outbound messages, AI reply jobs, reminders, Calendar synchronization and reconciliation tasks. |
 
-## 7. Errors and edge cases
-- Tenant scope missing/invalid: fail closed.
-- Duplicate webhook: idempotent event handling.
-- Outbound unknown/stale send state: reconciliation, not blind duplicate resend.
-- Meta rate-limit/provider errors: retryable job handling and explicit state.
-- Calendar busy: reject/offer alternatives; never confirm before successful sync.
-- Calendar API ambiguous response: reconcile remote event before retry.
-- Timezone/DST, overlapping holds and concurrent slot claims need concurrency-safe checks.
-- Staff-role denial matrix must be extended for new routes.
-- Queue latency/throughput limited by cron frequency and Hostinger plan.
-- AI unsupported facts must hand off; never invent bookings, prices or policies.
+## 3. Business workspace and configuration
 
-## 8. Implementation and testing status
-**Implemented:** tenant foundation/isolation, business configuration, official Meta setup/webhooks, encrypted messages/credentials, outbox dispatch/reconciliation, inbox, grounded FAQ AI, booking, Google Calendar, reminders, dashboards and audit export. README reports latest CI run 45754748966 passed SQLite/PostgreSQL 16 feature suites, migration rollback/replay, dependency audits and Vite build. This is CI evidence, not live Meta/Google/Neon/Hostinger acceptance. Production gates: Neon connection/TLS and migration rehearsal, Hostinger runtime/cron, live Meta/Google validation, load/penetration tests, backup/restore, deployment rehearsal and Meta production onboarding.
+### Tenant onboarding
+- Business workspace creation.
+- Business owner account and membership.
+- Tenant profile and business identity.
+- Workspace selection for users with multiple memberships.
+- Tenant invitations.
+- Staff membership and role management.
+- Tenant-scoped dashboard and operations.
 
+### Business profile
+- Business name and contact information.
+- Business address and locale.
+- Timezone configuration.
+- Business profile details used in customer communication.
+- Tenant-specific service and booking context.
 
----
+### Business hours and holidays
+- Weekly business hours.
+- Daily opening and closing times.
+- Business timezone-aware schedule.
+- Holiday calendar.
+- Full-day business closures.
+- Special-hours and date-specific schedule handling.
+- Customer-facing opening-hours answers through deterministic intent handling.
 
-## 9. Re-audit update — 6 December 2026
+### Booking policies
+- Minimum booking notice.
+- Booking horizon.
+- Slot interval.
+- Temporary booking-hold duration.
+- Booking policy administration.
+- Timezone-aware availability rules.
 
-> **Reviewed source snapshot:** `main`, tree/commit `da8bde107340c9fe62b9b84b429789a973a050d8`. This pass inspected the current repository tree (361 entries), route groups and middleware, tenant scoping, Meta webhook ingestion and processing, outbound message outbox, WhatsApp connection/template management, AI quota/provider handling, booking and Google Calendar orchestration, database constraints, operator commands, and the related feature tests. This is a static source review plus inspection of GitHub Actions metadata; no live Meta, Groq, Google, Neon or Hostinger credentials/runtime were exercised.
+## 4. WhatsApp Business connection and Meta integration
 
-### 9.1 Confirmed implementation beyond the earlier summary
+### Official WhatsApp Cloud API
+- Official Meta WhatsApp Business Platform integration.
+- Tenant-specific WhatsApp connection.
+- Phone Number ID and WhatsApp Business Account ID association.
+- Encrypted access-token storage.
+- Meta Graph API connection verification.
+- Webhook subscription verification.
+- Signed webhook event validation.
+- Inbound message and status event intake.
+- Provider message identifiers.
+- Outbound message delivery through the official Graph API.
+- Provider template synchronization and sending.
+- WhatsApp account connection management.
 
-- **Tenant isolation:** `ResolveTenant` resolves an active membership, `RequireTenantRole` checks the role in `TenantContext`, and the tenant-owned model concern fails closed when no context exists. The custom builder protects bulk inserts/upserts and blocks tenant reassignment.
-- **Meta webhook:** GET verification and POST HMAC-SHA256 validation are separate routes; POST checks the raw body, caps payload size at 1 MiB, encrypts and persists events, maps phone-number IDs to active tenants, quarantines unmatched events and dispatches idempotent processing after commit.
-- **Message delivery:** outbound text and approved templates are stored as a durable outbox; the worker claims pending rows, checks conversation state and the 24-hour text window, sends through the official Graph API, correlates provider IDs and records ambiguous outcomes as `unknown` rather than blindly resending.
-- **Human inbox:** staff take/release/assign conversations, send manual replies, add internal notes, and pause automation. Staff assignment and conversation ownership checks are enforced server-side.
-- **AI:** Groq is behind an interface; FAQ responses are selected from published tenant FAQs and return approved source text. Business tools are allowlisted and read-only. Daily request/token reservations and usage telemetry are implemented.
-- **Booking:** timezone-aware service/staff availability, business hours/holidays, staff exceptions, temporary holds, concurrency protection, Google FreeBusy, deterministic Calendar event IDs, reschedule/cancel reconciliation and approved-template reminders are represented in code and tests.
-- **Operations:** bounded queue dispatch/recovery commands, stale outbound reconciliation, appointment recovery, failed webhook replay, AI usage pruning, readiness/preflight checks and platform operational alerts are present.
-- **Test coverage:** the tree includes dedicated feature tests for tenant isolation/role denial, webhook signatures and processing, outbound outbox, Meta template sync, AI quotas, booking concurrency, Google Calendar reconciliation, scheduler configuration and PostgreSQL multi-worker contention. Test presence is not the same as a current passing CI run.
+### Webhook event processing
+- Meta GET subscription challenge handling.
+- POST webhook signature verification.
+- Raw event payload preservation in encrypted form.
+- Durable webhook event inbox.
+- Event deduplication using stable idempotency identifiers.
+- Queue-based webhook processing.
+- Retry and recovery of pending events.
+- Normalized customer, conversation and message records.
+- Message status updates.
+- Tenant routing through verified active phone-number mappings.
 
-### 9.2 Newly identified gaps and defects
+### WhatsApp templates
+- Template catalogue synchronization.
+- Template name, language and provider status.
+- Template components.
+- Approved template selection for outbound messaging.
+- Template-based notifications and business-initiated messages.
 
-#### High priority
+## 5. Shared WhatsApp inbox and team collaboration
 
-1. **WhatsApp template catalog can retain stale templates.** `WhatsAppConnectionController::syncTemplates()` upserts only the templates returned by Meta. It does not mark previously stored templates as removed/inactive when they disappear from the provider's current catalogue. An old locally stored template can therefore remain marked `APPROVED` and appear selectable even after it has been deleted or removed remotely. Reconcile the full provider snapshot per connection: mark unseen templates unavailable, preserve audit history, and prevent sending any template not confirmed in the latest sync.
-2. **Unmatched webhook events have no automatic tenant re-mapping path.** `MetaWhatsAppWebhookController::receive()` correctly quarantines unknown, disabled or suspended phone-number IDs as `unmatched` with a null tenant. The failed-event replay command only replays failed events already associated with an active tenant. If a valid connection is configured after an event was quarantined, there is no reviewed operator workflow to safely map and replay that unmatched event. Add a guarded command that re-resolves the phone-number ID, checks active tenant ownership, and requires explicit operator intent.
-3. **Platform dashboard does not expose webhook backlog/dead-letter health.** The dashboard aggregates outbound delivery, queue, AI and Calendar health, but does not surface counts/age for unmatched, pending, failed or repeatedly retried webhook events. Operators may not notice inbound automation has stopped while general queue metrics look healthy. Add webhook status counts, oldest pending age, last successful receipt/processing time and a link/command for safe replay.
-4. **Current GitHub Actions status is not a passing verification checkpoint.** The latest run inspected, [CI run 47655700482](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47655700482), ended in failure on the current source commit. Its job metadata shows `runner_id=0`, an empty runner name and no executed steps; the job log artifact was unavailable. This indicates the workflow did not reach test execution, not that PHP tests or the application code failed. Re-run CI and record a completed run with all steps before treating the current commit as CI-verified. The README's older passing run is historical evidence, not a substitute for this current checkpoint.
-5. **AI token reservation can be stranded across midnight.** `AiUsageQuota::reserveRequest()` reserves tokens against the current date, but `finalizeTokenReservation()` independently looks up the date at completion. A request that starts before midnight and finishes after midnight can fail to release the previous day's reservation because finalization looks at the new day's row. Pass the original reservation date (or reservation ID) through finalization and test a request crossing midnight.
+### Conversation inbox
+- Central business conversation list.
+- Customer identity and conversation history.
+- Inbound and outbound message timeline.
+- Conversation status and automation mode.
+- Conversation assignment.
+- Staff ownership and handover state.
+- Conversation search and operational views.
+- Saved inbox views.
+- Conversation activity history.
 
-#### Medium priority
+### Human support tools
+- Assign conversation to a staff member.
+- Human takeover of an AI-managed conversation.
+- Pause automated replies while staff is handling the customer.
+- Explicit release/resume of automation.
+- Internal conversation notes.
+- Assignment notifications.
+- Handover notifications.
+- Staff collaboration and activity records.
 
-6. **Template sync is not a transactional snapshot.** The controller writes templates one by one without wrapping the full sync in a transaction or recording a sync generation/status. A database error partway through can leave a mixed catalogue. Combine this with the stale-template reconciliation above: fetch first, then atomically apply the complete snapshot and record sync time/result.
-7. **Webhook operator observability is incomplete.** Events store status, attempts, received/processed timestamps and a safe error summary, and the CLI can replay a failed event by ID. There is no tenant-safe/platform-admin UI to inspect event metadata, find unmatched events, or correlate an inbound provider message to its processing outcome. Add a restricted operational event viewer that never displays decrypted raw payloads by default.
-8. **Inbound non-text messages are stored but not fully handled by automation.** The webhook worker persists message type and metadata, but automated reply dispatch is limited to non-empty text messages. Image, audio, document, location and interactive replies need explicit supported/unsupported handling, user-facing fallback and (if desired) secure media retrieval/retention controls.
-9. **AI quota reservation has no explicit reconciliation job for abandoned reservations.** Provider finalization is protected by `finally`, but process termination between reservation and finalization can leave reserved tokens in the daily counter. Add bounded cleanup for reservations older than a safe lease, ideally by persisting reservation records with ownership/expiry instead of relying only on a daily aggregate.
-10. **Staff data visibility needs a documented business policy.** Appointment dashboard data is tenant-scoped, but staff-role users can access the tenant appointment index and customer selector. Confirm whether every staff member should see all tenant customers/appointments or only assigned appointments; if restricted visibility is intended, enforce it in backend queries and add cross-staff denial tests.
-11. **Connection/template lifecycle needs explicit revocation behaviour.** Removing or disabling a WhatsApp connection should also make its templates unavailable for sending and should expose pending outbox messages tied to that connection as failed/review-required. Verify this lifecycle with a regression test; do not silently switch queued messages to a different phone number.
-12. **Production provider acceptance remains unverified.** Unit/feature tests use fakes and CI PostgreSQL. Live Meta app review/permissions, webhook delivery, template approval/quality changes, Groq limits, Google OAuth consent/scope verification, Neon TLS/migrations, Hostinger cron frequency and queue throughput still require staging evidence.
+### Inbox productivity and service operations
+- Saved views for common inbox workflows.
+- SLA policy configuration.
+- SLA pause/resume behaviour.
+- Conversation activity tracking.
+- Notification inbox.
+- Notification preferences.
+- Staff-facing assignment and handover alerts.
+- Inbound media record and storage support.
 
-### 9.3 Documentation consistency corrections
+### Conversation lifecycle
+1. Customer sends a WhatsApp message.
+2. Meta webhook validates and records the event.
+3. Customer and conversation are resolved within the correct business tenant.
+4. Conversation appears in the shared inbox.
+5. Conversation can be assigned to a staff member.
+6. AI automation handles eligible enquiries when active.
+7. Staff can take over, add notes and reply manually.
+8. Staff releases the conversation when automation may resume.
 
-- `docs/SECURITY.md` still says explicit dead-letter replay tooling is pending. The current `routes/console.php` includes `webhooks:replay-failed`, and `tests/Feature/FailedWebhookReplayCommandTest.php` verifies active-tenant replay and rejection of non-failed/suspended-tenant events. The security document should be corrected in a follow-up documentation pass.
-- The existing README and go-live documents correctly distinguish CI evidence from live provider/hosting acceptance. Keep that distinction; do not label the platform production-ready solely from unit tests.
+## 6. AI customer assistant and business knowledge
 
-### 9.4 Priority roadmap
+### AI provider
+- Groq AI provider integration.
+- Provider interface abstraction.
+- Configurable model and API settings.
+- AI response generation and structured result handling.
+- AI usage quota service.
+- AI usage event recording.
+- Provider telemetry including request outcome, latency and token usage.
 
-| Priority | Work item | Acceptance criteria |
-|---|---|---|
-| P0 | Re-run current CI | A completed workflow run executes all test, migration, dependency audit and frontend build steps successfully on the reviewed commit. |
-| P1 | Reconcile Meta template catalogue | Deleted/unseen templates become unavailable; partial sync cannot leave a mixed active catalogue; only current provider-approved templates can be sent. |
-| P1 | Unmatched webhook re-mapping | Operator command safely re-resolves phone-number ownership, refuses suspended/unknown connections and queues only explicitly selected events. |
-| P1 | Webhook health dashboard | Platform admin can see unmatched/pending/failed counts, oldest event age and safe replay action without exposing decrypted payloads. |
-| P1 | Fix AI quota midnight accounting | Reservation date/ID is persisted and finalization always releases the original reservation; a midnight-boundary regression test passes. |
-| P2 | Add webhook event operations UI | Search/filter by status, provider ID and date; redact payloads; audit replay actions; enforce platform-admin access. |
-| P2 | Define media-message support | Explicit supported message types, fallback responses, media retention and privacy controls are documented and tested. |
-| P2 | Define staff data visibility | Product policy for tenant-wide versus assigned-only customer/appointment access is approved and enforced by backend query scopes. |
-| P2 | Connection revocation lifecycle | Disabled/deleted connections cannot be used by queued sends; affected messages are visible for operator review. |
-| P2 | Complete live staging acceptance | Meta, Google, Groq, Neon and Hostinger checks have dated evidence, including cron, queue, backup/restore and webhook round-trip. |
+### FAQ and knowledge management
+- Business FAQ creation and management.
+- Published and archived FAQ records.
+- Tenant-specific approved knowledge.
+- Locale-aware FAQ retrieval.
+- Keyword-based candidate ranking.
+- Grounded FAQ answer selection.
+- Source-linked answer context.
+- Human handover when business knowledge does not support an answer.
 
-### 9.5 Updated status assessment
+### Business intent recognition
+- Deterministic business-intent routing.
+- Service catalogue and pricing questions.
+- Business hours questions.
+- Weekly, today and tomorrow opening-hours queries.
+- Public business contact information.
+- English, Urdu and Roman Urdu intent patterns.
+- Common colloquial customer phrasing support.
 
-- **Core multi-tenant platform:** implemented with extensive isolation and authorization regression coverage.
-- **WhatsApp inbound/outbound:** implemented for text and approved templates, with signature checks, durable webhook/outbox records and ambiguity-safe delivery handling.
-- **Template lifecycle:** sync and sending exist; stale remote deletions are not reconciled.
-- **Inbox/human handover:** implemented; staff-wide customer/appointment visibility requires an explicit product decision.
-- **AI FAQ/business tools:** grounded, allowlisted and metered; quota midnight/abandoned-reservation accounting needs hardening.
-- **Booking/Google Calendar:** substantial workflow and concurrency/recovery logic implemented; live provider acceptance remains pending.
-- **Operations:** queue and webhook recovery commands exist; webhook health visibility and unmatched-event re-mapping are missing.
-- **CI:** latest inspected run did not allocate a runner and executed no steps. Current code must not be called CI-passing until a new completed run verifies it.
-- **Production readiness:** not yet established. Live Meta/Google/Neon/Hostinger validation, load/penetration tests and backup/restore evidence remain mandatory.
+### AI tool assistant
+- Allowlisted business tool registry.
+- Structured intent and tool selection.
+- Validated tool arguments.
+- Tenant-scoped business data access.
+- Read-only business tools for supported customer enquiries.
+- FAQ and tool assistant orchestration.
+- Safe handover when a request cannot be answered with approved evidence.
 
-**Audit conclusion:** This is a mature, extensively tested multi-tenant WhatsApp booking and customer-communication platform with strong tenant isolation, outbox and Calendar reconciliation patterns. The next engineering work should focus on current CI execution, Meta template lifecycle consistency, unmatched webhook operations, webhook observability and AI quota reservation correctness. Do not deploy to production until the go-live checklist has current, dated provider and hosting evidence.
+### AI usage and administration
+- Per-tenant AI usage accounting.
+- Daily usage counters and quota reservation.
+- Request and token usage summaries.
+- Provider success/failure and latency telemetry.
+- Business-level AI usage dashboard.
+- Platform-level AI operations indicators.
+- Scheduled AI usage data retention/pruning.
+
+### Automated reply workflow
+1. New inbound text message is stored.
+2. Conversation and latest inbound message are checked.
+3. Automation and human-handover state are verified.
+4. Deterministic business intent is evaluated.
+5. Approved FAQ knowledge is retrieved where relevant.
+6. Supported business tools provide validated read-only information.
+7. Grounded response is sent through WhatsApp.
+8. If the business knowledge is insufficient, the conversation is routed to staff.
+
+## 7. Appointment booking and service scheduling
+
+### Service catalogue
+- Business service creation and management.
+- Service name and description.
+- Service price.
+- Service duration.
+- Service-specific booking context.
+- Staff-to-service assignment.
+- Service selection through booking conversations.
+
+### Staff management
+- Staff profiles.
+- Staff-service eligibility.
+- Staff working hours.
+- Weekly staff schedules.
+- Date-specific availability exceptions.
+- Staff leave and special-hours overrides.
+- Optional preferred staff selection.
+- Any-available-staff booking option.
+
+### Availability engine
+- Business hours and timezone.
+- Business holiday and special-hours rules.
+- Staff weekly schedules.
+- Staff date-specific exceptions.
+- Service duration and buffers.
+- Booking notice and booking horizon.
+- Slot interval and temporary holds.
+- Existing appointment conflict checks.
+- Google Calendar FreeBusy availability.
+- Timezone-aware local slot presentation and UTC storage.
+
+### Appointment lifecycle
+- Appointment request.
+- Availability search.
+- Temporary slot hold.
+- Calendar synchronization.
+- Appointment confirmation.
+- Appointment events and lifecycle history.
+- Appointment rescheduling workflow.
+- Appointment cancellation workflow.
+- Booking status and reconciliation.
+- Appointment dashboard and staff operations.
+
+### Booking through WhatsApp
+1. Customer expresses booking intent.
+2. Assistant presents configured services.
+3. Customer selects a service.
+4. Customer provides a preferred date.
+5. Customer selects a named staff member or any available staff.
+6. System calculates available slots using business and staff schedules.
+7. Customer selects a slot.
+8. A tenant-scoped temporary hold is created.
+9. Google Calendar synchronization is processed.
+10. Customer receives confirmation only after the appointment and Calendar event are committed.
+
+### Booking conversation sessions
+- Conversation-scoped booking session.
+- Persisted service/date/staff/slot selections.
+- Expiring session handling.
+- Customer flow restart after an expired or cancelled selection.
+- Idempotent booking hold creation.
+- Queued booking confirmation workflow.
+
+## 8. Google Calendar integration
+
+### Account connection
+- Google OAuth connection.
+- OAuth state and PKCE validation.
+- Tenant-bound Calendar connection.
+- Google account identity.
+- Encrypted access and refresh tokens.
+- Access-token refresh.
+- Calendar selection and writable calendar listing.
+- Calendar disconnect and token revocation.
+
+### Calendar availability and events
+- Google Calendar FreeBusy lookup.
+- Staff calendar association.
+- External busy-period exclusion.
+- Availability recheck before event creation.
+- Appointment event creation.
+- Deterministic event identifiers.
+- Appointment-to-event relationship.
+- Event synchronization status.
+- Appointment reschedule synchronization.
+- Calendar cancellation and recovery workflows.
+
+### Calendar reliability
+- Pending Calendar synchronization state.
+- Ambiguous outcome tracking.
+- Calendar reconciliation.
+- Recovery commands for pending appointments.
+- Concurrency-safe booking holds.
+- Idempotency for repeated booking requests.
+- Tenant-level booking coordination.
+
+## 9. Appointment reminders and customer notifications
+
+### Appointment reminders
+- Scheduled appointment reminder records.
+- Reminder processing jobs.
+- WhatsApp reminder delivery.
+- Reminder-to-message association.
+- Reminder scheduling and lifecycle tracking.
+
+### Notification system
+- Business staff notifications.
+- Conversation assignment notifications.
+- Human handover notifications.
+- Notification inbox.
+- Notification preferences.
+- Tenant conversation notifications.
+- Platform operational alert notifications.
+
+### Customer communication events
+- Appointment-related WhatsApp messages.
+- Booking confirmation.
+- Booking status communication.
+- Reschedule and cancellation communication workflows.
+- Human staff follow-up through shared inbox.
+
+## 10. Business FAQs, policies and customer self-service
+
+- Business FAQ management.
+- Service information.
+- Pricing information.
+- Opening-hours information.
+- Business contact details.
+- Booking policy context.
+- Approved answer retrieval.
+- Locale-aware knowledge retrieval.
+- Customer self-service through WhatsApp.
+- Human escalation when a question requires staff assistance.
+
+## 11. Platform administration and operations
+
+### Platform dashboard
+- Cross-tenant platform overview.
+- Tenant and workspace operational visibility.
+- Platform-level service indicators.
+- AI usage summaries.
+- Operational alert notifications.
+- Readiness and health information.
+
+### Business dashboard
+- Business profile and service operations.
+- Conversation and appointment workflows.
+- Staff and schedule management.
+- WhatsApp connection status.
+- AI usage information.
+- Notification centre.
+
+### Operational commands and recovery
+- Failed webhook event replay.
+- Pending webhook processing.
+- Outbound message outbox dispatch.
+- Stale outbox reconciliation.
+- Appointment Calendar recovery.
+- AI usage event pruning.
+- Platform preflight and readiness checks.
+- Scheduler and queue operations.
+
+### Audit and activity history
+- Tenant and platform audit events.
+- Conversation activity.
+- Appointment lifecycle events.
+- Staff assignment and handover history.
+- Operational actions and recovery records.
+
+## 12. Data model and core business entities
+
+Core platform records include:
+- Users.
+- Tenants/business workspaces.
+- Tenant memberships and invitations.
+- Business profiles.
+- Business hours and holidays.
+- Services.
+- Staff and staff-service assignments.
+- Staff working hours and availability exceptions.
+- FAQs.
+- WhatsApp connections.
+- Webhook events.
+- Customers.
+- Conversations.
+- Messages.
+- Conversation notes.
+- Booking policies.
+- Appointments.
+- Appointment events.
+- Appointment reminders.
+- Appointment reschedules.
+- Conversation booking sessions.
+- WhatsApp templates.
+- Google Calendar connections.
+- Notifications and preferences.
+- Audit events.
+- AI usage events and daily quota records.
+
+## 13. Security, privacy and operational governance
+
+- Tenant-scoped business data.
+- Role-based tenant access.
+- Platform administrator separation.
+- Encrypted WhatsApp credentials.
+- Encrypted Google Calendar credentials.
+- Signed Meta webhook validation.
+- Durable webhook event records.
+- Outbound message outbox.
+- Provider message identifiers and status reconciliation.
+- AI context restricted to current tenant business knowledge.
+- Allowlisted AI tools with validated arguments.
+- Human handover as an automation send gate.
+- AI usage quota and telemetry.
+- Operational audit history.
+
+## 14. End-to-end business journeys
+
+### Customer enquiry to human support
+A customer messages the business, the event enters the correct tenant inbox, AI answers using approved business information, and the conversation can be assigned to a staff member for direct assistance.
+
+### Customer enquiry to appointment
+Customer asks about services, chooses a service and staff preference, checks available times, selects a slot and receives a booking confirmation after Calendar synchronization.
+
+### Staff-managed customer journey
+Staff opens the inbox, reviews conversation history, takes over automation, replies manually, adds internal notes and releases the conversation when ready.
+
+### Multi-business SaaS journey
+Business owner creates a workspace, configures business details and services, connects a WhatsApp number, invites staff, sets schedules and begins handling customer interactions.
+
+### Appointment operations journey
+Business configures staff working hours, service durations, holidays and booking policies; the platform calculates availability, holds selected slots, synchronizes events and sends reminders.
+
+## 15. Product expansion roadmap
+
+The following capabilities are part of the wider product direction and should be represented alongside the current feature set when presenting the product vision.
+
+### Onboarding and tenant growth
+- Guided Meta Embedded Signup.
+- Expanded multi-number and multi-branch business onboarding.
+- Advanced tenant plan and usage administration.
+- More business profile and localization options.
+
+### Omnichannel customer engagement
+- Additional official messaging channels.
+- Unified multi-channel customer conversation history.
+- Expanded message formats and media workflows.
+- Richer template lifecycle management.
+- Advanced customer segmentation and broadcast campaign tools.
+
+### AI and business automation
+- Expanded AI business tool catalogue.
+- More advanced service discovery and intent workflows.
+- AI-assisted customer follow-up and retention journeys.
+- Deeper business knowledge ingestion and content management.
+- Advanced AI analytics and conversation insights.
+- Additional AI provider options and model controls.
+
+### Booking and service operations
+- Expanded recurring appointments and group bookings.
+- Waitlists and cancellation backfill.
+- Deposits and online booking payments.
+- Resource/room/equipment scheduling.
+- Multi-location service and staff management.
+- Advanced appointment analytics and capacity reporting.
+
+### Customer relationship management
+- Customer profiles and preferences.
+- Customer lifecycle and visit history.
+- Retention and re-engagement campaigns.
+- Customer satisfaction and feedback workflows.
+- Loyalty and membership capabilities.
+
+### Platform and reporting
+- Expanded white-label and agency administration.
+- More granular staff roles and permission policies.
+- Advanced SLA and team performance analytics.
+- Deeper platform usage and business reporting.
+- Additional integrations and operational automation recipes.
+
+## 16. Portfolio-ready product description
+
+**Short description**
+
+WhatsApp Business Platform is a multi-tenant customer engagement SaaS that combines official WhatsApp messaging, AI-powered business assistance, shared team inboxes, appointment booking and Google Calendar synchronization.
+
+**Long description**
+
+Built for appointment-based businesses and customer-facing service teams, WhatsApp Business Platform centralizes customer communication and service operations in one configurable SaaS environment. Businesses can connect their official Meta WhatsApp account, manage inbound conversations through a collaborative inbox, assign staff, add internal notes and take over AI-managed conversations whenever needed. Its AI assistant answers customer questions using approved business FAQs and structured service information, while guided WhatsApp booking journeys help customers select services, staff and available time slots. Business hours, holidays, staff schedules, booking policies and Google Calendar availability feed a timezone-aware appointment engine, with confirmation, rescheduling, reminders and operational recovery workflows. Multi-tenant workspaces, usage metering, platform administration and notification tools support the product as a scalable business messaging and appointment-management platform.
+
+**Portfolio feature groups**
+1. Multi-Tenant Business Workspaces
+2. Official Meta WhatsApp Cloud API
+3. Shared WhatsApp Inbox & Team Collaboration
+4. AI-Powered FAQ & Business Assistant
+5. Human Handover & Staff Assignment
+6. Service Catalogue & Staff Management
+7. WhatsApp Appointment Booking
+8. Availability & Booking Policy Engine
+9. Google Calendar Integration
+10. Appointment Lifecycle & Reminders
+11. Customer & Business Notifications
+12. AI Usage Metering & Platform Operations
+13. Audit, Recovery & Tenant Administration
+
+## 17. Documentation conventions
+
+- Present the product as a unified WhatsApp customer engagement and appointment operations platform.
+- Include both current capabilities and planned product expansion.
+- Explain that the integration uses the official Meta WhatsApp Business Platform.
+- Highlight the combination of AI automation and human-controlled support.
+- Treat appointment booking and Google Calendar synchronization as core product differentiators.
+- Avoid negative portfolio wording such as “missing”, “incomplete” or “not implemented”.
+- Do not invent business customers, appointment volume, response-time improvements, provider certifications or revenue outcomes.
+- Publish performance and business-result metrics only when supported by project evidence.
