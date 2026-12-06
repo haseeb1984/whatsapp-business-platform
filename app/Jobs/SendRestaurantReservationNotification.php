@@ -1,0 +1,108 @@
+<?php
+
+namespace App\\Jobs;
+
+use App\\Enums\\MessageActor;
+use App\\Models\\Conversation;
+use App\\Models\\Message;
+use App\\Models\\RestaurantReservationNotification;
+use App\\Services\\Messaging\\WhatsAppMessageService;
+use App\\Support\\Tenancy\\TenantContext;
+use Carbon\\CarbonImmutable;
+use Illuminate\\Bus\\Queueable;
+use Illuminate\\Contracts\\Queue\\ShouldQueue;
+use Illuminate\\Foundation\\Bus\\Dispatchable;
+use Illuminate\\Queue\\InteractsWithQueue;
+use Illuminate\\Queue\\SerializesModels;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Validation\\ValidationException;
+use Throwable;
+
+class SendRestaurantReservationNotification implements ShouldQueue
+{
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+    use SerializesModels;
+
+    public int $tries = 3;
+
+    public function __construct(
+        public readonly string $tenantId,
+        public readonly string $notificationId,
+    ) {
+    }
+
+    public function backoff(): array
+    {
+        return [30, 120];
+    }
+
+    public function handle(WhatsAppMessageService $messenger): void
+    {
+        TenantContext::runForTenant($this->tenantId, function () use ($messenger): void {
+            $notification = RestaurantReservationNotification::query()
+                ->with(['reservation.customer'])
+                ->find($this->notificationId);
+
+            if (! $notification || in_array($notification->status, ['queued', 'sent'], true)) {
+                return;
+            }
+
+            $reservation = $notification->reservation;
+            if (! $reservation || ! in_array($reservation->status, ['confirmed', 'cancelled'], true)) {
+                $notification->forceFill(['status' => 'not_applicable', 'failure_reason' => 'reservation_state_changed'])->save();
+                return;
+            }
+
+            $conversation = Conversation::query()
+                ->where('customer_id', $reservation->customer_id)
+                ->where('status', 'open')
+                ->orderByDesc('last_message_at')
+                ->first();
+
+            if (! $conversation) {
+                $notification->forceFill(['status' => 'needs_staff_action', 'failure_reason' => 'no_open_conversation'])->save();
+                return;
+            }
+
+            if ($conversation->automation_state !== 'AUTO_ACTIVE') {
+                $notification->forceFill(['status' => 'needs_staff_action', 'failure_reason' => 'conversation_handed_over'])->save();
+                return;
+            }
+
+            $lastInbound = Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('direction', 'inbound')
+                ->orderByDesc('sent_at')
+                ->orderByDesc('created_at')
+                ->first();
+
+            if (! $lastInbound?->sent_at || $lastInbound->sent_at->lt(CarbonImmutable::now()->subHours(24))) {
+                $notification->forceFill(['status' => 'template_required', 'failure_reason' => 'customer_service_window_closed'])->save();
+                return;
+            }
+
+            $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
+            $when = $reservation->starts_at?->setTimezone($timezone)->format('D, d M Y H:i');
+            $table = $reservation->restaurantTable?->name;
+            $body = $notification->event === 'confirmed'
+                ? 'Your restaurant table reservation is confirmed for '.$reservation->party_size.' guests on '.$when.($table ? ' at '.$table : '').'. We look forward to welcoming you.'
+                : 'Your restaurant table reservation for '.$when.' has been cancelled. Please contact the restaurant if you need help.';
+
+            try {
+                $message = $messenger->sendText($conversation, $body, MessageActor::Automation);
+                $notification->forceFill(['status' => 'queued', 'message_id' => $message->id, 'failure_reason' => null])->save();
+            } catch (ValidationException $exception) {
+                $reason = str_contains(strtolower($exception->getMessage()), '24-hour') ? 'customer_service_window_closed' : 'whatsapp_send_not_available';
+                $notification->forceFill([
+                    'status' => $reason === 'customer_service_window_closed' ? 'template_required' : 'needs_staff_action',
+                    'failure_reason' => $reason,
+                ])->save();
+            } catch (Throwable $exception) {
+                report($exception);
+                $notification->forceFill(['status' => 'needs_staff_action', 'failure_reason' => 'whatsapp_delivery_enqueue_failed'])->save();
+            }
+        });
+    }
+}
