@@ -6,6 +6,9 @@ use App\Models\BusinessHoliday;
 use App\Models\BusinessHour;
 use App\Models\Customer;
 use App\Models\RestaurantReservation;
+use App\Models\RestaurantReservationNotification;
+use App\Jobs\SendRestaurantReservationNotification;
+use Illuminate\Support\Facades\Queue;
 use App\Models\RestaurantTable;
 use App\Models\Tenant;
 use App\Models\User;
@@ -163,10 +166,13 @@ class RestaurantReservationTest extends TestCase
             ];
         });
 
+        Queue::fake();
         $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
         $this->get('/business/restaurant-reservations')->assertOk();
         $this->post('/business/restaurant-reservations/'.$pending->id.'/confirm')->assertRedirect();
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $pending->id, 'status' => 'confirmed']);
+        $this->assertDatabaseHas('restaurant_reservation_notifications', ['restaurant_reservation_id' => $pending->id, 'event' => 'confirmed', 'status' => 'pending']);
+        Queue::assertPushed(SendRestaurantReservationNotification::class, fn ($job): bool => $job->notificationId !== '' && $job->tenantId === $tenant->id);
 
         $this->actingAs($staff)->withSession(['current_tenant_id' => $tenant->id]);
         $this->post('/business/restaurant-reservations/'.$staffPending->id.'/confirm')->assertForbidden();
