@@ -30,6 +30,18 @@ class AssistedOnboardingFlowTest extends TestCase
         ])->assertRedirect('/assisted-onboarding')->assertSessionHas('success');
 
         $request = AssistedOnboardingRequest::query()->firstOrFail();
+        $audit = AuditEvent::query()->where('event', 'public.assisted_onboarding.requested')->firstOrFail();
+        $this->assertSame($request->id, $audit->subject_id);
+        $this->assertSame('assisted_onboarding_request', $audit->subject_type);
+        $this->assertNull($audit->tenant_id);
+        $this->assertSame([
+            'package_id' => $package->id,
+            'business_type' => 'retail',
+            'status' => 'requested',
+            'payment_status' => 'pending',
+        ], $audit->metadata);
+        $this->assertArrayNotHasKey('email', $audit->metadata);
+        $this->assertArrayNotHasKey('phone', $audit->metadata);
         $this->assertSame($package->id, $request->onboarding_package_id);
         $this->assertSame('Standard', $request->package_name_snapshot);
         $this->assertSame('3500.00', $request->setup_fee_snapshot);
