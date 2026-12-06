@@ -145,16 +145,16 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 - No production deployment is authorized by this document.
 
 
-## Current branch checkpoint (2026-12-05)
+## Current branch checkpoint (2026-12-06)
 
 - Active implementation branch: `feature/client-owned-integrations-onboarding-pricing`.
-- Latest verified checkpoint: commit `f77402bafb04db20befcac568bcd989a12bf5e18`; full CI [run 47482007781](https://github.com/actions/runs/47482007781) passed.
-- The run includes SQLite and PostgreSQL 16 feature tests, migration rollback/replay on both databases, Composer validation/install and security audit, npm production dependency audit, Vite production build, and route-level lazy-chunk verification.
-- Internal workspace regression coverage verifies singleton/lifecycle protection, database-level protection against bulk suspension/marker removal/deletion, platform-owner separation from business membership, and ordinary dashboard access for an explicitly assigned internal Business Admin.
-- The Laravel framework lockfile is on patched version 13.44.1; Composer audit passes in the verified run.
-- This checkpoint is branch CI evidence only. The feature branch has not been merged to `main`; no production deployment is authorized or performed.
+- Latest verified feature-branch commit: `ed0d85308aae371d3b432a81eac1813fc236faae`; full CI [run #2026](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47695202670) passed.
+- SQLite: 456 passed / 5 skipped (2,673 assertions). PostgreSQL 16: 460 passed / 1 skipped (2,706 assertions).
+- Both database migration rollback/replay checks passed. npm audit reported 0 vulnerabilities; Composer audit reported no advisories; Vite production build passed; 36 lazy-loaded Inertia page chunks were verified.
+- Public assisted-onboarding creation now writes a transactional audit event linked to the request. Audit metadata excludes contact email and phone. A regression test verifies the public request rate limit.
+- This is feature-branch CI evidence only. The feature branch remains unmerged; repository comparison reports it has diverged from and is behind `main`. Reconcile branch history before a release PR; no merge or production deployment is authorized or performed.
 - Junction Systems internal tenant has not been provisioned. Provisioning requires explicit owner confirmation and deliberate Platform Owner action.
-- Live Neon/Hostinger checks, cron/queue rehearsal, Meta Tech Provider approval and real-account acceptance, Google OAuth live acceptance, backup/restore drill, load/abuse testing, browser accessibility/performance review, and final deployment ZIP are still outstanding.
+- Live Neon/Hostinger checks, cron/queue rehearsal, Meta Tech Provider/Embedded Signup approval and real-account acceptance, Google OAuth live acceptance, backup/restore drill, load/abuse testing, browser accessibility/performance review, legal review of Terms/Privacy, and a Hostinger ZIP built from the reviewed release commit remain outstanding.
 
 ## Business vertical acceptance (mandatory)
 
