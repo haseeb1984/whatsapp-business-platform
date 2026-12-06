@@ -81,9 +81,12 @@ class WhatsAppMessageService
             $lastInbound = Message::query()
                 ->where('conversation_id', $lockedConversation->id)
                 ->where('direction', 'inbound')
-                ->orderByDesc('sent_at')
-                ->orderByDesc('created_at')
+                ->orderByRaw('COALESCE(sent_at, created_at) DESC')
                 ->first();
+
+            // Older inbound records may predate provider sent_at persistence.
+            // created_at is the fallback timestamp for enforcing the 24-hour window.
+            $lastInboundAt = $lastInbound?->sent_at ?? $lastInbound?->created_at;
 
             if ($replyToMessageId !== null) {
                 $latestInbound = Message::query()
@@ -102,7 +105,7 @@ class WhatsAppMessageService
                 }
             }
 
-            if (! $lastInbound?->sent_at || $lastInbound->sent_at->lt(now()->subHours(24))) {
+            if (! $lastInboundAt || $lastInboundAt->lt(now()->subHours(24))) {
                 throw ValidationException::withMessages([
                     'message' => 'The 24-hour customer service window is closed. An approved WhatsApp template is required.',
                 ]);
