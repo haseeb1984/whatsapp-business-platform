@@ -1,21 +1,21 @@
 <?php
 
-namespace App\\Jobs;
+namespace App\Jobs;
 
-use App\\Enums\\MessageActor;
-use App\\Models\\Conversation;
-use App\\Models\\Message;
-use App\\Models\\RestaurantReservationNotification;
-use App\\Services\\Messaging\\WhatsAppMessageService;
-use App\\Support\\Tenancy\\TenantContext;
-use Carbon\\CarbonImmutable;
-use Illuminate\\Bus\\Queueable;
-use Illuminate\\Contracts\\Queue\\ShouldQueue;
-use Illuminate\\Foundation\\Bus\\Dispatchable;
-use Illuminate\\Queue\\InteractsWithQueue;
-use Illuminate\\Queue\\SerializesModels;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\ValidationException;
+use App\Enums\MessageActor;
+use App\Models\Conversation;
+use App\Models\Message;
+use App\Models\RestaurantReservationNotification;
+use App\Services\Messaging\WhatsAppMessageService;
+use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class SendRestaurantReservationNotification implements ShouldQueue
@@ -41,11 +41,18 @@ class SendRestaurantReservationNotification implements ShouldQueue
     public function handle(WhatsAppMessageService $messenger): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($messenger): void {
-            $notification = RestaurantReservationNotification::query()
-                ->with(['reservation.customer'])
-                ->find($this->notificationId);
+            $notification = DB::transaction(function (): ?RestaurantReservationNotification {
+                $record = RestaurantReservationNotification::query()->lockForUpdate()->find($this->notificationId);
+                if (! $record || $record->status !== 'pending') {
+                    return null;
+                }
 
-            if (! $notification || in_array($notification->status, ['queued', 'sent'], true)) {
+                $record->forceFill(['status' => 'processing'])->save();
+
+                return $record->load(['reservation.customer', 'reservation.restaurantTable']);
+            });
+
+            if (! $notification) {
                 return;
             }
 
