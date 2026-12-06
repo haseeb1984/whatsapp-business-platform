@@ -81,11 +81,14 @@ class SendRestaurantReservationNotification implements ShouldQueue
             $lastInbound = Message::query()
                 ->where('conversation_id', $conversation->id)
                 ->where('direction', 'inbound')
-                ->orderByDesc('sent_at')
-                ->orderByDesc('created_at')
+                ->orderByRaw('COALESCE(sent_at, created_at) DESC')
                 ->first();
 
-            if (! $lastInbound?->sent_at || $lastInbound->sent_at->lt(CarbonImmutable::now()->subHours(24))) {
+            // Older inbound records may not have provider sent_at populated.
+            // Use the persisted creation time as a safe fallback for the 24h window.
+            $lastInboundAt = $lastInbound?->sent_at ?? $lastInbound?->created_at;
+
+            if (! $lastInboundAt || $lastInboundAt->lt(CarbonImmutable::now()->subHours(24))) {
                 $notification->forceFill(['status' => 'template_required', 'failure_reason' => 'customer_service_window_closed'])->save();
                 return;
             }
