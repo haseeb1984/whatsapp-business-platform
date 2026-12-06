@@ -12,7 +12,10 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(web: __DIR__.'/../routes/web.php', api: __DIR__.'/../routes/api.php', commands: __DIR__.'/../routes/console.php', health: '/up')
-    ->withSchedule(function (Schedule $schedule): void {\n        $schedule->command('restaurant-reservations:reconcile-stale-processing')->everyMinute()->withoutOverlapping();\n    })\n    ->withMiddleware(function (Middleware $middleware): void {
+    ->withSchedule(function (Schedule $schedule): void {
+        $schedule->command('restaurant-reservations:reconcile-stale-processing')->everyMinute()->withoutOverlapping();
+    })
+    ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
         $middleware->web(append: [HandleInertiaRequests::class]);
         $middleware->alias(['tenant' => ResolveTenant::class, 'tenant.role' => RequireTenantRole::class, 'platform.admin' => EnsurePlatformAdmin::class, 'business.type' => EnsureBusinessType::class, 'audit' => RecordAuditEvent::class]);
