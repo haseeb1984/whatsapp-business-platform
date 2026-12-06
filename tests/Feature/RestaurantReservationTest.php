@@ -52,6 +52,63 @@ class RestaurantReservationTest extends TestCase
         });
     }
 
+    public function test_slot_suggestions_respect_opening_hours_existing_holds_and_policy_interval(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-slot-suggestions');
+
+        $suggestions = TenantContext::runForTenant($tenant->id, function () use ($customer): array {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            RestaurantTable::query()->create(['name' => 'Table B', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+
+            \App\Models\BookingPolicy::query()->create([
+                'minimum_notice_minutes' => 60,
+                'booking_horizon_days' => 60,
+                'slot_interval_minutes' => 30,
+                'hold_minutes' => 10,
+            ]);
+
+            app(RestaurantReservationService::class)->requestReservation(
+                $customer->id,
+                '2026-12-02 10:00',
+                4,
+                'slot-suggestion-existing-hold',
+                durationMinutes: 90,
+            );
+
+            return app(RestaurantReservationService::class)->suggestSlots('2026-12-02', 2, 90, 3);
+        });
+
+        $this->assertSame([
+            ['starts_at' => '2026-12-02 10:00', 'available_tables' => 1],
+            ['starts_at' => '2026-12-02 10:30', 'available_tables' => 1],
+            ['starts_at' => '2026-12-02 11:00', 'available_tables' => 1],
+        ], $suggestions);
+    }
+
+    public function test_slot_suggestions_reject_invalid_date_and_limit(): void
+    {
+        [$tenant] = $this->workspace('reservation-slot-suggestions-validation');
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $service = app(RestaurantReservationService::class);
+
+            try {
+                $service->suggestSlots('2026-02-30', 2);
+                $this->fail('Invalid calendar dates must be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('date', $exception->errors());
+            }
+
+            try {
+                $service->suggestSlots('2026-12-02', 2, 90, 21);
+                $this->fail('Suggestion limits must be bounded.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('limit', $exception->errors());
+            }
+        });
+    }
+
     public function test_overlapping_reservations_cannot_take_the_same_table_and_cancel_releases_it(): void
     {
         [$tenant, $customer] = $this->workspace('reservation-overlap');
