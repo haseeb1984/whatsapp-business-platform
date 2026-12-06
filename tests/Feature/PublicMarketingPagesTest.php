@@ -15,6 +15,19 @@ class PublicMarketingPagesTest extends TestCase
                 ->where('page', 'home'));
     }
 
+    public function test_public_sitemap_and_robots_directives_are_available(): void
+    {
+        $this->get('/sitemap.xml')
+            ->assertOk()
+            ->assertSee('https://wa.juncsys.com/', false)
+            ->assertSee('https://wa.juncsys.com/onboarding-pricing', false);
+
+        $this->get('/robots.txt')
+            ->assertOk()
+            ->assertSee('User-agent: *')
+            ->assertSee('Sitemap: https://wa.juncsys.com/sitemap.xml');
+    }
+
     public function test_public_information_pages_are_available_to_guests(): void
     {
         foreach ([
