@@ -312,6 +312,61 @@ class RestaurantReservationTest extends TestCase
         });
     }
 
+    public function test_notification_outside_customer_service_window_requires_approved_template(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-template-required');
+        $notification = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservationNotification {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)->requestReservation($customer->id, '2026-12-02 19:00', 2, 'notification-template-required');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            $conversation = Conversation::query()->create(['customer_id' => $customer->id, 'status' => 'open', 'automation_state' => 'AUTO_ACTIVE', 'last_message_at' => now()->subDays(2)]);
+            Message::query()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound', 'message_type' => 'text', 'body' => 'Please book a table', 'sent_at' => now()->subHours(25)]);
+            return RestaurantReservationNotification::query()->create(['restaurant_reservation_id' => $reservation->id, 'event' => 'confirmed', 'status' => 'pending']);
+        });
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))
+            ->handle(app(\App\Services\Messaging\WhatsAppMessageService::class));
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', ['id' => $notification->id, 'status' => 'template_required', 'failure_reason' => 'customer_service_window_closed']);
+    }
+
+    public function test_human_handover_prevents_automated_reservation_notification(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-handover');
+        $notification = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservationNotification {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)->requestReservation($customer->id, '2026-12-02 19:00', 2, 'notification-handover');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            $conversation = Conversation::query()->create(['customer_id' => $customer->id, 'status' => 'open', 'automation_state' => 'HUMAN_ACTIVE', 'last_message_at' => now()]);
+            Message::query()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound', 'message_type' => 'text', 'body' => 'Please book a table', 'sent_at' => now()->subMinutes(5)]);
+            return RestaurantReservationNotification::query()->create(['restaurant_reservation_id' => $reservation->id, 'event' => 'confirmed', 'status' => 'pending']);
+        });
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))
+            ->handle(app(\App\Services\Messaging\WhatsAppMessageService::class));
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', ['id' => $notification->id, 'status' => 'needs_staff_action', 'failure_reason' => 'conversation_handed_over']);
+    }
+
+    public function test_missing_open_conversation_requires_staff_follow_up(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-no-conversation');
+        $notification = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservationNotification {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)->requestReservation($customer->id, '2026-12-02 19:00', 2, 'notification-no-conversation');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            return RestaurantReservationNotification::query()->create(['restaurant_reservation_id' => $reservation->id, 'event' => 'confirmed', 'status' => 'pending']);
+        });
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))
+            ->handle(app(\App\Services\Messaging\WhatsAppMessageService::class));
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', ['id' => $notification->id, 'status' => 'needs_staff_action', 'failure_reason' => 'no_open_conversation']);
+    }
+
     public function test_stale_processing_reservation_notification_is_flagged_for_staff_without_resending(): void
     {
         CarbonImmutable::setTestNow('2026-12-01 08:00:00');
