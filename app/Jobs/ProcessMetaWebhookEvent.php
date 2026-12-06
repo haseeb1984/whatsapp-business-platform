@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Message;
+use App\Models\RestaurantReservationNotification;
 use App\Models\WebhookEvent;
 use App\Jobs\ProcessBookingConversationReply;
 use App\Support\Tenancy\TenantContext;
@@ -279,5 +280,26 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         }
 
         $message->forceFill(['delivery_status' => $status])->save();
+
+        // Keep the restaurant reservation outbox aligned with Meta's delivery
+        // callbacks. "sent" means accepted by Meta; delivered/read are stronger
+        // provider acknowledgements. A provider failure remains visible to staff.
+        $reservationNotification = RestaurantReservationNotification::query()
+            ->where('message_id', $message->id)
+            ->first();
+
+        if ($reservationNotification) {
+            if (in_array($status, ['sent', 'delivered', 'read'], true)) {
+                $reservationNotification->forceFill([
+                    'status' => 'sent',
+                    'failure_reason' => null,
+                ])->save();
+            } elseif ($status === 'failed') {
+                $reservationNotification->forceFill([
+                    'status' => 'needs_staff_action',
+                    'failure_reason' => 'whatsapp_provider_delivery_failed',
+                ])->save();
+            }
+        }
     }
 }
