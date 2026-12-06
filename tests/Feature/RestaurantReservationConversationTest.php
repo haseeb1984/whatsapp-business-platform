@@ -85,6 +85,10 @@ class RestaurantReservationConversationTest extends TestCase
             $this->assertStringContainsString('1. 2026-12-02 10:00', $slotReply);
             $this->assertDatabaseCount('restaurant_reservations', 0);
 
+            $invalidSelection = $handler->handle($conversation, '9', 'wamid-res-invalid-slot');
+            $this->assertStringContainsString('choose one', strtolower($invalidSelection));
+            $this->assertDatabaseCount('restaurant_reservations', 0);
+
             $reply = $handler->handle($conversation, '1', 'wamid-res-slot-selection');
 
             $this->assertStringContainsString('not confirmed yet', strtolower($reply));
