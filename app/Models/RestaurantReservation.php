@@ -38,4 +38,9 @@ class RestaurantReservation extends Model
     {
         return $this->belongsTo(RestaurantTable::class);
     }
+
+    public function notifications(): \\Illuminate\\Database\\Eloquent\\Relations\\HasMany
+    {
+        return $this->hasMany(RestaurantReservationNotification::class);
+    }
 }
