@@ -58,6 +58,33 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('PKR', $request->currency_snapshot);
     }
 
+    public function test_public_assisted_onboarding_is_rate_limited_and_audits_only_accepted_requests(): void
+    {
+        $package = $this->package();
+
+        $payload = [
+            'package_id' => $package->id,
+            'contact_name' => 'Business Contact',
+            'business_name' => 'Example Retail',
+            'email' => 'contact@example.test',
+            'phone' => '+923001234567',
+            'business_type' => 'retail',
+            'consent_to_contact' => true,
+        ];
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $this->post('/assisted-onboarding', $payload)->assertRedirect('/assisted-onboarding');
+        }
+
+        $this->post('/assisted-onboarding', $payload)->assertTooManyRequests();
+
+        $this->assertDatabaseCount('assisted_onboarding_requests', 5);
+        $this->assertDatabaseCount('audit_events', 5);
+        $this->assertSame(5, AuditEvent::query()
+            ->where('event', 'public.assisted_onboarding.requested')
+            ->count());
+    }
+
     public function test_inactive_package_and_missing_contact_consent_are_rejected(): void
     {
         $package = $this->package();
