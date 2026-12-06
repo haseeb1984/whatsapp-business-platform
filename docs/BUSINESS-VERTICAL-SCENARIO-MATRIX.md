@@ -89,6 +89,9 @@ Supported business types:
 - Customer status updates, duplicate event protection, kitchen/business notifications and human handover.
 - Food order cancellation rules and refund request routing; no payment claim without a verified payment callback.
 - Restaurant table reservation is distinct from staff/service appointment booking. WhatsApp collects guest count, date and time, allocates the smallest suitable table as a short-lived pending hold, checks business hours/holidays and prevents overlapping table holds; the customer is told clearly that staff confirmation is still required. Restaurant admins can configure named tables, capacity and active/inactive status, then confirm or cancel requests from the dashboard. Expired pending holds release capacity; confirmed bookings remain blocking until cancelled or their time window ends.
+- Staff confirmation/cancellation creates an idempotent notification outbox event. Automated WhatsApp notification is allowed only while automation is active and the customer-service window is open; otherwise the record is marked for an approved template or staff follow-up.
+- Provider delivery callbacks reconcile notification state. A failed delivery after provider acceptance is surfaced for staff action; successful delivery is marked sent. Stale processing records move to staff review and are never blindly resent because provider acceptance may be ambiguous.
+- Acceptance tests cover outbox dispatch, delivery success/failure callbacks, 24-hour template requirement, human handover, missing conversation, duplicate job execution, stale-worker recovery and inbound messages missing provider timestamps. These tests still require a successful full CI run on the current branch.
 
 ## Salon / Beauty scenarios
 
