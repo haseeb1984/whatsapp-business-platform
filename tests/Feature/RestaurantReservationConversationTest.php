@@ -76,7 +76,7 @@ class RestaurantReservationConversationTest extends TestCase
             return [$customer, $conversation];
         });
 
-        TenantContext::runForTenant($tenant->id, function () use ($conversation, $customer): void {
+        TenantContext::runForTenant($tenant->id, function () use ($tenant, $conversation, $customer): void {
             $handler = app(RestaurantReservationConversationHandler::class);
 
             $this->assertStringContainsString('How many guests', $handler->handle($conversation, 'book a table', 'wamid-res-start'));
