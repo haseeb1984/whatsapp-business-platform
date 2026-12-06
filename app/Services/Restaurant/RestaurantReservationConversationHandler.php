@@ -138,24 +138,67 @@ class RestaurantReservationConversationHandler
                 'expires_at' => now()->addMinutes(30),
             ])->save();
 
-            return 'What time would you prefer? Please use 24-hour format HH:MM, for example 19:30.';
+            $slots = $this->reservations->suggestSlots($session->local_date->format('Y-m-d'), (int) $session->party_size);
+            if ($slots === []) {
+                return 'There are no available table times on that date. Please send another date in YYYY-MM-DD format.';
+            }
+
+            $lines = ['These table times are currently available for '.$session->party_size.' guests:'];
+            foreach (array_slice($slots, 0, 5) as $index => $slot) {
+                $lines[] = ($index + 1).'. '.$slot['starts_at'];
+            }
+            $lines[] = 'Reply with the option number to request that time. Availability is checked again before a temporary hold is created.';
+
+            return implode("\\n", $lines);
         }
 
         if ($session->state === 'awaiting_time') {
-            if (preg_match('/^\\d{4}-\\d{2}-\\d{2}$/D', $message) === 1) {
+            if (preg_match('/^\\\\d{4}-\\\\d{2}-\\\\d{2}$/D', $message) === 1) {
                 $date = CarbonImmutable::createFromFormat('!Y-m-d', $message, app(TenantContext::class)->tenant()->timezone ?: 'UTC');
                 if ($date && $date->format('Y-m-d') === $message) {
                     $session->forceFill(['local_date' => $date->toDateString(), 'expires_at' => now()->addMinutes(30)])->save();
+                    $slots = $this->reservations->suggestSlots($date->format('Y-m-d'), (int) $session->party_size);
+                    if ($slots === []) {
+                        return 'There are no available table times on that date. Please send another date in YYYY-MM-DD format.';
+                    }
+                    $lines = ['These table times are currently available for '.$session->party_size.' guests:'];
+                    foreach (array_slice($slots, 0, 5) as $index => $slot) {
+                        $lines[] = ($index + 1).'. '.$slot['starts_at'];
+                    }
+                    $lines[] = 'Reply with the option number to request that time. Availability is checked again before a temporary hold is created.';
 
-                    return 'Date updated. What time would you prefer? Please use 24-hour format HH:MM, for example 19:30.';
+                    return implode("\\n", $lines);
                 }
             }
 
-            if (preg_match('/^([01][0-9]|2[0-3]):([0-5][0-9])$/D', $message) !== 1) {
-                return 'Please send the time in 24-hour HH:MM format, for example 19:30.';
+            $slots = $this->reservations->suggestSlots($session->local_date->format('Y-m-d'), (int) $session->party_size);
+            $slots = array_slice($slots, 0, 5);
+            $selectedSlot = null;
+
+            if (preg_match('/^[1-5]$/D', $message) === 1) {
+                $selectedSlot = $slots[((int) $message) - 1] ?? null;
+            } elseif (preg_match('/^([01][0-9]|2[0-3]):([0-5][0-9])$/D', $message) === 1) {
+                foreach ($slots as $slot) {
+                    if (str_ends_with($slot['starts_at'], ' '.$message)) {
+                        $selectedSlot = $slot;
+                        break;
+                    }
+                }
             }
 
-            $localDateTime = $session->local_date->format('Y-m-d').' '.$message;
+            if (! $selectedSlot) {
+                if ($slots === []) {
+                    return 'There are no available table times left on that date. Please send another date in YYYY-MM-DD format.';
+                }
+                $lines = ['Please choose one of the currently available options:'];
+                foreach ($slots as $index => $slot) {
+                    $lines[] = ($index + 1).'. '.$slot['starts_at'];
+                }
+
+                return implode("\\n", $lines);
+            }
+
+            $localDateTime = $selectedSlot['starts_at'];
             try {
                 $reservation = $this->reservations->requestReservation(
                     $conversation->customer_id,
@@ -167,7 +210,16 @@ class RestaurantReservationConversationHandler
             } catch (ValidationException $exception) {
                 $errors = $exception->errors();
                 if (isset($errors['starts_at'])) {
-                    return 'That time is unavailable or outside restaurant hours. Please send another time in HH:MM format, or send a new date in YYYY-MM-DD format.';
+                    $freshSlots = $this->reservations->suggestSlots($session->local_date->format('Y-m-d'), (int) $session->party_size);
+                    if ($freshSlots === []) {
+                        return 'That time was just taken and no other times are available on this date. Please send another date in YYYY-MM-DD format.';
+                    }
+                    $lines = ['That time is no longer available. Please choose another option:'];
+                    foreach (array_slice($freshSlots, 0, 5) as $index => $slot) {
+                        $lines[] = ($index + 1).'. '.$slot['starts_at'];
+                    }
+
+                    return implode("\\n", $lines);
                 }
 
                 return 'I could not create the reservation request. Please check the details and try again.';
@@ -175,11 +227,12 @@ class RestaurantReservationConversationHandler
 
             $session->forceFill([
                 'reservation_id' => $reservation->id,
+                'local_time' => CarbonImmutable::parse($localDateTime, app(TenantContext::class)->tenant()->timezone ?: 'UTC')->format('H:i'),
                 'state' => 'request_created',
                 'expires_at' => now()->addDays(2),
             ])->save();
 
-            return 'Your table request for '.$session->party_size.' guests on '.$session->local_date->format('D, d M Y').' at '.$message.' has been sent to the restaurant team. It is not confirmed yet; we will confirm after the team reviews table availability.';
+            return 'Your table request for '.$session->party_size.' guests on '.$session->local_date->format('D, d M Y').' at '.substr($localDateTime, 11, 5).' has been sent to the restaurant team. It is not confirmed yet; we will confirm after the team reviews table availability.';
         }
 
         return 'To start a table request, send “book a table”.';
