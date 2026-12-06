@@ -112,4 +112,20 @@ class SendRestaurantReservationNotification implements ShouldQueue
             }
         });
     }
+    public function failed(Throwable $exception): void
+    {
+        TenantContext::runForTenant($this->tenantId, function (): void {
+            $notification = RestaurantReservationNotification::query()->find($this->notificationId);
+            if ($notification && $notification->status === 'processing') {
+                $notification->forceFill([
+                    'status' => 'needs_staff_action',
+                    'failure_reason' => 'notification_job_failed',
+                ])->save();
+            }
+        });
+
+        report($exception);
+    }
+
+
 }
