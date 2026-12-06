@@ -73,7 +73,7 @@ class AssistedOnboardingFlowTest extends TestCase
         ];
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $this->post('/assisted-onboarding', $payload)->assertRedirect('/assisted-onboarding');
+            $this->from('/assisted-onboarding')->post('/assisted-onboarding', $payload)->assertRedirect('/assisted-onboarding');
         }
 
         $this->post('/assisted-onboarding', $payload)->assertTooManyRequests();
