@@ -38,6 +38,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
+Route::get('/about', fn () => Inertia::render('Public/Marketing', ['page' => 'about']))->name('public.about');
+Route::get('/pricing', fn () => Inertia::render('Public/Marketing', ['page' => 'pricing']))->name('public.pricing');
+Route::get('/contact', fn () => Inertia::render('Public/Marketing', ['page' => 'contact']))->name('public.contact');
+Route::get('/terms', fn () => Inertia::render('Public/Marketing', ['page' => 'terms']))->name('public.terms');
+Route::get('/privacy', fn () => Inertia::render('Public/Marketing', ['page' => 'privacy']))->name('public.privacy');
+
 Route::get('/onboarding-pricing', function () { return Inertia::render('Public/OnboardingPricing', ['packages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features'])]); })->name('public.onboarding-pricing');
 Route::get('/assisted-onboarding', [AssistedOnboardingController::class, 'create'])->name('public.assisted-onboarding.create');
 Route::post('/assisted-onboarding', [AssistedOnboardingController::class, 'store'])->middleware('throttle:5,60')->name('public.assisted-onboarding.store');
@@ -57,7 +63,7 @@ Route::middleware('guest')->group(function (): void {
 
 Route::get('/', function (Request $request) {
     if (! $request->user()) {
-        return redirect()->route('login');
+        return Inertia::render('Public/Marketing', ['page' => 'home']);
     }
 
     $tenantId = $request->session()->get('current_tenant_id');
