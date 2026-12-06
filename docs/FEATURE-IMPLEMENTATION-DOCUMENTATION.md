@@ -195,6 +195,12 @@ Each business operates in its own workspace with its own profile, WhatsApp conne
 - Common colloquial customer phrasing support.
 
 ### AI tool assistant
+
+- Explicit read-only tool allowlist: list active services, search services, retrieve business hours, retrieve public business contact details, read booking policy and list available appointment slots.
+- Tool selection is limited to one declared tool per customer request.
+- The application validates the decision envelope, tool name, exact argument keys, types and value bounds before execution.
+- Service lookup returns configured active service names, prices, currencies and durations; availability lookup uses the existing tenant-scoped booking engine.
+- Availability tools return candidate times only; they do not create booking holds, appointments or Calendar events.
 - Allowlisted business tool registry.
 - Structured intent and tool selection.
 - Validated tool arguments.
@@ -204,6 +210,12 @@ Each business operates in its own workspace with its own profile, WhatsApp conne
 - Safe handover when a request cannot be answered with approved evidence.
 
 ### AI usage and administration
+
+- Atomic per-tenant daily provider-request and estimated-token reservations can be configured through platform settings.
+- Daily counters track provider requests, reserved tokens and provider-reported token totals.
+- AI usage events record provider/model, outcome, HTTP status, latency and token counts without retaining prompts, completions, customer identifiers or credentials.
+- Business dashboards expose workspace usage summaries; platform operations provides global and per-tenant provider indicators.
+- Daily usage-event pruning and bounded retention controls.
 - Per-tenant AI usage accounting.
 - Daily usage counters and quota reservation.
 - Request and token usage summaries.
@@ -256,6 +268,10 @@ Each business operates in its own workspace with its own profile, WhatsApp conne
 - Timezone-aware local slot presentation and UTC storage.
 
 ### Appointment lifecycle
+
+- Business appointment dashboard lists customer, service, staff, local appointment time, price, status, Calendar synchronization state and reminder status.
+- Business users can inspect availability, create temporary holds, confirm/reconcile Calendar synchronization, reschedule appointments, cancel confirmed appointments and cancel holds.
+- Appointment records preserve service name, price, currency and duration snapshots for historical context.
 - Appointment request.
 - Availability search.
 - Temporary slot hold.
@@ -312,6 +328,12 @@ Each business operates in its own workspace with its own profile, WhatsApp conne
 - Calendar cancellation and recovery workflows.
 
 ### Calendar reliability
+
+- Google Calendar appointment operations use deterministic event IDs so retries can look up an existing event before creating another.
+- Confirmed appointments require the external Calendar event ID and committed local state.
+- Definite Calendar conflicts release the temporary hold; ambiguous provider outcomes remain pending for reconciliation.
+- Appointment cancellation is committed only after the corresponding Google Calendar event deletion succeeds.
+- Reschedule operations use idempotency keys and a dedicated reschedule lifecycle record.
 - Pending Calendar synchronization state.
 - Ambiguous outcome tracking.
 - Calendar reconciliation.
@@ -323,6 +345,12 @@ Each business operates in its own workspace with its own profile, WhatsApp conne
 ## 9. Appointment reminders and customer notifications
 
 ### Appointment reminders
+
+- Schedule WhatsApp reminders 24 hours and 2 hours before a confirmed appointment when the scheduled time is still in the future.
+- Reminder records have their own idempotency key, processing state, attempt count and associated outbound message.
+- Reminder delivery requires a confirmed appointment, an open customer conversation and an active automation state.
+- Use a configured approved Meta template and language for reminders outside the 24-hour customer-service window.
+- Cancel pending reminders when the associated appointment lifecycle changes.
 - Scheduled appointment reminder records.
 - Reminder processing jobs.
 - WhatsApp reminder delivery.
@@ -339,6 +367,11 @@ Each business operates in its own workspace with its own profile, WhatsApp conne
 - Platform operational alert notifications.
 
 ### Customer communication events
+
+- Enforce Meta's 24-hour customer-service window for free-form text; approved message templates are used for eligible business-initiated communication outside the window.
+- Durable outbound message records move through pending, sending and provider-result states, including sent, failed and unknown outcomes.
+- Persist the outbound message before provider delivery and correlate Meta message IDs and delivery-status webhooks.
+- Treat ambiguous provider timeouts as unknown outcomes rather than blindly repeating the send.
 - Appointment-related WhatsApp messages.
 - Booking confirmation.
 - Booking status communication.
@@ -377,6 +410,11 @@ Each business operates in its own workspace with its own profile, WhatsApp conne
 - Notification centre.
 
 ### Operational commands and recovery
+
+- Scheduled hold expiry processes active tenants in bounded batches.
+- Reminder dispatch scans due reminder records and queues tenant-scoped delivery jobs.
+- Database-queue scheduling runs bounded webhook, message, AI reply, booking, Calendar and reminder jobs.
+- Platform preflight validates runtime configuration such as PHP version, PostgreSQL TLS, queue/session/cache drivers, Meta credentials, SMTP, Groq and Google OAuth.
 - Failed webhook event replay.
 - Pending webhook processing.
 - Outbound message outbox dispatch.
@@ -504,7 +542,67 @@ The following capabilities are part of the wider product direction and should be
 - Deeper platform usage and business reporting.
 - Additional integrations and operational automation recipes.
 
-## 16. Portfolio-ready product description
+
+## 18. AI grounding, business tools and usage intelligence
+
+### Approved-answer architecture
+- Retrieve published FAQ entries only from the active tenant.
+- Match the requested locale and fall back from a regional locale to its base language.
+- Rank a bounded candidate set of up to five FAQ entries using keyword overlap.
+- Return an exact approved FAQ answer directly for a sufficiently strong match.
+- For ambiguous matches, Groq selects candidate FAQ IDs; the application validates each selected ID and returns the original approved FAQ answer text.
+- The model selects evidence; it does not write new business facts or replace approved FAQ content.
+- When evidence is weak, conflicting, unavailable or rate-limited, route the conversation to staff.
+
+### Deterministic business-intent coverage
+- Service catalogue and price enquiries.
+- Business opening hours for the regular week, today and tomorrow.
+- Public business contact details.
+- English, Urdu and Roman Urdu customer phrasing, including common colloquial variants.
+- Business hours responses account for tenant timezone, holidays and configured special hours.
+
+### Read-only AI tool selection
+- The Groq tool selector can choose at most one exact tool from the declared allowlist.
+- Tools provide service listing/search, business hours, contact details, booking policy and date-specific availability.
+- Exact argument schemas and bounds are validated before tenant-scoped execution.
+- Available-slot lookup reads the existing booking engine and connected Calendar FreeBusy results.
+- The AI tool layer does not create, confirm, cancel or reschedule appointments; booking writes remain in the deterministic booking workflow.
+
+### Provider usage and operations
+- Groq is accessed through an application provider interface with configurable model, base URL, timeout and output-token bounds.
+- Provider telemetry records model, request outcome, HTTP status, elapsed time and token counts.
+- Per-tenant daily request and token limits can be configured with atomic reservations.
+- Business and platform dashboards summarize AI usage and provider health.
+- Usage records have bounded retention and scheduled pruning; prompts, completions, customer identifiers and credentials are excluded from the usage ledger.
+
+## 19. WhatsApp delivery and calendar-backed service operations
+
+### Inbound event reliability
+- Meta webhook challenge verification and signed POST payload validation.
+- Durable, encrypted webhook event inbox with stable idempotency keys.
+- Tenant resolution through the verified active Meta phone-number mapping.
+- Asynchronous event processing after durable commit and prompt webhook acknowledgement.
+- Duplicate provider event/message protection and delivery-status correlation.
+- Retryable webhook processing with failed-event replay and operational visibility.
+
+### Outbound message lifecycle
+- Official Meta Graph API adapter for text and approved template messages.
+- 24-hour customer-service window enforcement and approved-template requirements outside the window.
+- Durable outbound message-row outbox with provider message ID and delivery-status tracking.
+- Pending, sending, sent, failed and unknown delivery outcomes.
+- Human handover and latest-inbound checks before automated delivery.
+- Unknown provider outcomes are reconciled rather than blindly resent.
+- Appointment reminder templates use configured template name and locale and are sent only for eligible confirmed appointments.
+
+### Booking and calendar lifecycle
+- Local availability combines business hours, holidays, staff working hours, date exceptions, service duration, buffers, booking notice, booking horizon, slot interval and active appointment holds.
+- Google Calendar FreeBusy excludes external staff-calendar conflicts and is checked again before event creation.
+- Timezone-aware slot presentation includes explicit UTC offsets; appointments are stored in UTC.
+- Temporary holds use tenant-scoped locking and idempotency keys to prevent duplicate holds and double-booking races.
+- Calendar event creation, confirmation, cancellation and reschedule operations preserve explicit synchronization state and recoverable outcomes.
+- 24-hour and 2-hour WhatsApp reminders are scheduled against confirmed appointments and linked to their outbound message records.
+
+## 20. Portfolio-ready product description
 
 **Short description**
 
@@ -529,13 +627,13 @@ Built for appointment-based businesses and customer-facing service teams, WhatsA
 12. AI Usage Metering & Platform Operations
 13. Audit, Recovery & Tenant Administration
 
-## 17. Documentation conventions
+## 21. Documentation conventions
 
 - Present the product as a unified WhatsApp customer engagement and appointment operations platform.
 - Include both current capabilities and planned product expansion.
 - Explain that the integration uses the official Meta WhatsApp Business Platform.
 - Highlight the combination of AI automation and human-controlled support.
 - Treat appointment booking and Google Calendar synchronization as core product differentiators.
-- Avoid negative portfolio wording such as “missing”, “incomplete” or “not implemented”.
+- Use positive, capability-focused descriptions across the portfolio feature catalogue.
 - Do not invent business customers, appointment volume, response-time improvements, provider certifications or revenue outcomes.
 - Publish performance and business-result metrics only when supported by project evidence.
