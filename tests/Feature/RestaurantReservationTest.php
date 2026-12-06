@@ -256,6 +256,40 @@ class RestaurantReservationTest extends TestCase
         });
     }
 
+    public function test_stale_processing_reservation_notification_is_flagged_for_staff_without_resending(): void
+    {
+        CarbonImmutable::setTestNow('2026-12-01 08:00:00');
+        [$tenant, $customer] = $this->workspace('reservation-notification-stale');
+
+        $notification = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservationNotification {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)
+                ->requestReservation($customer->id, '2026-12-02 19:00', 2, 'notification-stale');
+            app(RestaurantReservationService::class)->confirm($reservation->id);
+
+            return RestaurantReservationNotification::query()->create([
+                'restaurant_reservation_id' => $reservation->id,
+                'event' => 'confirmed',
+                'status' => 'processing',
+            ]);
+        });
+
+        \\Illuminate\\Support\\Facades\\DB::table('restaurant_reservation_notifications')
+            ->where('id', $notification->id)
+            ->update(['updated_at' => now()->subMinutes(11)]);
+
+        $this->artisan('restaurant-reservations:reconcile-stale-processing', ['--tenant' => $tenant->id])
+            ->expectsOutput('Flagged 1 stale reservation notification(s) for staff review; none were resent.')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', [
+            'id' => $notification->id,
+            'status' => 'needs_staff_action',
+            'failure_reason' => 'worker_terminated_manual_review_required',
+        ]);
+    }
+
     private function workspace(string $slug): array
     {
         CarbonImmutable::setTestNow('2026-12-01 08:00:00');
