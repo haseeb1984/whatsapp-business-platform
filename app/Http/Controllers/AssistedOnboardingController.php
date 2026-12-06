@@ -40,22 +40,46 @@ class AssistedOnboardingController extends Controller
             'consent_to_contact' => ['accepted'],
         ]);
 
-        $package = OnboardingPackage::query()->whereKey($validated['package_id'])->where('is_active', true)->firstOrFail();
-        AssistedOnboardingRequest::query()->create([
-            'onboarding_package_id' => $package->id,
-            'package_name_snapshot' => $package->name,
-            'setup_fee_snapshot' => $package->price,
-            'currency_snapshot' => $package->currency,
-            'contact_name' => $validated['contact_name'],
-            'business_name' => $validated['business_name'],
-            'email' => strtolower($validated['email']),
-            'phone' => $validated['phone'],
-            'business_type' => $validated['business_type'],
-            'requirements' => $validated['requirements'] ?? null,
-            'consent_to_contact' => true,
-            'status' => 'requested',
-            'payment_status' => 'pending',
-        ]);
+        DB::transaction(function () use ($request, $validated): void {
+            $package = OnboardingPackage::query()
+                ->whereKey($validated['package_id'])
+                ->where('is_active', true)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $onboardingRequest = AssistedOnboardingRequest::query()->create([
+                'onboarding_package_id' => $package->id,
+                'package_name_snapshot' => $package->name,
+                'setup_fee_snapshot' => $package->price,
+                'currency_snapshot' => $package->currency,
+                'contact_name' => $validated['contact_name'],
+                'business_name' => $validated['business_name'],
+                'email' => strtolower($validated['email']),
+                'phone' => $validated['phone'],
+                'business_type' => $validated['business_type'],
+                'requirements' => $validated['requirements'] ?? null,
+                'consent_to_contact' => true,
+                'status' => 'requested',
+                'payment_status' => 'pending',
+            ]);
+
+            AuditEvent::query()->create([
+                'tenant_id' => null,
+                'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                'event' => 'public.assisted_onboarding.requested',
+                'subject_type' => 'assisted_onboarding_request',
+                'subject_id' => $onboardingRequest->id,
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                'metadata' => [
+                    'package_id' => $package->id,
+                    'business_type' => $validated['business_type'],
+                    'status' => 'requested',
+                    'payment_status' => 'pending',
+                ],
+                'created_at' => now(),
+            ]);
+        });
         RateLimiter::hit($key, 3600);
 
         return back()->with('success', 'Your assisted onboarding request has been received. No payment has been collected. Junction Systems will contact you to confirm scope and next steps.');
