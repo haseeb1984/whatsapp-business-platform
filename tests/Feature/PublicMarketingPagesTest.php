@@ -15,17 +15,23 @@ class PublicMarketingPagesTest extends TestCase
                 ->where('page', 'home'));
     }
 
-    public function test_public_sitemap_and_robots_directives_are_available(): void
+    public function test_public_sitemap_and_robots_files_contain_expected_seo_directives(): void
     {
-        $this->get('/sitemap.xml')
-            ->assertOk()
-            ->assertSee('https://wa.juncsys.com/', false)
-            ->assertSee('https://wa.juncsys.com/onboarding-pricing', false);
+        $sitemapPath = public_path('sitemap.xml');
+        $robotsPath = public_path('robots.txt');
 
-        $this->get('/robots.txt')
-            ->assertOk()
-            ->assertSee('User-agent: *')
-            ->assertSee('Sitemap: https://wa.juncsys.com/sitemap.xml');
+        $this->assertFileExists($sitemapPath);
+        $this->assertFileExists($robotsPath);
+
+        $sitemap = file_get_contents($sitemapPath);
+        $robots = file_get_contents($robotsPath);
+
+        $this->assertIsString($sitemap);
+        $this->assertIsString($robots);
+        $this->assertStringContainsString('https://wa.juncsys.com/', $sitemap);
+        $this->assertStringContainsString('https://wa.juncsys.com/onboarding-pricing', $sitemap);
+        $this->assertStringContainsString('User-agent: *', $robots);
+        $this->assertStringContainsString('Sitemap: https://wa.juncsys.com/sitemap.xml', $robots);
     }
 
     public function test_public_information_pages_are_available_to_guests(): void
