@@ -41,6 +41,53 @@ class RestaurantReservationService
         return $available;
     }
 
+    /**
+     * Suggest bookable local times for a date without creating table holds.
+     *
+     * @return array<int, array{starts_at: string, available_tables: int}>
+     */
+    public function suggestSlots(string $localDate, int $partySize, int $durationMinutes = 90, int $limit = 5): array
+    {
+        $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
+        $date = CarbonImmutable::createFromFormat('!Y-m-d', $localDate, $timezone);
+        if (! $date || $date->format('Y-m-d') !== $localDate) {
+            throw ValidationException::withMessages(['date' => 'Provide a valid local date in YYYY-MM-DD format.']);
+        }
+        if ($limit < 1 || $limit > 20) {
+            throw ValidationException::withMessages(['limit' => 'Slot suggestion limit must be between 1 and 20.']);
+        }
+
+        $interval = BookingPolicy::query()->first()?->slot_interval_minutes ?? 30;
+        if ($interval < 5 || $interval > 240) {
+            $interval = 30;
+        }
+
+        $suggestions = [];
+        $cursor = $date->startOfDay();
+        $dayEnd = $date->endOfDay();
+
+        while ($cursor->lessThanOrEqualTo($dayEnd) && count($suggestions) < $limit) {
+            $localDateTime = $cursor->format('Y-m-d H:i');
+
+            try {
+                $tables = $this->availableTables($localDateTime, $partySize, $durationMinutes);
+                if ($tables !== []) {
+                    $suggestions[] = [
+                        'starts_at' => $localDateTime,
+                        'available_tables' => count($tables),
+                    ];
+                }
+            } catch (ValidationException) {
+                // Closed hours, holidays, notice periods and invalid candidate windows
+                // are expected while scanning a date for valid suggestions.
+            }
+
+            $cursor = $cursor->addMinutes($interval);
+        }
+
+        return $suggestions;
+    }
+
     public function requestReservation(
         string $customerId,
         string $localDateTime,
