@@ -81,8 +81,11 @@ class RestaurantReservationConversationTest extends TestCase
 
             $this->assertStringContainsString('How many guests', $handler->handle($conversation, 'book a table', 'wamid-res-start'));
             $this->assertStringContainsString('What date', $handler->handle($conversation, '4', 'wamid-res-guests'));
-            $this->assertStringContainsString('What time', $handler->handle($conversation, '2026-12-02', 'wamid-res-date'));
-            $reply = $handler->handle($conversation, '19:30', 'wamid-res-time');
+            $slotReply = $handler->handle($conversation, '2026-12-02', 'wamid-res-date');
+            $this->assertStringContainsString('1. 2026-12-02 10:00', $slotReply);
+            $this->assertDatabaseCount('restaurant_reservations', 0);
+
+            $reply = $handler->handle($conversation, '1', 'wamid-res-slot-selection');
 
             $this->assertStringContainsString('not confirmed yet', strtolower($reply));
             $this->assertDatabaseHas('restaurant_reservations', [
