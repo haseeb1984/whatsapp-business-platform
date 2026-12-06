@@ -275,7 +275,7 @@ class RestaurantReservationTest extends TestCase
             ]);
         });
 
-        \\Illuminate\\Support\\Facades\\DB::table('restaurant_reservation_notifications')
+        \Illuminate\Support\Facades\DB::table('restaurant_reservation_notifications')
             ->where('id', $notification->id)
             ->update(['updated_at' => now()->subMinutes(11)]);
 
