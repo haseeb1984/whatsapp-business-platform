@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AssistedOnboardingRequest;
+use App\Models\AuditEvent;
 use App\Models\OnboardingPackage;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
