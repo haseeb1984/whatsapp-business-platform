@@ -5,6 +5,10 @@ namespace Tests\Feature;
 use App\Models\BusinessHoliday;
 use App\Models\BusinessHour;
 use App\Models\Customer;
+use App\Models\Conversation;
+use App\Models\Message;
+use App\Models\WebhookEvent;
+use App\Jobs\ProcessMetaWebhookEvent;
 use App\Models\RestaurantReservation;
 use App\Models\RestaurantReservationNotification;
 use App\Jobs\SendRestaurantReservationNotification;
@@ -177,6 +181,62 @@ class RestaurantReservationTest extends TestCase
         $this->actingAs($staff)->withSession(['current_tenant_id' => $tenant->id]);
         $this->post('/business/restaurant-reservations/'.$staffPending->id.'/confirm')->assertForbidden();
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $staffPending->id, 'status' => 'pending_confirmation']);
+    }
+
+    public function test_meta_delivery_failure_after_sent_marks_reservation_notification_for_staff(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-delivery-failure');
+
+        [$message, $notification] = TenantContext::runForTenant($tenant->id, function () use ($customer): array {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)
+                ->requestReservation($customer->id, '2026-12-02 19:00', 2, 'notification-delivery-failure');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now(),
+            ]);
+            $message = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Reservation confirmed',
+                'provider_message_id' => 'wamid.reservation-notification-failure',
+                'delivery_status' => 'sent',
+            ]);
+            $notification = RestaurantReservationNotification::query()->create([
+                'restaurant_reservation_id' => $reservation->id,
+                'event' => 'confirmed',
+                'status' => 'queued',
+                'message_id' => $message->id,
+            ]);
+
+            return [$message, $notification];
+        });
+
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'reservation-notification-failed-status'),
+            'event_type' => 'message.status',
+            'payload' => ['id' => 'wamid.reservation-notification-failure', 'status' => 'failed'],
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]);
+
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $this->assertDatabaseHas('messages', ['id' => $message->id, 'delivery_status' => 'failed']);
+        $this->assertDatabaseHas('restaurant_reservation_notifications', [
+            'id' => $notification->id,
+            'status' => 'needs_staff_action',
+            'failure_reason' => 'whatsapp_provider_delivery_failed',
+        ]);
     }
 
     public function test_reservation_data_is_tenant_scoped(): void
