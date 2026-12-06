@@ -271,7 +271,10 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         $current = $message->delivery_status;
         $progress = ['pending' => 0, 'unknown' => 0, 'sent' => 1, 'delivered' => 2, 'read' => 3];
 
-        if ($current === 'failed' || ($status === 'failed' && ($progress[$current] ?? 0) > 0)) {
+        // A message can be accepted by Meta (sent) and subsequently fail delivery.
+        // Preserve delivered/read acknowledgements, but do not discard a later failure
+        // merely because the earlier state was sent.
+        if ($current === 'failed' || ($status === 'failed' && in_array($current, ['delivered', 'read'], true))) {
             return;
         }
 
