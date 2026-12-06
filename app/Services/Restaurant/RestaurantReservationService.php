@@ -53,6 +53,12 @@ class RestaurantReservationService
         if (! $date || $date->format('Y-m-d') !== $localDate) {
             throw ValidationException::withMessages(['date' => 'Provide a valid local date in YYYY-MM-DD format.']);
         }
+        if ($partySize < 1 || $partySize > 50) {
+            throw ValidationException::withMessages(['party_size' => 'Party size must be between 1 and 50.']);
+        }
+        if ($durationMinutes < 30 || $durationMinutes > 360) {
+            throw ValidationException::withMessages(['duration' => 'Reservation duration must be between 30 and 360 minutes.']);
+        }
         if ($limit < 1 || $limit > 20) {
             throw ValidationException::withMessages(['limit' => 'Slot suggestion limit must be between 1 and 20.']);
         }
