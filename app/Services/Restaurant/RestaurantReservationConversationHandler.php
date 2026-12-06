@@ -149,11 +149,11 @@ class RestaurantReservationConversationHandler
             }
             $lines[] = 'Reply with the option number to request that time. Availability is checked again before a temporary hold is created.';
 
-            return implode("\\n", $lines);
+            return implode("\n", $lines);
         }
 
         if ($session->state === 'awaiting_time') {
-            if (preg_match('/^\\\\d{4}-\\\\d{2}-\\\\d{2}$/D', $message) === 1) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/D', $message) === 1) {
                 $date = CarbonImmutable::createFromFormat('!Y-m-d', $message, app(TenantContext::class)->tenant()->timezone ?: 'UTC');
                 if ($date && $date->format('Y-m-d') === $message) {
                     $session->forceFill(['local_date' => $date->toDateString(), 'expires_at' => now()->addMinutes(30)])->save();
@@ -167,7 +167,7 @@ class RestaurantReservationConversationHandler
                     }
                     $lines[] = 'Reply with the option number to request that time. Availability is checked again before a temporary hold is created.';
 
-                    return implode("\\n", $lines);
+                    return implode("\n", $lines);
                 }
             }
 
@@ -195,7 +195,7 @@ class RestaurantReservationConversationHandler
                     $lines[] = ($index + 1).'. '.$slot['starts_at'];
                 }
 
-                return implode("\\n", $lines);
+                return implode("\n", $lines);
             }
 
             $localDateTime = $selectedSlot['starts_at'];
@@ -219,7 +219,7 @@ class RestaurantReservationConversationHandler
                         $lines[] = ($index + 1).'. '.$slot['starts_at'];
                     }
 
-                    return implode("\\n", $lines);
+                    return implode("\n", $lines);
                 }
 
                 return 'I could not create the reservation request. Please check the details and try again.';
