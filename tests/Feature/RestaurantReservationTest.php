@@ -331,6 +331,57 @@ class RestaurantReservationTest extends TestCase
         $this->assertDatabaseHas('restaurant_reservation_notifications', ['id' => $notification->id, 'status' => 'template_required', 'failure_reason' => 'customer_service_window_closed']);
     }
 
+    public function test_recent_inbound_without_provider_sent_at_still_uses_open_customer_service_window(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-missing-sent-at');
+
+        [$notification, $conversation, $outbound] = TenantContext::runForTenant($tenant->id, function () use ($customer): array {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)->requestReservation($customer->id, '2026-12-02 19:00', 2, 'notification-missing-sent-at');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            $conversation = Conversation::query()->create(['customer_id' => $customer->id, 'status' => 'open', 'automation_state' => 'AUTO_ACTIVE', 'last_message_at' => now()]);
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Please confirm my table',
+                'sent_at' => null,
+                'created_at' => now()->subMinutes(5),
+            ]);
+            $outbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Your reservation is confirmed',
+                'delivery_status' => 'pending',
+            ]);
+            $notification = RestaurantReservationNotification::query()->create([
+                'restaurant_reservation_id' => $reservation->id,
+                'event' => 'confirmed',
+                'status' => 'pending',
+            ]);
+
+            return [$notification, $conversation, $outbound];
+        });
+
+        $messenger = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')->once()->with(
+            $conversation,
+            \Mockery::type('string'),
+            \App\Enums\MessageActor::Automation,
+        )->andReturn($outbound);
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))->handle($messenger);
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', [
+            'id' => $notification->id,
+            'status' => 'queued',
+            'message_id' => $outbound->id,
+            'failure_reason' => null,
+        ]);
+    }
+
     public function test_human_handover_prevents_automated_reservation_notification(): void
     {
         [$tenant, $customer] = $this->workspace('reservation-notification-handover');
