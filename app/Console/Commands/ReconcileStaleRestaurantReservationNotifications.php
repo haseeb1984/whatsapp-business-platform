@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Models\\RestaurantReservationNotification;
-use App\\Models\\Tenant;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\RestaurantReservationNotification;
+use App\Models\Tenant;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 
 class ReconcileStaleRestaurantReservationNotifications extends Command
 {
