@@ -11,6 +11,8 @@ type Reservation = {
     hold_expires_at: string | null;
     source: string;
     note: string | null;
+    notification_status: string | null;
+    notification_reason: string | null;
 };
 type Props = { reservations: Reservation[]; timezone: string };
 
@@ -50,6 +52,7 @@ export default function RestaurantReservationsIndex() {
                                             <p className="mt-1 text-sm text-slate-700">{reservation.starts_at}–{reservation.ends_at} · {reservation.table || 'Table unassigned'}</p>
                                             <p className="mt-1 text-xs text-slate-500">Source: {reservation.source} · Status: {reservation.status.replaceAll('_', ' ')}{reservation.status === 'pending_confirmation' && reservation.hold_expires_at ? ' · Hold expires ' + reservation.hold_expires_at : ''}</p>
                                             {reservation.note && <p className="mt-2 text-sm text-slate-600">Note: {reservation.note}</p>}
+                                            {reservation.notification_status && <p className="mt-2 text-xs text-slate-600">Customer notification: {reservation.notification_status.replaceAll('_', ' ')}{reservation.notification_reason ? ' · ' + reservation.notification_reason.replaceAll('_', ' ') : ''}</p>}
                                         </div>
                                         <div className="flex shrink-0 gap-2">
                                             {reservation.status === 'pending_confirmation' && (
