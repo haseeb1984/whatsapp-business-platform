@@ -20,8 +20,6 @@ return new class extends Migration {
             $table->unique(['tenant_id', 'restaurant_reservation_id', 'event'], 'restaurant_reservation_notification_once');
             $table->foreign(['tenant_id', 'restaurant_reservation_id'])
                 ->references(['tenant_id', 'id'])->on('restaurant_reservations')->cascadeOnDelete();
-            $table->foreign(['tenant_id', 'message_id'])
-                ->references(['tenant_id', 'id'])->on('messages')->nullOnDelete();
             $table->index(['tenant_id', 'status']);
         });
     }
