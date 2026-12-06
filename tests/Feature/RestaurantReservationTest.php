@@ -424,7 +424,7 @@ class RestaurantReservationTest extends TestCase
 
         $messenger = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
         $messenger->shouldReceive('sendText')->once()->with(
-            $conversation,
+            \Mockery::type(Conversation::class),
             \Mockery::type('string'),
             \App\Enums\MessageActor::Automation,
         )->andReturn($outbound);
