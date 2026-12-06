@@ -98,7 +98,7 @@ class RestaurantReservationConversationTest extends TestCase
             $reservation = RestaurantReservation::query()->firstOrFail();
             $this->assertSame('request_created', RestaurantReservationSession::query()->firstOrFail()->state);
 
-            $duplicate = $handler->handle($conversation, '19:30', 'wamid-res-time');
+            $duplicate = $handler->handle($conversation, '1', 'wamid-res-slot-selection');
             $this->assertStringContainsString('sent to the restaurant team', $duplicate);
             $this->assertDatabaseCount('restaurant_reservations', 1);
         });
