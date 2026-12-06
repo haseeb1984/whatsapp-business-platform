@@ -61,7 +61,6 @@ class AssistedOnboardingFlowTest extends TestCase
     public function test_public_assisted_onboarding_is_rate_limited_and_audits_only_accepted_requests(): void
     {
         $package = $this->package();
-
         $payload = [
             'package_id' => $package->id,
             'contact_name' => 'Business Contact',
@@ -77,19 +76,15 @@ class AssistedOnboardingFlowTest extends TestCase
         }
 
         $this->post('/assisted-onboarding', $payload)->assertTooManyRequests();
-
         $this->assertDatabaseCount('assisted_onboarding_requests', 5);
         $this->assertDatabaseCount('audit_events', 5);
-        $this->assertSame(5, AuditEvent::query()
-            ->where('event', 'public.assisted_onboarding.requested')
-            ->count());
+        $this->assertSame(5, AuditEvent::query()->where('event', 'public.assisted_onboarding.requested')->count());
     }
 
     public function test_inactive_package_and_missing_contact_consent_are_rejected(): void
     {
         $package = $this->package();
         $package->update(['is_active' => false]);
-
         $payload = [
             'package_id' => $package->id,
             'contact_name' => 'Business Contact',
@@ -142,6 +137,18 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('Payment recorded manually after confirmation.', $request->internal_notes);
         $this->assertNull($request->completed_at);
 
+        $audit = AuditEvent::query()->where('event', 'platform.assisted_onboarding.updated')->firstOrFail();
+        $this->assertSame($request->id, $audit->subject_id);
+        $this->assertSame($admin->id, $audit->actor_user_id);
+        $this->assertSame('requested', $audit->metadata['previous_status']);
+        $this->assertSame('reviewing', $audit->metadata['new_status']);
+        $this->assertSame('pending', $audit->metadata['previous_payment_status']);
+        $this->assertSame('paid', $audit->metadata['new_payment_status']);
+        $this->assertTrue($audit->metadata['internal_notes_changed']);
+        $this->assertArrayNotHasKey('email', $audit->metadata);
+        $this->assertArrayNotHasKey('phone', $audit->metadata);
+        $this->assertArrayNotHasKey('internal_notes', $audit->metadata);
+
         $ordinary = $this->user('ordinary@example.test');
         $this->actingAs($ordinary)->put('/platform/assisted-onboarding/'.$request->id, [
             'status' => 'completed',
@@ -149,8 +156,8 @@ class AssistedOnboardingFlowTest extends TestCase
             'internal_notes' => null,
             'scheduled_at' => null,
         ])->assertForbidden();
+        $this->assertSame(1, AuditEvent::query()->where('event', 'platform.assisted_onboarding.updated')->count());
     }
-
 
     public function test_platform_owner_can_edit_package_catalog_and_public_pricing_hides_inactive_packages(): void
     {
@@ -176,6 +183,14 @@ class AssistedOnboardingFlowTest extends TestCase
             'sort_order' => 5,
         ]);
 
+        $audit = AuditEvent::query()->where('event', 'platform.onboarding_package.updated')->firstOrFail();
+        $this->assertSame($package->id, $audit->subject_id);
+        $this->assertSame($admin->id, $audit->actor_user_id);
+        $this->assertSame('2500.00', $audit->metadata['new_price']);
+        $this->assertSame('PKR', $audit->metadata['new_currency']);
+        $this->assertFalse($audit->metadata['new_active']);
+        $this->assertContains('price', $audit->metadata['fields_changed']);
+
         $this->get('/onboarding-pricing')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Public/OnboardingPricing')
             ->has('packages', 3)
@@ -191,6 +206,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'is_active' => true,
             'sort_order' => 0,
         ])->assertForbidden();
+        $this->assertSame(1, AuditEvent::query()->where('event', 'platform.onboarding_package.updated')->count());
     }
 
     private function package(string $slug = 'standard'): OnboardingPackage
