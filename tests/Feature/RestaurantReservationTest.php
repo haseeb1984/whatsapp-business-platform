@@ -367,6 +367,28 @@ class RestaurantReservationTest extends TestCase
         $this->assertDatabaseHas('restaurant_reservation_notifications', ['id' => $notification->id, 'status' => 'needs_staff_action', 'failure_reason' => 'no_open_conversation']);
     }
 
+    public function test_duplicate_reservation_notification_job_does_not_send_again_after_queued(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-duplicate');
+        [$notification, $messageCount] = TenantContext::runForTenant($tenant->id, function () use ($customer): array {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)->requestReservation($customer->id, '2026-12-02 19:00', 2, 'notification-duplicate');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            $conversation = Conversation::query()->create(['customer_id' => $customer->id, 'status' => 'open', 'automation_state' => 'AUTO_ACTIVE', 'last_message_at' => now()]);
+            Message::query()->create(['conversation_id' => $conversation->id, 'direction' => 'inbound', 'message_type' => 'text', 'body' => 'Please book a table', 'sent_at' => now()->subMinutes(5)]);
+            $existingMessage = Message::query()->create(['conversation_id' => $conversation->id, 'direction' => 'outbound', 'message_type' => 'text', 'body' => 'Reservation confirmed', 'delivery_status' => 'pending']);
+            $notification = RestaurantReservationNotification::query()->create(['restaurant_reservation_id' => $reservation->id, 'event' => 'confirmed', 'status' => 'queued', 'message_id' => $existingMessage->id]);
+            return [$notification, Message::query()->count()];
+        });
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))
+            ->handle(app(\App\Services\Messaging\WhatsAppMessageService::class));
+
+        $this->assertSame($messageCount, TenantContext::runForTenant($tenant->id, fn (): int => Message::query()->count()));
+        $this->assertDatabaseHas('restaurant_reservation_notifications', ['id' => $notification->id, 'status' => 'queued']);
+    }
+
     public function test_stale_processing_reservation_notification_is_flagged_for_staff_without_resending(): void
     {
         CarbonImmutable::setTestNow('2026-12-01 08:00:00');
