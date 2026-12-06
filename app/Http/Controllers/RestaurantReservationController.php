@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\RestaurantReservation;
+use App\Models\RestaurantReservationNotification;
+use App\Jobs\SendRestaurantReservationNotification;
 use App\Services\Restaurant\RestaurantReservationService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -15,7 +17,7 @@ class RestaurantReservationController extends Controller
     public function index(): Response
     {
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
-        $reservations = RestaurantReservation::query()->with(['customer', 'restaurantTable'])
+        $reservations = RestaurantReservation::query()->with(['customer', 'restaurantTable', 'notifications'])
             ->orderByDesc('starts_at')->limit(200)->get();
 
         return Inertia::render('Business/RestaurantReservations/Index', [
@@ -30,6 +32,8 @@ class RestaurantReservationController extends Controller
                 'hold_expires_at' => $reservation->hold_expires_at?->setTimezone($timezone)->format('H:i'),
                 'source' => $reservation->source,
                 'note' => $reservation->customer_note,
+                'notification_status' => $reservation->notifications->sortByDesc('created_at')->first()?->status,
+                'notification_reason' => $reservation->notifications->sortByDesc('created_at')->first()?->failure_reason,
             ])->all(),
             'timezone' => $timezone,
         ]);
@@ -43,13 +47,34 @@ class RestaurantReservationController extends Controller
             return back()->with('error', 'The temporary table hold expired before confirmation. Ask the customer to submit a new request.');
         }
 
-        return back()->with('success', 'Restaurant reservation confirmed.');
+        if ($reservation->status === 'confirmed') {
+            $this->queueCustomerNotification($reservation, 'confirmed');
+        }
+
+        return back()->with('success', 'Restaurant reservation confirmed. Customer notification has been queued when the WhatsApp service window permits.');
     }
 
     public function cancel(string $reservationId, RestaurantReservationService $reservations): RedirectResponse
     {
-        $reservations->cancel($reservationId);
+        $reservation = $reservations->cancel($reservationId);
+        $this->queueCustomerNotification($reservation, 'cancelled');
 
-        return back()->with('success', 'Restaurant reservation cancelled.');
+        return back()->with('success', 'Restaurant reservation cancelled. Customer notification has been queued when the WhatsApp service window permits.');
     }
+
+    private function queueCustomerNotification(RestaurantReservation $reservation, string $event): void
+    {
+        $notification = RestaurantReservationNotification::query()->firstOrCreate(
+            ['restaurant_reservation_id' => $reservation->id, 'event' => $event],
+            ['status' => 'pending'],
+        );
+
+        if ($notification->status === 'pending') {
+            SendRestaurantReservationNotification::dispatch(
+                app(TenantContext::class)->id(),
+                $notification->id,
+            )->afterCommit();
+        }
+    }
+
 }
