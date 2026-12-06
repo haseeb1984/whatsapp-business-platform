@@ -106,7 +106,7 @@ class RestaurantTableTest extends TestCase
         [$user, $tenant] = $this->workspace('restaurant-tables-retail@example.test', 'business_admin', 'retail');
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
 
-        $this->get('/business/restaurant-tables')->assertForbidden();
+        $this->get('/business/restaurant-tables')->assertNotFound();
     }
 
     private function workspace(string $email, string $role = 'business_admin', string $businessType = 'restaurant'): array
