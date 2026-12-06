@@ -543,7 +543,7 @@ The following capabilities are part of the wider product direction and should be
 - Additional integrations and operational automation recipes.
 
 
-## 18. AI grounding, business tools and usage intelligence
+## 16. AI grounding, business tools and usage intelligence
 
 ### Approved-answer architecture
 - Retrieve published FAQ entries only from the active tenant.
@@ -575,7 +575,7 @@ The following capabilities are part of the wider product direction and should be
 - Business and platform dashboards summarize AI usage and provider health.
 - Usage records have bounded retention and scheduled pruning; prompts, completions, customer identifiers and credentials are excluded from the usage ledger.
 
-## 19. WhatsApp delivery and calendar-backed service operations
+## 17. WhatsApp delivery and calendar-backed service operations
 
 ### Inbound event reliability
 - Meta webhook challenge verification and signed POST payload validation.
@@ -602,7 +602,7 @@ The following capabilities are part of the wider product direction and should be
 - Calendar event creation, confirmation, cancellation and reschedule operations preserve explicit synchronization state and recoverable outcomes.
 - 24-hour and 2-hour WhatsApp reminders are scheduled against confirmed appointments and linked to their outbound message records.
 
-## 20. Portfolio-ready product description
+## 18. Portfolio-ready product description
 
 **Short description**
 
@@ -627,7 +627,7 @@ Built for appointment-based businesses and customer-facing service teams, WhatsA
 12. AI Usage Metering & Platform Operations
 13. Audit, Recovery & Tenant Administration
 
-## 21. Documentation conventions
+## 19. Documentation conventions
 
 - Present the product as a unified WhatsApp customer engagement and appointment operations platform.
 - Include both current capabilities and planned product expansion.
