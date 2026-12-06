@@ -107,7 +107,7 @@ GitHub Actions is the source of truth for the full verification pipeline:
 - Vite production build and lazy-loaded Inertia page-chunk manifest guard
 - Scheduler regression coverage for minute cadence and overlap protection
 
-The latest full feature-branch CI verification is [run #2026](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47695202670) on commit `ed0d85308aae371d3b432a81eac1813fc236faae`. SQLite: 456 passed / 5 skipped (2,673 assertions); PostgreSQL 16: 460 passed / 1 skipped (2,706 assertions). Migration rollback/replay passed on both databases, npm and Composer audits reported no vulnerabilities/advisories, the Vite build passed, and 36 lazy-loaded Inertia page chunks were verified.
+The latest full feature-branch CI verification is [run #2028](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47696285656) on commit `a5dee86b41676d06c5b9799d215ba6ac7fc71089`. SQLite: 456 passed / 5 skipped (2,691 assertions); PostgreSQL 16: 460 passed / 1 skipped (2,724 assertions). Migration rollback/replay passed on both databases, npm audit found 0 vulnerabilities, Composer audit found no advisories, the Vite build passed, and 36 lazy-loaded Inertia page chunks were verified. This run includes transactional audit events for Platform Owner onboarding-package edits and assisted-onboarding request updates; audit metadata excludes contact details and internal-note content.
 
 Run the checks locally with `composer validate`, `php artisan test`, and `npm run build`. The CI PostgreSQL service is a compatibility gate; it does not replace a connection and migration rehearsal against the actual Neon project.
 

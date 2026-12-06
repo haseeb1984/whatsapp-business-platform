@@ -714,3 +714,16 @@ This roadmap distinguishes planned work from implemented work.
 - [ ] Product gaps remain explicitly tracked in the business-vertical matrix: multi-item retail cart and order-change flows, complete restaurant menu/order operations, multiple daily/overnight business-hour intervals, broader AI locale/intent coverage, auditable temporary assisted-access grants, and remaining vertical-specific security/privacy acceptance.
 
 **Scope note:** This checkpoint verifies the feature branch's automated CI and the assisted-onboarding audit improvement only. It does not claim production readiness, live integration success, merge, or deployment.
+
+
+## Platform onboarding administration audit hardening — 2026-12-07
+
+- [x] Record Platform Owner onboarding-package edits in a domain-specific audit event, including changed field names and previous/current price, currency and active state.
+- [x] Record assisted-onboarding request status/payment-state changes and whether scheduling/internal notes changed; do not store contact email, phone or internal-note content in audit metadata.
+- [x] Perform both administrative updates and their audit writes in one database transaction; re-read and lock the target row to serialize concurrent edits.
+- [x] Add regression assertions for actor/subject linkage, before/after status and price metadata, PII/note-content exclusion, and rejection of unauthorized changes.
+- [x] Full CI passed on commit `a5dee86b41676d06c5b9799d215ba6ac7fc71089`: [run #2028](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47696285656). SQLite 456 passed / 5 skipped (2,691 assertions); PostgreSQL 16 460 passed / 1 skipped (2,724 assertions); migration rollback/replay on both databases, npm audit, Composer audit, Vite build and 36 lazy-loaded Inertia chunks passed.
+- [ ] Continue audit coverage for remaining Platform Owner mutations and implement auditable, time-limited assisted-access grants/revocation before any support impersonation workflow.
+- [ ] Feature branch remains unmerged and diverged from `main`; branch-history reconciliation, live Neon/Hostinger/Meta/Google/SMTP acceptance, backup/restore, load/abuse, browser accessibility/performance, legal review and reviewed-commit Hostinger packaging remain release gates.
+
+**Scope note:** CI verifies automated behavior only. No assisted-access impersonation, live provider traffic, payment collection, merge or deployment was enabled by this change.
