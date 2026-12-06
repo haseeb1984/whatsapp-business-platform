@@ -73,7 +73,7 @@ class RestaurantReservationController extends Controller
             SendRestaurantReservationNotification::dispatch(
                 app(TenantContext::class)->id(),
                 $notification->id,
-            )->afterCommit();
+            );
         }
     }
 
