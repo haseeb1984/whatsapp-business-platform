@@ -88,6 +88,63 @@ class OrderController extends Controller
         return back()->with('success', 'Delivery fee confirmed and order total updated.');
     }
 
+    public function updateKitchenItemStatus(Request $request, Order $order, OrderItem $item): RedirectResponse
+    {
+        $validated = $request->validate([
+            'kitchen_status' => ['required', Rule::in(['queued', 'preparing', 'ready'])],
+        ]);
+
+        abort_unless($order->items()->whereKey($item->id)->exists(), 404);
+
+        $statusChanged = false;
+        $orderStatusChanged = false;
+        DB::transaction(function () use ($order, $item, $validated, &$statusChanged, &$orderStatusChanged): void {
+            $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+            $lockedItem = $lockedOrder->items()->lockForUpdate()->findOrFail($item->id);
+            if (! in_array($lockedOrder->status, ['confirmed', 'processing'], true)) {
+                throw ValidationException::withMessages(['kitchen_status' => 'Kitchen work can start only after the order is confirmed.']);
+            }
+
+            $transitions = ['queued' => ['preparing'], 'preparing' => ['ready'], 'ready' => []];
+            $next = $validated['kitchen_status'];
+            if ($next !== $lockedItem->kitchen_status
+                && ! in_array($next, $transitions[$lockedItem->kitchen_status] ?? [], true)) {
+                throw ValidationException::withMessages(['kitchen_status' => 'This kitchen item transition is not allowed.']);
+            }
+
+            if ($next !== $lockedItem->kitchen_status) {
+                $lockedItem->forceFill([
+                    'kitchen_status' => $next,
+                    'kitchen_started_at' => $next === 'preparing' ? ($lockedItem->kitchen_started_at ?? now()) : $lockedItem->kitchen_started_at,
+                    'kitchen_ready_at' => $next === 'ready' ? ($lockedItem->kitchen_ready_at ?? now()) : null,
+                ])->save();
+                $statusChanged = true;
+            }
+
+            if ($lockedOrder->status === 'confirmed' && $next === 'preparing') {
+                $lockedOrder->forceFill(['status' => 'processing'])->save();
+                $orderStatusChanged = true;
+            }
+
+            if ($lockedOrder->status === 'processing'
+                && $lockedOrder->items->isNotEmpty()
+                && $lockedOrder->items->every(fn (OrderItem $row): bool => $row->id === $lockedItem->id
+                    ? $next === 'ready'
+                    : $row->kitchen_status === 'ready')) {
+                $lockedOrder->forceFill(['status' => 'ready'])->save();
+                $orderStatusChanged = true;
+            }
+        });
+
+        if ($orderStatusChanged) {
+            $updatedOrder = Order::query()->findOrFail($order->id);
+            app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
+            app(OrderCustomerStatusNotificationService::class)->notify($updatedOrder);
+        }
+
+        return back()->with('success', $statusChanged ? 'Kitchen item status updated.' : 'Kitchen item status is unchanged.');
+    }
+
     public function updateStatus(Request $request, Order $order): RedirectResponse
     {
         $validated = $request->validate([
