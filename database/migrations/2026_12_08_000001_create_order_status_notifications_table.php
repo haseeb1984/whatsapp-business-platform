@@ -23,7 +23,7 @@ return new class extends Migration {
         });
 
         if (DB::getDriverName() === 'pgsql') {
-            DB::statement("ALTER TABLE order_status_notifications ADD CONSTRAINT order_status_notifications_event_check CHECK (event IN ('confirmed', 'processing', 'ready', 'shipped', 'fulfilled', 'cancelled'))");
+            DB::statement("ALTER TABLE order_status_notifications ADD CONSTRAINT order_status_notifications_event_check CHECK (event IN ('confirmed', 'processing', 'ready', 'shipped', 'fulfilled', 'cancelled', 'delivery_fee_confirmed'))");
             DB::statement("ALTER TABLE order_status_notifications ADD CONSTRAINT order_status_notifications_status_check CHECK (status IN ('pending', 'processing', 'queued', 'template_required', 'needs_staff_action', 'not_applicable'))");
         }
     }
