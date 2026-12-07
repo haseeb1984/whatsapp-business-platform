@@ -3,6 +3,7 @@ namespace App\Services\Commerce;
 
 use App\Models\BusinessHoliday;
 use App\Models\BusinessHour;
+use App\Services\BusinessHours\BusinessHoursCalendar;
 use App\Models\ConversationNote;
 use App\Models\CommerceOrderSession;
 use App\Models\CommerceOrderSessionItem;
@@ -812,43 +813,44 @@ class CommerceConversationHandler
     {
         $tenant = app(TenantContext::class)->tenant();
         $now = CarbonImmutable::now($tenant->timezone ?: 'UTC');
+        $date = $now->startOfDay();
         $holidays = BusinessHoliday::query()
             ->where(function ($query) use ($now): void {
                 $query->whereDate('date', $now->toDateString())
-                    ->orWhere(function ($recurring) use ($now): void {
-                        $recurring->where('recurs_annually', true)
-                            ->whereMonth('date', $now->month)
-                            ->whereDay('date', $now->day);
-                    });
+                    ->orWhere(fn ($recurring) => $recurring->where('recurs_annually', true)->whereMonth('date', $now->month)->whereDay('date', $now->day));
             })
             ->orderBy('created_at')
             ->orderBy('id')
             ->get();
 
-        if ($holidays->where('is_closed', true)->isNotEmpty()) {
+        if ($holidays->contains(fn (BusinessHoliday $holiday): bool => $holiday->is_closed)) {
             $names = $holidays->where('is_closed', true)->pluck('name')->filter()->unique()->implode(', ');
             return 'Sorry, the restaurant is closed today'.($names !== '' ? ' for '.$names : '').'. Please order during our published opening hours.';
         }
 
-        $specialHours = $holidays->first(fn (BusinessHoliday $holiday): bool => ! $holiday->is_closed && $holiday->opens_at && $holiday->closes_at);
-        if ($specialHours) {
-            $opensAt = substr((string) $specialHours->opens_at, 0, 5);
-            $closesAt = substr((string) $specialHours->closes_at, 0, 5);
+        $specialHours = $holidays->filter(fn (BusinessHoliday $holiday): bool => ! $holiday->is_closed && $holiday->opens_at && $holiday->closes_at);
+        if ($specialHours->isNotEmpty()) {
+            $calendar = app(BusinessHoursCalendar::class);
+            $windows = $specialHours->map(fn (BusinessHoliday $holiday): array => $calendar->window($date, (string) $holiday->opens_at, (string) $holiday->closes_at))->all();
         } else {
-            $hours = BusinessHour::query()->where('weekday', $now->dayOfWeekIso - 1)->first();
-            if (! $hours) {
-                return 'Restaurant ordering hours have not been configured for today yet. Please contact the restaurant team.';
-            }
-            if ($hours->is_closed) {
-                return 'Sorry, the restaurant is closed today. Please order during our published opening hours.';
-            }
-            $opensAt = substr((string) $hours->opens_at, 0, 5);
-            $closesAt = substr((string) $hours->closes_at, 0, 5);
+            $windows = app(BusinessHoursCalendar::class)->windowsForDate($date);
         }
 
-        $currentTime = $now->format('H:i');
-        if ($currentTime < $opensAt || $currentTime >= $closesAt) {
-            return 'The restaurant is currently closed for orders. Today’s ordering hours are '.$opensAt.'–'.$closesAt.' ('.$now->timezoneName.').';
+        if ($windows === []) {
+            if (! BusinessHour::query()->exists()) {
+                return 'Restaurant ordering hours have not been configured for today yet. Please contact the restaurant team.';
+            }
+            return 'Sorry, the restaurant is closed today. Please order during our published opening hours.';
+        }
+
+        $currentlyOpen = collect($windows)->contains(fn (array $window): bool => $now->greaterThanOrEqualTo($window['opens_at']) && $now->lessThan($window['closes_at']));
+        if (! $currentlyOpen) {
+            $hoursText = collect($windows)->map(function (array $window): string {
+                $nextDay = $window['opens_at']->toDateString() !== $window['closes_at']->toDateString();
+                return $window['opens_at']->format('H:i').'–'.$window['closes_at']->format('H:i').($nextDay ? ' (+1 day)' : '');
+            })->implode(', ');
+
+            return 'The restaurant is currently closed for orders. Today’s ordering hours are '.$hoursText.' ('.$now->timezoneName.').';
         }
 
         return null;
