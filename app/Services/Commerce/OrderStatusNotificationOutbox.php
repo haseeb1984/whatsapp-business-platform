@@ -10,7 +10,7 @@ class OrderStatusNotificationOutbox
 {
     public function record(Order $order, string $event): void
     {
-        if (! in_array($event, ['confirmed', 'processing', 'ready', 'shipped', 'fulfilled', 'cancelled'], true)) {
+        if (! in_array($event, ['confirmed', 'processing', 'ready', 'shipped', 'fulfilled', 'cancelled', 'delivery_fee_confirmed'], true)) {
             return;
         }
 
