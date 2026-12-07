@@ -85,7 +85,8 @@ class SupportAccessController extends Controller {
  private function tenantTableCount(string $table,string $tenantId): int {
   return Schema::hasTable($table) ? (int) DB::table($table)->where('tenant_id',$tenantId)->count() : 0;
  }
-\n private function audit(Request $request,SupportAccessGrant $g,string $event,array $metadata): void {
+
+ private function audit(Request $request,SupportAccessGrant $g,string $event,array $metadata): void {
   AuditEvent::create(['tenant_id'=>$g->tenant_id,'actor_user_id'=>$request->user()->getKey(),'event'=>$event,'subject_type'=>'support_access_grant','subject_id'=>(string)$g->getKey(),'ip_address'=>$request->ip(),'user_agent'=>substr((string)$request->userAgent(),0,1000),'metadata'=>$metadata,'created_at'=>now()]);
  }
 }
