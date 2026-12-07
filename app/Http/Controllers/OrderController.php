@@ -97,11 +97,12 @@ class OrderController extends Controller
                 'delivery_fee_pending' => false,
             ])->save();
 
+            app(\App\Services\Commerce\OrderStatusNotificationOutbox::class)->record($lockedOrder, 'delivery_fee_confirmed');
+
             return $lockedOrder->fresh();
         });
 
         app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
-        app(OrderCustomerStatusNotificationService::class)->notifyDeliveryFeeConfirmed($updatedOrder);
 
         return back()->with('success', 'Delivery fee confirmed and order total updated.');
     }
