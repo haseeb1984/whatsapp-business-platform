@@ -63,7 +63,28 @@ class SupportAccessController extends Controller {
    $this->audit($request,$g,$event,['scopes'=>$g->scopes]);
   });
  }
- private function audit(Request $request,SupportAccessGrant $g,string $event,array $metadata): void {
+
+ public function diagnostics(Request $request,SupportAccessGrant $grant): Response {
+  abort_unless($grant->status==='approved' && $grant->isActive(),403,'This support approval is expired or revoked.');
+  $tenant=Tenant::query()->whereKey($grant->tenant_id)->where('status','active')->firstOrFail();
+  $summary=[];
+  foreach($grant->scopes as $scope) {
+   abort_unless(in_array($scope,self::SCOPES,true),403,'The approval contains an unsupported scope.');
+   $summary[$scope]=match($scope) {
+    'business_profile'=>['workspace'=>['name'=>$tenant->name,'slug'=>$tenant->slug,'status'=>$tenant->status,'timezone'=>$tenant->timezone,'business_type'=>$tenant->business_type]],
+    'business_hours'=>['configured_intervals'=>$this->tenantTableCount('business_hours',$tenant->id)],
+    'catalog_configuration'=>['products'=>$this->tenantTableCount('products',$tenant->id),'services'=>$this->tenantTableCount('services',$tenant->id)],
+    'booking_configuration'=>['booking_policies'=>$this->tenantTableCount('booking_policies',$tenant->id),'holidays'=>$this->tenantTableCount('business_holidays',$tenant->id)],
+    'integration_health'=>['whatsapp_connections'=>$this->tenantTableCount('whatsapp_connections',$tenant->id),'calendar_connections'=>$this->tenantTableCount('google_calendar_connections',$tenant->id)],
+   };
+  }
+  $this->audit($request,$grant,'platform.support_access.diagnostics_viewed',['scopes'=>array_keys($summary)]);
+  return Inertia::render('Platform/SupportAccessDiagnostics',['grant'=>$grant->only(['id','purpose','scopes','approved_at','expires_at']),'tenant'=>['name'=>$tenant->name,'slug'=>$tenant->slug],'diagnostics'=>$summary]);
+ }
+ private function tenantTableCount(string $table,string $tenantId): int {
+  return Schema::hasTable($table) ? (int) DB::table($table)->where('tenant_id',$tenantId)->count() : 0;
+ }
+\n private function audit(Request $request,SupportAccessGrant $g,string $event,array $metadata): void {
   AuditEvent::create(['tenant_id'=>$g->tenant_id,'actor_user_id'=>$request->user()->getKey(),'event'=>$event,'subject_type'=>'support_access_grant','subject_id'=>(string)$g->getKey(),'ip_address'=>$request->ip(),'user_agent'=>substr((string)$request->userAgent(),0,1000),'metadata'=>$metadata,'created_at'=>now()]);
  }
 }
