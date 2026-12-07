@@ -692,7 +692,7 @@ class OrderManagementTest extends TestCase
                 'total_amount' => '500.00',
                 'currency' => 'PKR',
             ]);
-            app(\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            app(\App\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
             $record = \App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
             $record->forceFill(['status' => 'processing'])->save();
 
@@ -723,7 +723,7 @@ class OrderManagementTest extends TestCase
             app(\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
             $record = \App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
             $record->forceFill(['status' => 'processing'])->save();
-            \\Illuminate\\Support\\Facades\\DB::table('order_status_notifications')
+            DB::table('order_status_notifications')
                 ->where('id', $record->id)
                 ->update(['updated_at' => now()->subMinutes(11)]);
 
