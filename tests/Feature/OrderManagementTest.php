@@ -311,6 +311,8 @@ class OrderManagementTest extends TestCase
                     'status' => $status,
                     'total_amount' => '100.00',
                     'currency' => 'PKR',
+                    'created_at' => now()->addSeconds($index),
+                    'updated_at' => now()->addSeconds($index),
                 ]);
             }
         });
@@ -321,7 +323,9 @@ class OrderManagementTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('Business/Orders/Index')
                 ->where('isKitchenQueue', true)
-                ->where('orders', fn ($orders): bool => collect($orders)->pluck('status')->sort()->values()->all() === ['confirmed', 'processing']));
+                ->has('orders', 2)
+                ->where('orders.0.status', 'processing')
+                ->where('orders.1.status', 'confirmed'));
     }
 
     public function test_restaurant_order_cannot_be_marked_ready_while_any_kitchen_item_is_queued(): void
