@@ -42,9 +42,7 @@ class OrderCustomerStatusNotificationService
             );
             return 'queued';
         } catch (ValidationException $exception) {
-            return str_contains(strtolower($exception->getMessage()), '24-hour')
-                ? 'template_required'
-                : 'needs_staff_action';
+            return $this->validationFailureOutcome($exception);
         }
     }
 
@@ -88,9 +86,16 @@ class OrderCustomerStatusNotificationService
             );
             return 'queued';
         } catch (ValidationException $exception) {
-            return str_contains(strtolower($exception->getMessage()), '24-hour')
-                ? 'template_required'
-                : 'needs_staff_action';
+            return $this->validationFailureOutcome($exception);
         }
     }
+    private function validationFailureOutcome(ValidationException $exception): string
+    {
+        $messages = collect($exception->errors())->flatten()->implode(' ');
+
+        return str_contains(strtolower($messages), '24-hour')
+            ? 'template_required'
+            : 'needs_staff_action';
+    }
+
 }
