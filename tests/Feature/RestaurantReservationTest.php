@@ -531,6 +531,38 @@ class RestaurantReservationTest extends TestCase
         ]);
     }
 
+
+    public function test_restaurant_reservations_respect_split_hours_and_overnight_previous_day_window(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-split-overnight-hours');
+        TenantContext::runForTenant($tenant->id, function () use ($customer): void {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $service = app(RestaurantReservationService::class);
+
+            try {
+                $service->requestReservation($customer->id, '2026-12-02 12:30', 2, 'restaurant-lunch-gap');
+                $this->fail('Reservations must not cross the closed lunch gap.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('starts_at', $exception->errors());
+            }
+
+            $splitShift = $service->requestReservation($customer->id, '2026-12-02 13:00', 2, 'restaurant-afternoon-shift');
+            $this->assertSame('pending_confirmation', $splitShift->status);
+
+            BusinessHour::query()->create([
+                'weekday' => 1,
+                'interval_index' => 0,
+                'is_closed' => false,
+                'opens_at' => '22:00:00',
+                'closes_at' => '02:00:00',
+            ]);
+            $overnight = $service->requestReservation($customer->id, '2026-12-02 00:30', 2, 'restaurant-overnight');
+            $this->assertSame('pending_confirmation', $overnight->status);
+            $this->assertSame('2026-12-02 02:00:00', $overnight->ends_at->format('Y-m-d H:i:s'));
+        });
+    }
+
     private function workspace(string $slug): array
     {
         CarbonImmutable::setTestNow('2026-12-01 08:00:00');
@@ -548,8 +580,16 @@ class RestaurantReservationTest extends TestCase
     {
         BusinessHour::query()->create([
             'weekday' => 2,
+            'interval_index' => 0,
             'is_closed' => false,
             'opens_at' => '10:00:00',
+            'closes_at' => '12:30:00',
+        ]);
+        BusinessHour::query()->create([
+            'weekday' => 2,
+            'interval_index' => 1,
+            'is_closed' => false,
+            'opens_at' => '13:00:00',
             'closes_at' => '23:00:00',
         ]);
     }
