@@ -45,7 +45,7 @@ export default function EditBusinessHours() {
                                         <label className="text-sm text-slate-600">Closes
                                             <input aria-label={day.label + ' interval ' + (intervalIndex + 1) + ' closing time'} type="time" className={inputClass + ' mt-1 block w-full'} value={interval.closes_at} onChange={event => updateInterval(dayIndex, intervalIndex, 'closes_at', event.target.value)} />
                                         </label>
-                                        <button type="button" onClick={() => updateDay(dayIndex, { intervals: day.intervals.filter((_, current) => current !== intervalIndex) })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">Remove</button>
+                                        <button type="button" aria-label={"Remove interval " + (intervalIndex + 1) + " for " + day.label} onClick={() => updateDay(dayIndex, { intervals: day.intervals.filter((_, current) => current !== intervalIndex) })} className="rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700">Remove</button>
                                         {errors[`days.${dayIndex}.intervals.${intervalIndex}.opens_at`] && <p className="text-sm text-red-600 sm:col-span-3">{errors[`days.${dayIndex}.intervals.${intervalIndex}.opens_at`]}</p>}
                                         {errors[`days.${dayIndex}.intervals.${intervalIndex}.closes_at`] && <p className="text-sm text-red-600 sm:col-span-3">{errors[`days.${dayIndex}.intervals.${intervalIndex}.closes_at`]}</p>}
                                     </div>
