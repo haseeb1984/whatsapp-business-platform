@@ -282,6 +282,26 @@ class AppointmentAvailabilityTest extends TestCase
         $this->assertContains('13:15', $times);
     }
 
+
+    public function test_split_staff_working_hours_exclude_breaks_from_available_appointment_slots(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-staff-split-hours');
+        TenantContext::runForTenant($tenant->id, function () use ($staff): void {
+            StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', 0)->firstOrFail()
+                ->update(['opens_at' => '10:00', 'closes_at' => '12:00']);
+            StaffWorkingHour::query()->create([
+                'staff_id' => $staff->id, 'weekday' => 0, 'interval_index' => 1,
+                'is_closed' => false, 'opens_at' => '13:00', 'closes_at' => '16:00',
+            ]);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $times = array_column($slots, 'local_start');
+        $this->assertContains('10:15', $times);
+        $this->assertNotContains('12:15', $times);
+        $this->assertContains('13:15', $times);
+    }
+
     public function test_overnight_business_and_staff_hours_offer_after_midnight_slots_on_following_date(): void
     {
         [$tenant, $service, $staff] = $this->schedule('availability-overnight-hours');
