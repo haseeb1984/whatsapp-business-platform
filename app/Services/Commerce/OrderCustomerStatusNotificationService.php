@@ -18,7 +18,7 @@ class OrderCustomerStatusNotificationService
     public function notifyDeliveryFeeConfirmed(Order $order): void
     {
         if (! $order->customer_id) {
-            return 'not_applicable';
+            return;
         }
 
         $conversation = Conversation::query()
@@ -48,7 +48,7 @@ class OrderCustomerStatusNotificationService
     public function notify(Order $order, ?string $event = null): string
     {
         if (! $order->customer_id) {
-            return;
+            return 'not_applicable';
         }
 
         $conversation = Conversation::query()
