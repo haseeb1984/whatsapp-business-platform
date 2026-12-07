@@ -154,7 +154,7 @@ class OrderController extends Controller
             }
 
             if ($orderStatusChanged) {
-                app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($lockedOrder, $lockedOrder->status);
+                app(\App\Services\Commerce\OrderStatusNotificationOutbox::class)->record($lockedOrder, $lockedOrder->status);
             }
         });
 
@@ -246,7 +246,7 @@ class OrderController extends Controller
             ])->save();
 
             if ($statusChanged) {
-                app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($lockedOrder, $validated['status']);
+                app(\App\Services\Commerce\OrderStatusNotificationOutbox::class)->record($lockedOrder, $validated['status']);
             }
         });
 
