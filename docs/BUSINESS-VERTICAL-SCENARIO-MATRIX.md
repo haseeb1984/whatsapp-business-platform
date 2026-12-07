@@ -30,8 +30,8 @@ Supported business types:
 ### Identity and configuration
 - Create workspace; select each supported business type; edit name, description, contacts, address, locale and timezone.
 - Required/optional fields and navigation adapt to business type.
-- Configure weekly hours, multiple intervals, overnight hours, breaks, annual holidays, one-off closures and special hours.
-- Multiple holidays on one date remain separate entries; any closed entry takes precedence over special hours. Multiple daily opening intervals and overnight hours remain unimplemented.
+- Configure weekly hours with up to eight intervals per day, split shifts, overnight periods, breaks, annual holidays, one-off closures and special hours.
+- Multiple holidays on one date remain separate entries; any closed entry takes precedence over special hours. Weekly appointment and restaurant availability evaluates all configured intervals, including the carry-over window after midnight from the previous weekday.
 - Change timezone and verify future schedules are recalculated/displayed correctly without corrupting stored instants.
 - Configure approved FAQs and knowledge; edit, deactivate and delete; verify AI never uses inactive or another tenant's content.
 
