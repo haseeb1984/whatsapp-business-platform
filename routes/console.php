@@ -586,8 +586,8 @@ Artisan::command('orders:dispatch-status-notifications {--tenant=}', function ()
     $dispatched = 0;
 
     $dispatchForTenant = function (string $id) use (&$dispatched): void {
-        \\App\\Support\\Tenancy\\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
-            $candidates = \\App\\Models\\OrderStatusNotification::query()
+        \App\Support\Tenancy\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            $candidates = \App\Models\OrderStatusNotification::query()
                 ->where('status', 'pending')
                 ->where('updated_at', '<=', now()->subMinutes(1))
                 ->orderBy('created_at')
@@ -596,7 +596,7 @@ Artisan::command('orders:dispatch-status-notifications {--tenant=}', function ()
 
             foreach ($candidates as $candidate) {
                 $shouldDispatch = DB::transaction(function () use ($candidate): bool {
-                    $record = \\App\\Models\\OrderStatusNotification::query()->lockForUpdate()->find($candidate->id);
+                    $record = \App\Models\OrderStatusNotification::query()->lockForUpdate()->find($candidate->id);
                     if (! $record || $record->status !== 'pending'
                         || $record->updated_at?->greaterThan(now()->subMinutes(1))) {
                         return false;
@@ -608,7 +608,7 @@ Artisan::command('orders:dispatch-status-notifications {--tenant=}', function ()
                 });
 
                 if ($shouldDispatch) {
-                    \\App\\Jobs\\SendOrderStatusNotification::dispatch($id, $candidate->id)->afterCommit();
+                    \App\Jobs\SendOrderStatusNotification::dispatch($id, $candidate->id)->afterCommit();
                     $dispatched++;
                 }
             }
@@ -635,8 +635,8 @@ Artisan::command('orders:reconcile-stale-status-notifications {--tenant=}', func
     $reconciled = 0;
 
     $reconcileForTenant = function (string $id) use (&$reconciled): void {
-        \\App\\Support\\Tenancy\\TenantContext::runForTenant($id, function () use (&$reconciled): void {
-            $reconciled += \\App\\Models\\OrderStatusNotification::query()
+        \App\Support\Tenancy\TenantContext::runForTenant($id, function () use (&$reconciled): void {
+            $reconciled += \App\Models\OrderStatusNotification::query()
                 ->where('status', 'processing')
                 ->where('updated_at', '<=', now()->subMinutes(10))
                 ->update([
