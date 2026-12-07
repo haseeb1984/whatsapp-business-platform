@@ -241,6 +241,15 @@ class OrderManagementTest extends TestCase
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'processing'])->assertRedirect();
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'ready'])->assertRedirect();
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertRedirect();
+        $this->assertDatabaseCount('order_status_notifications', 4);
+        foreach (['confirmed', 'processing', 'ready', 'fulfilled'] as $event) {
+            $this->assertDatabaseHas('order_status_notifications', [
+                'tenant_id' => $tenant->id,
+                'order_id' => $order->id,
+                'event' => $event,
+                'status' => 'pending',
+            ]);
+        }
 
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
@@ -290,6 +299,10 @@ class OrderManagementTest extends TestCase
         $this->patch('/business/orders/'.$order->id.'/items/'.$items[1]->id.'/kitchen-status', ['kitchen_status' => 'ready'])->assertRedirect();
 
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'ready']);
+        $this->assertDatabaseCount('order_status_notifications', 3);
+        $this->assertDatabaseHas('order_status_notifications', ['order_id' => $order->id, 'event' => 'confirmed']);
+        $this->assertDatabaseHas('order_status_notifications', ['order_id' => $order->id, 'event' => 'processing']);
+        $this->assertDatabaseHas('order_status_notifications', ['order_id' => $order->id, 'event' => 'ready']);
         $this->assertDatabaseHas('order_items', ['id' => $items[0]->id, 'kitchen_status' => 'ready']);
         $this->assertDatabaseHas('order_items', ['id' => $items[1]->id, 'kitchen_status' => 'ready']);
         $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $items[0]->fresh()->kitchen_started_at));
@@ -380,6 +393,13 @@ class OrderManagementTest extends TestCase
 
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
         Notification::assertSentToTimes($user, OrderActivityNotification::class, 1);
+        $this->assertDatabaseCount('order_status_notifications', 1);
+        $this->assertDatabaseHas('order_status_notifications', [
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'event' => 'confirmed',
+            'status' => 'pending',
+        ]);
     }
 
     public function test_order_records_are_isolated_and_staff_cannot_manage_orders(): void
