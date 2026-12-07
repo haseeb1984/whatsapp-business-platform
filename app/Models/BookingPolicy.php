@@ -16,6 +16,7 @@ class BookingPolicy extends Model
         'booking_horizon_days',
         'slot_interval_minutes',
         'hold_minutes',
+        'restaurant_reservation_duration_minutes',
     ];
 
     protected function casts(): array
@@ -25,6 +26,7 @@ class BookingPolicy extends Model
             'booking_horizon_days' => 'integer',
             'slot_interval_minutes' => 'integer',
             'hold_minutes' => 'integer',
+            'restaurant_reservation_duration_minutes' => 'integer',
         ];
     }
 }
