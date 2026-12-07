@@ -665,6 +665,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add Platform Owner package-catalog update authorization and inactive-package public visibility tests.
 - [ ] Add abuse-limit and audit-event assertions for public assisted onboarding and Platform Owner updates.
 - [x] Support up to eight weekly business-hour intervals per weekday, including split shifts and overnight close times; appointment and restaurant availability carry previous-day overnight windows into the selected date.
+- [x] Add tenant-configurable default restaurant seating duration (30–360 minutes, default 90) to booking policy; restaurant slot suggestions and new reservation end times use it, while existing reservation intervals remain unchanged.
 - [x] Add tenant-consented temporary support-access requests with a fixed scope allowlist, 1–4 hour expiry, platform-owner approval/rejection, tenant/platform revocation, and audit events.
 - [x] Add platform-owner-only, read-only diagnostics limited to approved scopes and aggregate configuration/integration status; deny expired/revoked grants and audit each diagnostics view.
 - [ ] Expand diagnostics to reviewed, field-level operational checks only where explicitly approved; do not expose customer content, personal records, secrets, tokens, or impersonation.
