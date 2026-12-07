@@ -192,7 +192,7 @@ class AppointmentAvailabilityService
             ->orderBy('interval_index')->get();
 
         if ($previousExceptions->isNotEmpty()) {
-            $previousHours = $previousExceptions->is_closed
+            $previousHours = $previousExceptions->contains(fn (StaffAvailabilityException $item): bool => $item->is_closed)
                 ? collect()
                 : $previousExceptions->filter(fn (StaffAvailabilityException $item): bool => ! $item->is_closed);
             foreach ($previousHours as $hour) {
