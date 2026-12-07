@@ -61,6 +61,19 @@ class BusinessHoursTest extends TestCase
         $this->assertDatabaseCount('business_hours', 0);
     }
 
+
+    public function test_business_hours_reject_overlap_between_previous_overnight_shift_and_next_day_interval(): void
+    {
+        [$user, $tenant] = $this->workspace('hours-cross-day-overlap@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $days = $this->weeklyPayload();
+        $days[0]['intervals'] = [['opens_at' => '22:00', 'closes_at' => '02:00']];
+        $days[1]['intervals'] = [['opens_at' => '01:00', 'closes_at' => '03:00']];
+
+        $this->put('/business/hours', ['days' => $days])->assertSessionHasErrors('days.1.intervals.0.opens_at');
+        $this->assertDatabaseCount('business_hours', 0);
+    }
+
     public function test_business_hours_are_isolated_between_tenants(): void
     {
         [, $tenantA] = $this->workspace('hours-a@example.test');
