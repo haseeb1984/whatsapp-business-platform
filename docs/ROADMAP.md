@@ -664,7 +664,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add automated validation, authorization, no-payment-collection and immutable fee-snapshot regression tests for assisted onboarding.
 - [x] Add Platform Owner package-catalog update authorization and inactive-package public visibility tests.
 - [ ] Add abuse-limit and audit-event assertions for public assisted onboarding and Platform Owner updates.
-- [x] Add tenant-consented temporary support-access requests with a fixed scope allowlist, 1–4 hour expiry, platform-owner approval/rejection, tenant/platform revocation, and audit events.
+- [x] Support up to eight weekly business-hour intervals per weekday, including split shifts and overnight close times; appointment and restaurant availability carry previous-day overnight windows into the selected date.\n- [x] Add tenant-consented temporary support-access requests with a fixed scope allowlist, 1–4 hour expiry, platform-owner approval/rejection, tenant/platform revocation, and audit events.
 - [x] Add platform-owner-only, read-only diagnostics limited to approved scopes and aggregate configuration/integration status; deny expired/revoked grants and audit each diagnostics view.
 - [ ] Expand diagnostics to reviewed, field-level operational checks only where explicitly approved; do not expose customer content, personal records, secrets, tokens, or impersonation.
 - [ ] Implement Meta Embedded Signup and verify WABA billing/payment ownership before live traffic.
@@ -713,7 +713,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Full CI passed on feature-branch commit `ed0d85308aae371d3b432a81eac1813fc236faae`: [run #2026](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47695202670). SQLite 456 passed / 5 skipped (2,673 assertions); PostgreSQL 16 460 passed / 1 skipped (2,706 assertions); migration rollback/replay on both databases, npm audit, Composer audit, Vite build and 36 lazy-loaded page chunks passed.
 - [ ] The feature branch remains unmerged and has diverged from `main`; reconcile the branch history before preparing a release PR. Do not merge automatically.
 - [ ] Release blockers remain: live Neon/Hostinger validation, real Meta/Google/SMTP integration acceptance, Meta Tech Provider/Embedded Signup approval, backup/restore drill, staging load/abuse tests, browser accessibility/performance review, legal review of public Terms/Privacy, and reproducible Hostinger ZIP from the reviewed release commit.
-- [ ] Product gaps remain explicitly tracked in the business-vertical matrix: multi-item retail cart and order-change flows, complete restaurant menu/order operations, multiple daily/overnight business-hour intervals, broader AI locale/intent coverage, expanded field-level support diagnostics, and remaining vertical-specific security/privacy acceptance.
+- [ ] Product gaps remain explicitly tracked in the business-vertical matrix: multi-item retail cart and order-change flows, complete restaurant menu/order operations, staff-specific multiple daily/overnight availability intervals, broader AI locale/intent coverage, expanded field-level support diagnostics, and remaining vertical-specific security/privacy acceptance.
 
 **Scope note:** This checkpoint verifies the feature branch's automated CI and the assisted-onboarding audit improvement only. It does not claim production readiness, live integration success, merge, or deployment.
 
