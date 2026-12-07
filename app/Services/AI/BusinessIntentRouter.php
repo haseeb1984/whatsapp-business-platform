@@ -186,9 +186,19 @@ class BusinessIntentRouter
                 return new BusinessIntentResult('answered', $this->copy($language, 'We are closed '.$label.'.', $label.' ہم بند ہیں۔', $label.' hum band hain.'), $isTomorrow ? 'tomorrow_hours' : 'today_hours');
             }
 
-            $formatted = array_map(static function (array $window): string {
+            $formatted = array_map(function (array $window) use ($language): string {
+                $separator = match ($language) {
+                    'roman' => ' se ',
+                    'ur' => ' سے ',
+                    default => '–',
+                };
                 $nextDay = $window['opens_at']->toDateString() !== $window['closes_at']->toDateString();
-                return $window['opens_at']->format('H:i').'–'.$window['closes_at']->format('H:i').($nextDay ? ' (+1 day)' : '');
+                $nextDayLabel = $nextDay ? match ($language) {
+                    'roman' => ' (aglay din)',
+                    'ur' => ' (اگلے دن)',
+                    default => ' (+1 day)',
+                } : '';
+                return $window['opens_at']->format('H:i').$separator.$window['closes_at']->format('H:i').$nextDayLabel;
             }, $windows);
             $hoursText = implode(', ', $formatted);
             if ($isTomorrow) {
