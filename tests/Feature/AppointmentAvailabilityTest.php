@@ -85,6 +85,19 @@ class AppointmentAvailabilityTest extends TestCase
         $this->assertSame('12:15', $special[0]['local_start']);
     }
 
+
+    public function test_closed_holiday_entry_overrides_other_same_day_special_hours(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-multiple-holidays');
+        TenantContext::runForTenant($tenant->id, function (): void {
+            BusinessHoliday::query()->create(['date' => '2026-11-23', 'name' => 'Special opening', 'is_closed' => false, 'opens_at' => '12:00', 'closes_at' => '16:00']);
+            BusinessHoliday::query()->create(['date' => '2026-11-23', 'name' => 'Public closure', 'is_closed' => true]);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $this->assertSame([], $slots);
+    }
+
     public function test_active_holds_block_overlapping_slots_but_expired_holds_do_not(): void
     {
         [$tenant, $service, $staff, $customer] = $this->schedule('availability-holds');
