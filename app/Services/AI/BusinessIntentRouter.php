@@ -198,7 +198,7 @@ class BusinessIntentRouter
                     'ur' => ' (اگلے دن)',
                     default => ' (+1 day)',
                 } : '';
-                return $window['opens_at']->format('H:i').$separator.$window['closes_at']->format('H:i').$nextDayLabel;
+                return $window['opens_at']->format('H:i').$separator.$window['closes_at']->format('H:i').($language === 'roman' ? ' tak' : ($language === 'ur' ? ' تک' : '')).$nextDayLabel;
             }, $windows);
             $hoursText = implode(', ', $formatted);
             if ($isTomorrow) {
