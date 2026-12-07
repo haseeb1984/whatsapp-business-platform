@@ -573,12 +573,12 @@ class OrderManagementTest extends TestCase
     public function test_order_status_notification_maps_closed_24_hour_window_to_template_required(): void
     {
         [, $tenant] = $this->workspace('orders-outbox-window@example.test');
-        [$order, $conversation] = TenantContext::runForTenant($tenant->id, function (): array {
-            $customer = \\App\\Models\\Customer::query()->create([
+        [$order] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = \App\Models\Customer::query()->create([
                 'whatsapp_wa_id' => '923001112244',
                 'display_name' => 'Window Customer',
             ]);
-            $conversation = \\App\\Models\\Conversation::query()->create([
+            $conversation = \App\Models\Conversation::query()->create([
                 'customer_id' => $customer->id,
                 'status' => 'open',
                 'automation_state' => 'AUTO_ACTIVE',
@@ -591,17 +591,17 @@ class OrderManagementTest extends TestCase
                 'currency' => 'PKR',
             ]);
 
-            return [$order, $conversation];
+            return [$order];
         });
 
-        $sender = \\Mockery::mock(\\App\\Services\\Messaging\\WhatsAppMessageService::class);
-        $sender->shouldReceive('sendText')->once()->andThrow(\\Illuminate\\Validation\\ValidationException::withMessages([
+        $sender = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
+        $sender->shouldReceive('sendText')->once()->andThrow(\Illuminate\Validation\ValidationException::withMessages([
             'message' => 'The 24-hour customer service window is closed. An approved WhatsApp template is required.',
         ]));
-        app()->instance(\\App\\Services\\Messaging\\WhatsAppMessageService::class, $sender);
+        app()->instance(\App\Services\Messaging\WhatsAppMessageService::class, $sender);
 
         $outcome = TenantContext::runForTenant($tenant->id, fn () =>
-            app(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class)->notify($order, 'confirmed')
+            app(\App\Services\Commerce\OrderCustomerStatusNotificationService::class)->notify($order, 'confirmed')
         );
 
         $this->assertSame('template_required', $outcome);
@@ -611,11 +611,11 @@ class OrderManagementTest extends TestCase
     {
         [, $tenant] = $this->workspace('orders-outbox-validation@example.test');
         [$order] = TenantContext::runForTenant($tenant->id, function (): array {
-            $customer = \\App\\Models\\Customer::query()->create([
+            $customer = \App\Models\Customer::query()->create([
                 'whatsapp_wa_id' => '923001112255',
                 'display_name' => 'Validation Customer',
             ]);
-            \\App\\Models\\Conversation::query()->create([
+            \App\Models\Conversation::query()->create([
                 'customer_id' => $customer->id,
                 'status' => 'open',
                 'automation_state' => 'AUTO_ACTIVE',
@@ -631,14 +631,14 @@ class OrderManagementTest extends TestCase
             return [$order];
         });
 
-        $sender = \\Mockery::mock(\\App\\Services\\Messaging\\WhatsAppMessageService::class);
-        $sender->shouldReceive('sendText')->once()->andThrow(\\Illuminate\\Validation\\ValidationException::withMessages([
+        $sender = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
+        $sender->shouldReceive('sendText')->once()->andThrow(\Illuminate\Validation\ValidationException::withMessages([
             'connection' => 'No verified active WhatsApp connection is configured for this business.',
         ]));
-        app()->instance(\\App\\Services\\Messaging\\WhatsAppMessageService::class, $sender);
+        app()->instance(\App\Services\Messaging\WhatsAppMessageService::class, $sender);
 
         $outcome = TenantContext::runForTenant($tenant->id, fn () =>
-            app(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class)->notify($order, 'confirmed')
+            app(\App\Services\Commerce\OrderCustomerStatusNotificationService::class)->notify($order, 'confirmed')
         );
 
         $this->assertSame('needs_staff_action', $outcome);
