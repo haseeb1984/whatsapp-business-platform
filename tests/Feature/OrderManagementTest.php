@@ -722,7 +722,7 @@ class OrderManagementTest extends TestCase
                 'currency' => 'PKR',
             ]);
             app(\App\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
-            $record = \App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+            $record = OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
             $record->forceFill(['status' => 'processing'])->save();
             DB::table('order_status_notifications')
                 ->where('id', $record->id)
