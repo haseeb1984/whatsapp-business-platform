@@ -1,9 +1,11 @@
 import { Head, usePage } from '@inertiajs/react';
 
+type DiagnosticValue = string | number | null | Record<string, string | number | null>;
+
 type Props = {
     grant: { id: string; purpose: string; scopes: string[]; approved_at: string | null; expires_at: string | null };
     tenant: { name: string; slug: string };
-    diagnostics: Record<string, Record<string, string | number | Record<string, string>>>;
+    diagnostics: Record<string, Record<string, DiagnosticValue>>;
 };
 
 export default function SupportAccessDiagnostics() {
