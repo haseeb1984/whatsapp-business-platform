@@ -18,7 +18,7 @@ class OrderCustomerStatusNotificationService
     public function notifyDeliveryFeeConfirmed(Order $order): void
     {
         if (! $order->customer_id) {
-            return;
+            return 'not_applicable';
         }
 
         $conversation = Conversation::query()
@@ -45,7 +45,7 @@ class OrderCustomerStatusNotificationService
         }
     }
 
-    public function notify(Order $order): void
+    public function notify(Order $order, ?string $event = null): string
     {
         if (! $order->customer_id) {
             return;
@@ -59,10 +59,11 @@ class OrderCustomerStatusNotificationService
             ->first();
 
         if (! $conversation) {
-            return;
+            return 'needs_staff_action';
         }
 
-        $message = match ($order->status) {
+        $event ??= $order->status;
+        $message = match ($event) {
             'confirmed' => 'Good news! Your order '.$order->order_number.' has been confirmed by the business.',
             'processing' => 'Your order '.$order->order_number.' is now being prepared.',
             'ready' => 'Your order '.$order->order_number.' is ready for pickup or dispatch.',
@@ -73,7 +74,7 @@ class OrderCustomerStatusNotificationService
         };
 
         if ($message === null) {
-            return;
+            return 'not_applicable';
         }
 
         try {
@@ -82,9 +83,11 @@ class OrderCustomerStatusNotificationService
                 $message,
                 MessageActor::Automation,
             );
-        } catch (ValidationException) {
-            // Missing WABA, closed service window, or a changed conversation
-            // state must not undo the business user's order status update.
+            return 'queued';
+        } catch (ValidationException $exception) {
+            return str_contains(strtolower($exception->getMessage()), '24-hour')
+                ? 'template_required'
+                : 'needs_staff_action';
         }
     }
 }
