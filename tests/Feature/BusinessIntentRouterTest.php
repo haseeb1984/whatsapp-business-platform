@@ -403,6 +403,33 @@ class BusinessIntentRouterTest extends TestCase
         $this->assertStringContainsString('General Consultation — 2000.00 PKR', $result->answer);
     }
 
+
+    public function test_today_hours_answer_lists_all_split_shifts_and_current_open_state(): void
+    {
+        $tenant = $this->tenant('intent-split-hours');
+        TenantContext::runForTenant($tenant->id, function (): void {
+            BusinessHour::query()->create(['weekday' => 6, 'interval_index' => 0, 'is_closed' => false, 'opens_at' => '09:00', 'closes_at' => '12:00']);
+            BusinessHour::query()->create(['weekday' => 6, 'interval_index' => 1, 'is_closed' => false, 'opens_at' => '13:00', 'closes_at' => '18:00']);
+        });
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('Are you open today?', 'en'));
+        $this->assertSame('today_hours', $result->intent);
+        $this->assertStringContainsString('09:00–12:00, 13:00–18:00', $result->answer);
+        $this->assertStringContainsString('currently open', $result->answer);
+    }
+
+    public function test_today_hours_include_previous_weekday_overnight_carry_over(): void
+    {
+        $tenant = $this->tenant('intent-overnight-hours');
+        TenantContext::runForTenant($tenant->id, fn () => BusinessHour::query()->create([
+            'weekday' => 5, 'interval_index' => 0, 'is_closed' => false, 'opens_at' => '22:00', 'closes_at' => '02:00',
+        ]));
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route('Are you open today?', 'en'));
+        $this->assertSame('today_hours', $result->intent);
+        $this->assertStringContainsString('22:00–02:00 (+1 day)', $result->answer);
+    }
+
     private function tenant(string $slug): Tenant
     {
         return Tenant::query()->create([
