@@ -813,7 +813,7 @@ class CommerceConversationHandler
             );
         });
 
-        return 'Thank you! Your order has been placed. Order number: '.$order->order_number.'.'.($preparationMinutes ? ' Estimated kitchen preparation time is about '.(int) $preparationMinutes.' minutes; this is an estimate, not a guarantee.' : '').' The business will contact you to confirm delivery and payment. No payment has been collected.';
+        return 'Thank you! Your order has been placed. Order number: '.$order->order_number.'.'.($preparationMinutes ? ' Estimated kitchen preparation time is about '.(int) $preparationMinutes.' minutes based on the longest menu-item estimate; this is an estimate, not a guarantee.' : '').' The business will contact you to confirm delivery and payment. No payment has been collected.';
     }
 
     private function restaurantOrderingAvailabilityMessage(): ?string
