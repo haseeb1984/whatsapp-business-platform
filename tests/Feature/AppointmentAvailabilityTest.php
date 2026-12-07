@@ -253,6 +253,36 @@ class AppointmentAvailabilityTest extends TestCase
         TenantContext::runForTenant($tenantA->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($serviceB->id, '2026-11-23'));
     }
 
+
+    public function test_split_business_hours_keep_lunch_closure_out_of_available_slots(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-split-hours');
+        TenantContext::runForTenant($tenant->id, function (): void {
+            BusinessHour::query()->where('weekday', 0)->firstOrFail()->update(['opens_at' => '09:00', 'closes_at' => '12:00']);
+            BusinessHour::query()->create(['weekday' => 0, 'interval_index' => 1, 'is_closed' => false, 'opens_at' => '13:00', 'closes_at' => '17:00']);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $times = array_column($slots, 'local_start');
+        $this->assertContains('10:15', $times);
+        $this->assertNotContains('12:15', $times);
+        $this->assertContains('13:15', $times);
+    }
+
+    public function test_overnight_business_and_staff_hours_offer_after_midnight_slots_on_following_date(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-overnight-hours');
+        TenantContext::runForTenant($tenant->id, function () use ($staff): void {
+            BusinessHour::query()->where('weekday', 0)->firstOrFail()->update(['opens_at' => '22:00', 'closes_at' => '02:00']);
+            StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', 0)->firstOrFail()->update(['opens_at' => '22:00', 'closes_at' => '02:00']);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-24', $staff->id));
+        $this->assertNotEmpty($slots);
+        $this->assertSame('00:15', $slots[0]['local_start']);
+        $this->assertSame('01:15', $slots[0]['local_end']);
+    }
+
     private function schedule(string $slug): array
     {
         $tenant = Tenant::query()->create([
