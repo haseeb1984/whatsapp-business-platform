@@ -25,6 +25,7 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
             'booking_horizon_days' => 45,
             'slot_interval_minutes' => 30,
             'hold_minutes' => 12,
+            'restaurant_reservation_duration_minutes' => 120,
         ])->assertRedirect();
 
         $policy = TenantContext::runForTenant($tenant->id, fn () => BookingPolicy::query()->firstOrFail());
@@ -32,6 +33,7 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
         $this->assertSame(45, $policy->booking_horizon_days);
         $this->assertSame(30, $policy->slot_interval_minutes);
         $this->assertSame(12, $policy->hold_minutes);
+        $this->assertSame(120, $policy->restaurant_reservation_duration_minutes);
 
         $this->post('/business/staff/'.$staff->id.'/exceptions', [
             'date' => '2026-12-01',
