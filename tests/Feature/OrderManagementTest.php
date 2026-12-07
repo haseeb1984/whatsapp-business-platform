@@ -692,15 +692,15 @@ class OrderManagementTest extends TestCase
                 'total_amount' => '500.00',
                 'currency' => 'PKR',
             ]);
-            app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
-            $record = \\App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+            app(\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            $record = \App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
             $record->forceFill(['status' => 'processing'])->save();
 
             return $record;
         });
 
         $job = new SendOrderStatusNotification($tenant->id, $notification->id);
-        $job->failed(new \\RuntimeException('Simulated worker failure'));
+        $job->failed(new \RuntimeException('Simulated worker failure'));
 
         $this->assertDatabaseHas('order_status_notifications', [
             'id' => $notification->id,
@@ -720,8 +720,8 @@ class OrderManagementTest extends TestCase
                 'total_amount' => '500.00',
                 'currency' => 'PKR',
             ]);
-            app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
-            $record = \\App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+            app(\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            $record = \App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
             $record->forceFill([
                 'status' => 'processing',
                 'updated_at' => now()->subMinutes(11),
