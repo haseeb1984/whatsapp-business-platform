@@ -16,7 +16,7 @@ class OrderItem extends Model
 
     protected function casts(): array
     {
-        return ['quantity' => 'integer', 'inventory_deducted' => 'boolean', 'unit_price' => 'decimal:2', 'line_total' => 'decimal:2', 'modifiers_snapshot' => 'array', 'variant_snapshot' => 'array', 'base_unit_price' => 'decimal:2'];
+        return ['quantity' => 'integer', 'inventory_deducted' => 'boolean', 'unit_price' => 'decimal:2', 'line_total' => 'decimal:2', 'modifiers_snapshot' => 'array', 'variant_snapshot' => 'array', 'base_unit_price' => 'decimal:2', 'preparation_minutes_snapshot' => 'integer'];
     }
 
     public function order(): BelongsTo { return $this->belongsTo(Order::class); }
