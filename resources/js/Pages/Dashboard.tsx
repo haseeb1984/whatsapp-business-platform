@@ -36,6 +36,7 @@ type PageProps = {
 
 const adminActions = [
     ['Business profile', '/business/profile'],
+    ['Temporary support access', '/business/support-access'],
     ['Opening hours', '/business/hours'],
     ['Holidays', '/business/holidays'],
     ['Services & pricing', '/business/services'],
