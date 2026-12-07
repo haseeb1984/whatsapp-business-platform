@@ -1,0 +1,39 @@
+<?php
+namespace Tests\Feature;
+use App\Models\AuditEvent;
+use App\Models\SupportAccessGrant;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+class SupportAccessGrantTest extends TestCase {
+ use RefreshDatabase;
+ public function test_tenant_admin_requests_scoped_support_window_and_platform_owner_approves_with_expiry(): void {
+  [$tenant,$owner]=$this->tenantAndOwner(); config(['platform.admin_emails'=>['platform@example.test']]); $platform=$this->user('platform@example.test');
+  $this->actingAs($owner)->withSession(['current_tenant_id'=>$tenant->id])->post('/business/support-access',['purpose'=>'Help diagnose the calendar connection health indicator.','scopes'=>['integration_health','booking_configuration'],'duration_hours'=>2])->assertRedirect();
+  $grant=SupportAccessGrant::firstOrFail(); $this->assertSame('requested',$grant->status); $this->assertSame($tenant->id,$grant->tenant_id);
+  $this->actingAs($platform)->post('/platform/support-access/'.$grant->id.'/approve')->assertRedirect();
+  $grant->refresh(); $this->assertSame('approved',$grant->status); $this->assertTrue($grant->expires_at->equalTo($grant->approved_at->addHours(2))); $this->assertTrue($grant->isActive());
+  $this->assertSame(2,AuditEvent::where('subject_id',$grant->id)->count());
+ }
+ public function test_tenant_admin_can_revoke_approval_and_expired_window_is_inactive(): void {
+  [$tenant,$owner]=$this->tenantAndOwner(); $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review the business profile configuration issue.','scopes'=>['business_profile'],'duration_hours'=>1,'status'=>'approved','approved_at'=>now()->subHours(2),'expires_at'=>now()->subHour()]);
+  $this->assertFalse($grant->isActive()); $grant->update(['approved_at'=>now(),'expires_at'=>now()->addHour()]);
+  $this->actingAs($owner)->withSession(['current_tenant_id'=>$tenant->id])->post('/business/support-access/'.$grant->id.'/revoke')->assertRedirect();
+  $grant->refresh(); $this->assertSame('revoked',$grant->status); $this->assertFalse($grant->isActive()); $this->assertSame(1,AuditEvent::where('subject_id',$grant->id)->count());
+ }
+ public function test_staff_cannot_revoke_and_other_tenant_cannot_revoke_grant(): void {
+  [$tenant,$owner]=$this->tenantAndOwner(); $staff=$this->user('staff@example.test'); $tenant->users()->attach($staff->id,['role'=>'staff','status'=>'active']);
+  $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review the connection health for this support issue.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'approved','approved_at'=>now(),'expires_at'=>now()->addHour()]);
+  $this->actingAs($staff)->withSession(['current_tenant_id'=>$tenant->id])->post('/business/support-access/'.$grant->id.'/revoke')->assertForbidden();
+  $other=Tenant::create(['name'=>'Other','slug'=>'other-'.random_int(1000,9999)]); $otherOwner=$this->user('other@example.test'); $other->users()->attach($otherOwner->id,['role'=>'business_admin','status'=>'active']);
+  $this->actingAs($otherOwner)->withSession(['current_tenant_id'=>$other->id])->post('/business/support-access/'.$grant->id.'/revoke')->assertNotFound(); $this->assertSame('approved',$grant->fresh()->status);
+ }
+ public function test_platform_admin_cannot_approve_already_decided_request(): void {
+  [$tenant,$owner]=$this->tenantAndOwner(); config(['platform.admin_emails'=>['platform@example.test']]); $platform=$this->user('platform@example.test');
+  $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review integration health and business configuration.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'rejected']);
+  $this->actingAs($platform)->post('/platform/support-access/'.$grant->id.'/approve')->assertStatus(409); $this->assertSame('rejected',$grant->fresh()->status);
+ }
+ private function tenantAndOwner(): array { $owner=$this->user('owner'.random_int(100,999).'@example.test'); $tenant=Tenant::create(['name'=>'Support Tenant','slug'=>'support-'.random_int(1000,9999)]); $tenant->users()->attach($owner->id,['role'=>'business_admin','status'=>'active']); return [$tenant,$owner]; }
+ private function user(string $email): User { $u=User::create(['name'=>'Test User','email'=>$email,'password'=>'StrongPassword123']); $u->forceFill(['email_verified_at'=>now()])->save(); return $u; }
+}
