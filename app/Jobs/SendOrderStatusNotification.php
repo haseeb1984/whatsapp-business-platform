@@ -1,16 +1,16 @@
 <?php
 
-namespace App\\Jobs;
+namespace App\Jobs;
 
-use App\\Models\\OrderStatusNotification;
-use App\\Services\\Commerce\\OrderCustomerStatusNotificationService;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Bus\\Queueable;
-use Illuminate\\Contracts\\Queue\\ShouldQueue;
-use Illuminate\\Foundation\\Bus\\Dispatchable;
-use Illuminate\\Queue\\InteractsWithQueue;
-use Illuminate\\Queue\\SerializesModels;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\OrderStatusNotification;
+use App\Services\Commerce\OrderCustomerStatusNotificationService;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 class SendOrderStatusNotification implements ShouldQueue
