@@ -36,7 +36,7 @@ class OrderController extends Controller
                     'delivery_fee_pending' => $order->delivery_fee_pending,
                     'customer_note' => $order->customer_note,
                     'placed_at' => $order->placed_at?->toIso8601String(),
-                    'estimated_ready_at' => $order->estimated_ready_at?->toIso8601String(),
+                    'estimated_ready_at' => $order->estimated_ready_at?->toIso8601String(),\n                    'estimated_ready_at_label' => $order->estimated_ready_at?->setTimezone($timezone)->format('D, d M H:i'),
                     'items' => $order->items->map(fn ($item) => [
                         'product_name' => $item->product_name,
                         'sku' => $item->sku,
