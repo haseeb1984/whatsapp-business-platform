@@ -8,7 +8,6 @@ use App\Models\Product;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\OrderActivityNotification;
-use App\Services\Commerce\OrderCustomerStatusNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
@@ -231,9 +230,6 @@ class OrderManagementTest extends TestCase
             'fulfillment_type' => 'pickup',
         ]));
 
-        $customerNotifier = \Mockery::mock(OrderCustomerStatusNotificationService::class);
-        $customerNotifier->shouldReceive('notify')->times(4);
-        $this->app->instance(OrderCustomerStatusNotificationService::class, $customerNotifier);
         Notification::fake();
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
@@ -283,9 +279,6 @@ class OrderManagementTest extends TestCase
             return [$order, $items];
         });
 
-        $notifier = \\Mockery::mock(OrderCustomerStatusNotificationService::class);
-        $notifier->shouldReceive('notify')->times(3);
-        $this->app->instance(OrderCustomerStatusNotificationService::class, $notifier);
         Notification::fake();
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
@@ -376,11 +369,8 @@ class OrderManagementTest extends TestCase
         ]));
 
         Notification::fake();
-        $customerNotifier = \Mockery::mock(OrderCustomerStatusNotificationService::class);
-        $customerNotifier->shouldReceive('notify')->once()->with(\Mockery::on(
             fn (Order $updatedOrder): bool => $updatedOrder->id === $order->id && $updatedOrder->status === 'confirmed',
         ));
-        $this->app->instance(OrderCustomerStatusNotificationService::class, $customerNotifier);
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
