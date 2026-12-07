@@ -496,6 +496,45 @@ class OrderManagementTest extends TestCase
         $this->assertNull($restored->stock_quantity);
     }
 
+
+    public function test_cancelling_a_restaurant_order_marks_every_kitchen_item_cancelled(): void
+    {
+        [$user, $tenant] = $this->workspace('restaurant-kitchen-cancel@example.test');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+        [$order, $items] = TenantContext::runForTenant($tenant->id, function (): array {
+            $order = Order::query()->create([
+                'order_number' => 'REST-KITCHEN-CANCEL-001',
+                'status' => 'processing',
+                'total_amount' => '900.00',
+                'currency' => 'PKR',
+            ]);
+            $items = collect(['Soup', 'Bread'])->map(fn (string $name, int $index) => OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_name' => $name,
+                'quantity' => 1,
+                'unit_price' => '450.00',
+                'line_total' => '450.00',
+                'kitchen_status' => $index === 0 ? 'preparing' : 'queued',
+            ]))->all();
+
+            return [$order, $items];
+        });
+
+        Notification::fake();
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->patch('/business/orders/'.$order->id.'/status', ['status' => 'cancelled'])
+            ->assertRedirect();
+
+        foreach ($items as $item) {
+            $this->assertDatabaseHas('order_items', [
+                'id' => $item->id,
+                'tenant_id' => $tenant->id,
+                'kitchen_status' => 'cancelled',
+            ]);
+        }
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'cancelled']);
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create(['name' => 'Order User', 'email' => $email, 'password' => 'StrongPassword123']);
