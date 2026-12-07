@@ -722,10 +722,10 @@ class OrderManagementTest extends TestCase
             ]);
             app(\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
             $record = \App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
-            $record->forceFill([
-                'status' => 'processing',
-                'updated_at' => now()->subMinutes(11),
-            ])->save();
+            $record->forceFill(['status' => 'processing'])->save();
+            \\Illuminate\\Support\\Facades\\DB::table('order_status_notifications')
+                ->where('id', $record->id)
+                ->update(['updated_at' => now()->subMinutes(11)]);
 
             return $record;
         });
