@@ -149,7 +149,7 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
 
         $payload = ['date' => '2026-12-01', 'is_closed' => true, 'reason' => 'Leave'];
         $this->post('/business/staff/'.$staff->id.'/exceptions', $payload)->assertRedirect();
-        $this->post('/business/staff/'.$staff->id.'/exceptions', $payload)->assertSessionHasErrors('date');
+        $this->post('/business/staff/'.$staff->id.'/exceptions', $payload)->assertSessionHasErrors('is_closed');
     }
 
     public function test_booking_policy_update_is_scoped_to_the_current_tenant(): void
