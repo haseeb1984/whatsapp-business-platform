@@ -63,11 +63,24 @@ class StaffWorkingHoursTest extends TestCase
                 'closes_at' => '17:00',
             ];
         }
-        $days[2]['closes_at'] = '08:00';
+        $days[2]['closes_at'] = '09:00';
 
         $this->put('/business/staff/'.$staff->id.'/hours', ['days' => $days])
             ->assertSessionHasErrors('days.2.closes_at');
         $this->assertDatabaseCount('staff_working_hours', 0);
+    }
+
+    public function test_staff_working_hours_allow_overnight_intervals(): void
+    {
+        [$user, $tenant] = $this->workspace('staff-hours-overnight@example.test');
+        $staff = TenantContext::runForTenant($tenant->id, fn () => Staff::query()->create(['name' => 'Night Team Member', 'active' => true]));
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $days = [];
+        for ($weekday = 0; $weekday < 7; $weekday++) {
+            $days[] = ['weekday' => $weekday, 'is_closed' => $weekday !== 0, 'opens_at' => $weekday === 0 ? '22:00' : null, 'closes_at' => $weekday === 0 ? '02:00' : null];
+        }
+        $this->put('/business/staff/'.$staff->id.'/hours', ['days' => $days])->assertRedirect();
+        $this->assertDatabaseHas('staff_working_hours', ['tenant_id' => $tenant->id, 'staff_id' => $staff->id, 'weekday' => 0, 'opens_at' => '22:00', 'closes_at' => '02:00']);
     }
 
     public function test_staff_working_hours_are_tenant_scoped(): void
