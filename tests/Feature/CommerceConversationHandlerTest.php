@@ -821,6 +821,11 @@ class CommerceConversationHandlerTest extends TestCase
             $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->with('items')->firstOrFail());
             $this->assertSame(25, $order->items->first()->preparation_minutes_snapshot);
             $this->assertTrue($order->estimated_ready_at->equalTo($order->placed_at->addMinutes(25)));
+            $savedReadyAt = $order->estimated_ready_at;
+            TenantContext::runForTenant($tenant->id, fn () => $product->forceFill(['preparation_minutes' => 60])->save());
+            $updatedOrder = TenantContext::runForTenant($tenant->id, fn () => Order::query()->with('items')->firstOrFail());
+            $this->assertTrue($savedReadyAt->equalTo($updatedOrder->estimated_ready_at));
+            $this->assertSame(25, $updatedOrder->items->first()->preparation_minutes_snapshot);
         } finally {
             CarbonImmutable::setTestNow();
         }
