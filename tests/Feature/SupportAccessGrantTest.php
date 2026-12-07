@@ -40,7 +40,9 @@ class SupportAccessGrantTest extends TestCase {
   $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review integration health for the reported connection issue.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'approved','approved_at'=>now(),'expires_at'=>now()->addHour()]);
   $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertOk()->assertInertia(fn($page)=>$page->component('Platform/SupportAccessDiagnostics')->where('tenant.name',$tenant->name)->has('diagnostics.integration_health')->missing('diagnostics.business_profile'));
   $grant->update(['expires_at'=>now()->subMinute()]);
-  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();\n  $grant->update(['expires_at'=>now()->addHour(),'status'=>'revoked','revoked_at'=>now()]);\n  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
+  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
+  $grant->update(['expires_at'=>now()->addHour(),'status'=>'revoked','revoked_at'=>now()]);
+  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
   $this->assertSame(1,AuditEvent::where('subject_id',$grant->id)->where('event','platform.support_access.diagnostics_viewed')->count());
  }
  private function tenantAndOwner(): array { $owner=$this->user('owner'.random_int(100,999).'@example.test'); $tenant=Tenant::create(['name'=>'Support Tenant','slug'=>'support-'.random_int(1000,9999)]); $tenant->users()->attach($owner->id,['role'=>'business_admin','status'=>'active']); return [$tenant,$owner]; }
