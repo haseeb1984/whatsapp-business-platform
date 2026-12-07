@@ -300,6 +300,32 @@ class OrderManagementTest extends TestCase
             ->where('orders.0.items.1.kitchen_status', 'ready'));
     }
 
+    public function test_restaurant_kitchen_queue_shows_only_confirmed_and_processing_orders(): void
+    {
+        [$user, $tenant] = $this->workspace('restaurant-kitchen-queue@example.test');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+        TenantContext::runForTenant($tenant->id, function (): void {
+            foreach (['pending', 'confirmed', 'processing', 'ready', 'fulfilled', 'cancelled'] as $index => $status) {
+                Order::query()->create([
+                    'order_number' => 'KITCHEN-QUEUE-'.strtoupper($status),
+                    'status' => $status,
+                    'total_amount' => '100.00',
+                    'currency' => 'PKR',
+                ]);
+            }
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/business/kitchen')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Business/Orders/Index')
+                ->where('isKitchenQueue', true)
+                ->has('orders', 2)
+                ->where('orders.0.status', 'processing')
+                ->where('orders.1.status', 'confirmed'));
+    }
+
     public function test_restaurant_order_cannot_be_marked_ready_while_any_kitchen_item_is_queued(): void
     {
         [$user, $tenant] = $this->workspace('restaurant-kitchen-guard@example.test');
