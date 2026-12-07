@@ -7,6 +7,7 @@ use App\Http\Controllers\Platform\DashboardController as PlatformDashboardContro
 use App\Http\Controllers\Platform\InternalWorkspaceController;
 use App\Http\Controllers\Platform\OnboardingPackageController;
 use App\Http\Controllers\Platform\AssistedOnboardingAdminController;
+use App\Http\Controllers\SupportAccessController;
 use App\Http\Controllers\AssistedOnboardingController;
 use App\Http\Controllers\BusinessHoursController;
 use App\Http\Controllers\BusinessHolidayController;
@@ -100,6 +101,10 @@ Route::middleware('auth')->group(function (): void {
         Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');
         Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');
         Route::get('/platform/assisted-onboarding', [AssistedOnboardingAdminController::class, 'index'])->name('platform.assisted-onboarding.index');
+        Route::get('/platform/support-access', [SupportAccessController::class, 'platformIndex'])->name('platform.support-access.index');
+        Route::post('/platform/support-access/{grant}/approve', [SupportAccessController::class, 'approve'])->middleware('throttle:10,1')->name('platform.support-access.approve');
+        Route::post('/platform/support-access/{grant}/reject', [SupportAccessController::class, 'reject'])->middleware('throttle:10,1')->name('platform.support-access.reject');
+        Route::post('/platform/support-access/{grant}/revoke', [SupportAccessController::class, 'platformRevoke'])->middleware('throttle:10,1')->name('platform.support-access.revoke');
         Route::put('/platform/assisted-onboarding/{onboardingRequest}', [AssistedOnboardingAdminController::class, 'update'])->middleware('throttle:20,1')->name('platform.assisted-onboarding.update');
         Route::get('/platform/tenants/export', [PlatformDashboardController::class, 'exportTenants'])->name('platform.tenants.export');
     });
@@ -113,6 +118,9 @@ Route::middleware(['auth', 'verified'])->group(function (): void {
 Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::middleware(['tenant.role:business_admin', 'audit'])->group(function (): void {
+        Route::get('/business/support-access', [SupportAccessController::class, 'tenantIndex'])->name('business.support-access.index');
+        Route::post('/business/support-access', [SupportAccessController::class, 'requestAccess'])->middleware('throttle:5,60')->name('business.support-access.request');
+        Route::post('/business/support-access/{grant}/revoke', [SupportAccessController::class, 'tenantRevoke'])->middleware('throttle:10,1')->name('business.support-access.revoke');
         Route::get('/business/profile', [BusinessProfileController::class, 'edit'])->name('business.profile.edit');
         Route::put('/business/profile', [BusinessProfileController::class, 'update'])->name('business.profile.update');
         Route::get('/business/hours', [BusinessHoursController::class, 'edit'])->name('business.hours.edit');
