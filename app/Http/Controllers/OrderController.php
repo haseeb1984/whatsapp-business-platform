@@ -7,7 +7,6 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Support\Tenancy\TenantContext;
 use App\Services\Commerce\OrderActivityNotificationService;
-use App\Services\Commerce\OrderCustomerStatusNotificationService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
