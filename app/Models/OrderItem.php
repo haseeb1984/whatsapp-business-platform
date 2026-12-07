@@ -12,7 +12,7 @@ class OrderItem extends Model
     use HasUuids;
     use BelongsToTenant;
 
-    protected $fillable = ['order_id', 'product_id', 'product_name', 'sku', 'quantity', 'unit_price', 'line_total', 'inventory_deducted', 'modifiers_snapshot', 'variant_snapshot', 'base_unit_price'];
+    protected $fillable = ['order_id', 'product_id', 'product_name', 'sku', 'quantity', 'unit_price', 'line_total', 'inventory_deducted', 'modifiers_snapshot', 'variant_snapshot', 'base_unit_price', 'preparation_minutes_snapshot'];
 
     protected function casts(): array
     {
