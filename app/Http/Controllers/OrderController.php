@@ -20,9 +20,20 @@ class OrderController extends Controller
 {
     public function index(): Response
     {
+        return $this->renderOrders(false);
+    }
+
+    public function kitchenQueue(): Response
+    {
+        return $this->renderOrders(true);
+    }
+
+    private function renderOrders(bool $kitchenQueue): Response
+    {
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         return Inertia::render('Business/Orders/Index', [
-            'orders' => Order::query()->with('items')->orderByDesc('placed_at')->orderByDesc('created_at')
+            'isKitchenQueue' => $kitchenQueue,
+            'orders' => Order::query()->with('items')->when($kitchenQueue, fn ($query) => $query->whereIn('status', ['confirmed', 'processing']))->orderByDesc('placed_at')->orderByDesc('created_at')
                 ->limit(200)->get()->map(fn (Order $order): array => [
                     'id' => $order->id,
                     'order_number' => $order->order_number,
