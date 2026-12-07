@@ -138,6 +138,7 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
         });
         Route::middleware('business.type:restaurant')->group(function (): void {
             Route::get('/business/restaurant-reservations', [RestaurantReservationController::class, 'index'])->name('business.restaurant-reservations.index');
+            Route::get('/business/kitchen', [OrderController::class, 'kitchenQueue'])->name('business.kitchen.index');
             Route::post('/business/restaurant-reservations/{reservationId}/confirm', [RestaurantReservationController::class, 'confirm'])->middleware('throttle:20,1')->name('business.restaurant-reservations.confirm');
             Route::post('/business/restaurant-reservations/{reservationId}/cancel', [RestaurantReservationController::class, 'cancel'])->middleware('throttle:20,1')->name('business.restaurant-reservations.cancel');
             Route::get('/business/restaurant-tables', [RestaurantTableController::class, 'index'])->name('business.restaurant-tables.index');
