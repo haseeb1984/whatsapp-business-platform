@@ -20,17 +20,14 @@ class SendOrderStatusNotification implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $tries = 3;
+    // Once claimed, delivery may have reached Meta even if the worker crashes.
+    // Do not retry an uncertain external side effect automatically.
+    public int $tries = 1;
 
     public function __construct(
         public readonly string $tenantId,
         public readonly string $notificationId,
     ) {
-    }
-
-    public function backoff(): array
-    {
-        return [30, 120];
     }
 
     public function handle(OrderCustomerStatusNotificationService $notifier): void
