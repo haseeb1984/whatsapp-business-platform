@@ -163,31 +163,53 @@ class AppointmentAvailabilityService
 
     private function staffWindows(Staff $staff, CarbonImmutable $date): array
     {
-        $exception = StaffAvailabilityException::query()->where('staff_id', $staff->id)->whereDate('date', $date->toDateString())->first();
-        if ($exception) {
-            if ($exception->is_closed || ! $exception->opens_at || ! $exception->closes_at) return [];
-            $window = $this->window($date, (string) $exception->opens_at, (string) $exception->closes_at);
-            return $window ? [$window] : [];
-        }
-
-        $weekday = $date->dayOfWeekIso - 1;
-        $hours = StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', $weekday)
-            ->where('is_closed', false)->orderBy('interval_index')->get();
         $windows = [];
-        foreach ($hours as $hour) {
-            if (! $hour->opens_at || ! $hour->closes_at) continue;
-            $window = $this->window($date, (string) $hour->opens_at, (string) $hour->closes_at);
-            if ($window) $windows[] = $window;
+        $currentExceptions = StaffAvailabilityException::query()
+            ->where('staff_id', $staff->id)->whereDate('date', $date->toDateString())
+            ->orderBy('interval_index')->get();
+
+        if ($currentExceptions->isNotEmpty()) {
+            if ($currentExceptions->contains(fn (StaffAvailabilityException $item): bool => $item->is_closed)) return [];
+            foreach ($currentExceptions as $exception) {
+                if (! $exception->opens_at || ! $exception->closes_at) continue;
+                $window = $this->window($date, (string) $exception->opens_at, (string) $exception->closes_at);
+                if ($window) $windows[] = $window;
+            }
+        } else {
+            $weekday = $date->dayOfWeekIso - 1;
+            $hours = StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', $weekday)
+                ->where('is_closed', false)->orderBy('interval_index')->get();
+            foreach ($hours as $hour) {
+                if (! $hour->opens_at || ! $hour->closes_at) continue;
+                $window = $this->window($date, (string) $hour->opens_at, (string) $hour->closes_at);
+                if ($window) $windows[] = $window;
+            }
         }
 
         $previousDate = $date->subDay();
-        $previousHours = StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', $previousDate->dayOfWeekIso - 1)
-            ->where('is_closed', false)->get();
-        foreach ($previousHours as $hour) {
-            if (! $hour->opens_at || ! $hour->closes_at
-                || substr((string) $hour->closes_at, 0, 5) > substr((string) $hour->opens_at, 0, 5)) continue;
-            $window = $this->window($previousDate, (string) $hour->opens_at, (string) $hour->closes_at);
-            if ($window) $windows[] = $window;
+        $previousExceptions = StaffAvailabilityException::query()
+            ->where('staff_id', $staff->id)->whereDate('date', $previousDate->toDateString())
+            ->orderBy('interval_index')->get();
+
+        if ($previousExceptions->isNotEmpty()) {
+            $previousHours = $previousExceptions->is_closed
+                ? collect()
+                : $previousExceptions->filter(fn (StaffAvailabilityException $item): bool => ! $item->is_closed);
+            foreach ($previousHours as $hour) {
+                if (! $hour->opens_at || ! $hour->closes_at
+                    || substr((string) $hour->closes_at, 0, 5) > substr((string) $hour->opens_at, 0, 5)) continue;
+                $window = $this->window($previousDate, (string) $hour->opens_at, (string) $hour->closes_at);
+                if ($window) $windows[] = $window;
+            }
+        } else {
+            $previousHours = StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', $previousDate->dayOfWeekIso - 1)
+                ->where('is_closed', false)->orderBy('interval_index')->get();
+            foreach ($previousHours as $hour) {
+                if (! $hour->opens_at || ! $hour->closes_at
+                    || substr((string) $hour->closes_at, 0, 5) > substr((string) $hour->opens_at, 0, 5)) continue;
+                $window = $this->window($previousDate, (string) $hour->opens_at, (string) $hour->closes_at);
+                if ($window) $windows[] = $window;
+            }
         }
 
         usort($windows, static fn (array $a, array $b): int => $a['opens_at']->getTimestamp() <=> $b['opens_at']->getTimestamp());
