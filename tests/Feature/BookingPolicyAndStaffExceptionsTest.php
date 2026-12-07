@@ -18,7 +18,9 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
     public function test_business_admin_can_configure_booking_policy_and_staff_date_exceptions(): void
     {
         [$admin, $tenant, $staff] = $this->workspace('policy-admin@example.test', 'business_admin');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
         $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->get('/business/appointments/policy')->assertOk();
 
         $this->put('/business/appointments/policy', [
             'minimum_notice_minutes' => 90,
