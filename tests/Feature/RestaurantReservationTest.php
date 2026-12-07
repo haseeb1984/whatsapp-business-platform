@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\BusinessHoliday;
 use App\Models\BusinessHour;
+use App\Models\BookingPolicy;
 use App\Models\Customer;
 use App\Models\Conversation;
 use App\Models\Message;
@@ -40,7 +41,7 @@ class RestaurantReservationTest extends TestCase
         $reservation = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservation {
             RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
             $this->openingHours();
-            \\App\\Models\\BookingPolicy::query()->create([
+            BookingPolicy::query()->create([
                 'minimum_notice_minutes' => 60,
                 'booking_horizon_days' => 60,
                 'slot_interval_minutes' => 30,
