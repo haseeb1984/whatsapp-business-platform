@@ -42,7 +42,8 @@ class OrderController extends Controller
                     'estimated_ready_at' => $order->estimated_ready_at?->toIso8601String(),
                     'estimated_ready_at_label' => $order->estimated_ready_at?->setTimezone($timezone)->format('D, d M H:i'),
                     'items' => $order->items->map(fn ($item) => [
-                        'id' => $item->id,\n                        'product_name' => $item->product_name,
+                        'id' => $item->id,
+                        'product_name' => $item->product_name,
                         'sku' => $item->sku,
                         'quantity' => $item->quantity,
                         'unit_price' => $item->unit_price,
@@ -50,7 +51,10 @@ class OrderController extends Controller
                         'base_unit_price' => $item->base_unit_price,
                         'modifiers_snapshot' => $item->modifiers_snapshot ?? [],
                         'variant_snapshot' => $item->variant_snapshot ?? [],
-                        'preparation_minutes_snapshot' => $item->preparation_minutes_snapshot,\n                        'kitchen_status' => $item->kitchen_status ?? 'queued',\n                        'kitchen_started_at' => $item->kitchen_started_at?->toIso8601String(),\n                        'kitchen_ready_at' => $item->kitchen_ready_at?->toIso8601String(),
+                        'preparation_minutes_snapshot' => $item->preparation_minutes_snapshot,
+                        'kitchen_status' => $item->kitchen_status ?? 'queued',
+                        'kitchen_started_at' => $item->kitchen_started_at?->toIso8601String(),
+                        'kitchen_ready_at' => $item->kitchen_ready_at?->toIso8601String(),
                     ])->all(),
                 ])->all(),
         ]);
