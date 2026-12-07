@@ -66,21 +66,29 @@ class SupportAccessController extends Controller {
  }
 
  public function diagnostics(Request $request,SupportAccessGrant $grant): Response {
-  abort_unless($grant->status==='approved' && $grant->isActive(),403,'This support approval is expired or revoked.');
-  $tenant=Tenant::query()->whereKey($grant->tenant_id)->where('status','active')->firstOrFail();
-  $summary=[];
-  foreach($grant->scopes as $scope) {
-   abort_unless(in_array($scope,self::SCOPES,true),403,'The approval contains an unsupported scope.');
-   $summary[$scope]=match($scope) {
-    'business_profile'=>['workspace'=>['name'=>$tenant->name,'slug'=>$tenant->slug,'status'=>$tenant->status,'timezone'=>$tenant->timezone,'business_type'=>$tenant->business_type],'profile_records'=>$this->tenantTableCount('business_profiles',$tenant->id)],
-    'business_hours'=>['configured_intervals'=>$this->tenantTableCount('business_hours',$tenant->id)],
-    'catalog_configuration'=>['products'=>$this->tenantTableCount('products',$tenant->id),'services'=>$this->tenantTableCount('services',$tenant->id)],
-    'booking_configuration'=>['booking_policies'=>$this->tenantTableCount('booking_policies',$tenant->id),'holidays'=>$this->tenantTableCount('business_holidays',$tenant->id)],
-    'integration_health'=>['whatsapp_connections_by_status'=>$this->tenantStatusCounts('whatsapp_connections',$tenant->id),'calendar_connections_by_status'=>$this->tenantStatusCounts('google_calendar_connections',$tenant->id)],
-   };
-  }
-  $this->audit($request,$grant,'platform.support_access.diagnostics_viewed',['scopes'=>array_keys($summary)]);
-  return Inertia::render('Platform/SupportAccessDiagnostics',['grant'=>['id'=>$grant->id,'purpose'=>$grant->purpose,'scopes'=>$grant->scopes,'approved_at'=>$grant->approved_at?->toISOString(),'expires_at'=>$grant->expires_at?->toISOString()],'tenant'=>['name'=>$tenant->name,'slug'=>$tenant->slug],'diagnostics'=>$summary]);
+  [$grantData,$tenantData,$summary]=DB::transaction(function() use($request,$grant): array {
+   $activeGrant=SupportAccessGrant::whereKey($grant->getKey())->lockForUpdate()->firstOrFail();
+   abort_unless($activeGrant->status==='approved' && $activeGrant->isActive(),403,'This support approval is expired or revoked.');
+   $tenant=Tenant::query()->whereKey($activeGrant->tenant_id)->lockForUpdate()->firstOrFail();
+   abort_unless($tenant->status==='active',403,'The business workspace is not active.');
+   $summary=[];
+   foreach($activeGrant->scopes as $scope) {
+    abort_unless(in_array($scope,self::SCOPES,true),403,'The approval contains an unsupported scope.');
+    $summary[$scope]=match($scope) {
+     'business_profile'=>['workspace'=>['name'=>$tenant->name,'slug'=>$tenant->slug,'status'=>$tenant->status,'timezone'=>$tenant->timezone,'business_type'=>$tenant->business_type],'profile_records'=>$this->tenantTableCount('business_profiles',$tenant->id)],
+     'business_hours'=>['configured_intervals'=>$this->tenantTableCount('business_hours',$tenant->id)],
+     'catalog_configuration'=>['products'=>$this->tenantTableCount('products',$tenant->id),'services'=>$this->tenantTableCount('services',$tenant->id)],
+     'booking_configuration'=>['booking_policies'=>$this->tenantTableCount('booking_policies',$tenant->id),'holidays'=>$this->tenantTableCount('business_holidays',$tenant->id)],
+     'integration_health'=>['whatsapp_connections_by_status'=>$this->tenantStatusCounts('whatsapp_connections',$tenant->id),'calendar_connections_by_status'=>$this->tenantStatusCounts('google_calendar_connections',$tenant->id)],
+    };
+   }
+   $this->audit($request,$activeGrant,'platform.support_access.diagnostics_viewed',['scopes'=>array_keys($summary)]);
+   return [[
+    'id'=>$activeGrant->id,'purpose'=>$activeGrant->purpose,'scopes'=>$activeGrant->scopes,
+    'approved_at'=>$activeGrant->approved_at?->toISOString(),'expires_at'=>$activeGrant->expires_at?->toISOString(),
+   ],['name'=>$tenant->name,'slug'=>$tenant->slug],$summary];
+  });
+  return Inertia::render('Platform/SupportAccessDiagnostics',['grant'=>$grantData,'tenant'=>$tenantData,'diagnostics'=>$summary]);
  }
  private function tenantTableCount(string $table,string $tenantId): int {
   return Schema::hasTable($table) ? (int) DB::table($table)->where('tenant_id',$tenantId)->count() : 0;
