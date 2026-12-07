@@ -798,6 +798,34 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertNull($order->shipping_address);
     }
 
+
+    public function test_restaurant_order_includes_configured_prep_estimate_and_snapshots_it(): void
+    {
+        $testNow = CarbonImmutable::parse('2026-12-05 12:00:00', 'Asia/Karachi');
+        CarbonImmutable::setTestNow($testNow);
+
+        try {
+            [$tenant, $conversation, $product] = $this->retailConversation('restaurant-preparation-estimate', 'restaurant');
+            TenantContext::runForTenant($tenant->id, fn () => $product->forceFill(['preparation_minutes' => 25])->save());
+
+            $handler = app(CommerceConversationHandler::class);
+            $start = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, 'I want to order', 'wamid-restaurant-prep-start'));
+            $item = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, '1', 'wamid-restaurant-prep-item'));
+            $quantity = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, '2', 'wamid-restaurant-prep-quantity'));
+            $done = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, 'DONE', 'wamid-restaurant-prep-done'));
+            $pickup = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, 'PICKUP', 'wamid-restaurant-prep-pickup'));
+            $reply = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, 'YES', 'wamid-restaurant-prep-confirm'));
+
+            $this->assertStringContainsString('about 25 minutes', $reply);
+            $this->assertStringContainsString('estimate, not a guarantee', $reply);
+            $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->with('items')->firstOrFail());
+            $this->assertSame(25, $order->items->first()->preparation_minutes_snapshot);
+            $this->assertTrue($order->estimated_ready_at->equalTo($order->placed_at->addMinutes(25)));
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
     public function test_restaurant_customer_can_place_delivery_order_with_an_address(): void
     {
         [$tenant, $conversation] = $this->retailConversation('restaurant-delivery-order', 'restaurant');
