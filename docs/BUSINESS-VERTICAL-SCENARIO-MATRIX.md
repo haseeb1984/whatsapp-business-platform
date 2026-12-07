@@ -96,7 +96,7 @@ Supported business types:
 ## Salon / Beauty scenarios
 
 - Services, durations, prices, buffers, active status and optional add-on services.
-- Staff profiles, service qualifications, working hours, breaks, leave, one-off exceptions and overlapping schedules.
+- Staff profiles, service qualifications, up to eight weekly working intervals per weekday, split shifts, overnight availability, breaks, leave, one-off exceptions and overlapping schedules. Staff intervals are intersected with the business opening windows before appointment slots are offered.
 - Service selection, staff preference/any staff, date, available slots, timezone/DST and booking confirmation.
 - Double-booking prevention under concurrent requests; booking hold expiry; Google Calendar sync pending/unknown/failure/retry.
 - Reschedule, cancellation, no-show, late arrival, reminders, deposits only if approved payment flow exists.
