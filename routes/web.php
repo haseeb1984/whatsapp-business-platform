@@ -218,9 +218,11 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
             Route::post('/business/appointments/holds', [AppointmentController::class, 'createHold'])->middleware('throttle:30,1')->name('business.appointments.holds.store');
             Route::post('/business/appointments/{appointment}/cancel-hold', [AppointmentController::class, 'cancelHold'])->middleware('throttle:30,1')->name('business.appointments.holds.cancel');
         });
-        Route::middleware(['tenant.role:business_admin', 'business.type:salon_beauty,professional_services,clinic'])->group(function (): void {
-            Route::get('/business/appointments/policy', [BookingPolicyController::class, 'edit'])->name('business.appointments.policy.edit');
-            Route::put('/business/appointments/policy', [BookingPolicyController::class, 'update'])->name('business.appointments.policy.update');
+        Route::middleware('tenant.role:business_admin')->group(function (): void {
+        Route::get('/business/appointments/policy', [BookingPolicyController::class, 'edit'])->name('business.appointments.policy.edit');
+        Route::put('/business/appointments/policy', [BookingPolicyController::class, 'update'])->name('business.appointments.policy.update');
+    });
+    Route::middleware(['tenant.role:business_admin', 'business.type:salon_beauty,professional_services,clinic'])->group(function (): void {
             Route::post('/business/appointments/{appointment}/confirm-calendar', [AppointmentController::class, 'confirmCalendar'])->middleware('throttle:10,1')->name('business.appointments.confirm-calendar');
             Route::post('/business/appointments/{appointment}/cancel', [AppointmentController::class, 'cancelConfirmed'])->middleware('throttle:10,1')->name('business.appointments.cancel');
             Route::post('/business/appointments/{appointment}/reschedule', [AppointmentController::class, 'reschedule'])->middleware('throttle:10,1')->name('business.appointments.reschedule');
