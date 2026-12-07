@@ -682,6 +682,66 @@ class OrderManagementTest extends TestCase
         $this->assertSame('needs_staff_action', $outcome);
     }
 
+    public function test_failed_order_notification_job_marks_the_record_for_staff_review_without_retry(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-failed@example.test');
+        $notification = TenantContext::runForTenant($tenant->id, function () {
+            $order = Order::query()->create([
+                'order_number' => 'ORD-OUTBOX-FAILED',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+            app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            $record = \\App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+            $record->forceFill(['status' => 'processing'])->save();
+
+            return $record;
+        });
+
+        $job = new SendOrderStatusNotification($tenant->id, $notification->id);
+        $job->failed(new \\RuntimeException('Simulated worker failure'));
+
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'needs_staff_action',
+            'failure_reason' => 'notification_job_failed',
+        ]);
+    }
+
+    public function test_stale_order_notification_reconciliation_blocks_automatic_resend(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-stale@example.test');
+        $notification = TenantContext::runForTenant($tenant->id, function () {
+            $order = Order::query()->create([
+                'order_number' => 'ORD-OUTBOX-STALE',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+            app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            $record = \\App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+            $record->forceFill([
+                'status' => 'processing',
+                'updated_at' => now()->subMinutes(11),
+            ])->save();
+
+            return $record;
+        });
+
+        $this->artisan('orders:reconcile-stale-status-notifications', ['--tenant' => $tenant->id])
+            ->expectsOutput('Marked 1 stale order notification(s) for staff review; none were resent.')
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'needs_staff_action',
+            'failure_reason' => 'worker_terminated_delivery_state_unknown; automatic_resend_blocked',
+        ]);
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create(['name' => 'Order User', 'email' => $email, 'password' => 'StrongPassword123']);
