@@ -39,9 +39,10 @@ export default function RestaurantTablesIndex() {
             <Head title="Restaurant tables & seating" />
             <div className="mx-auto max-w-5xl">
                 <a href="/dashboard" className="text-sm text-blue-700 hover:underline">← Dashboard</a>
-                <header className="mt-4">
+                <header className="mt-4 flex flex-wrap items-start justify-between gap-4">
                     <h1 className="text-3xl font-bold">Restaurant tables & seating</h1>
-                    <p className="mt-2 text-slate-600">Configure each table and its maximum seating capacity. Inactive tables will not be offered for future reservations.</p>
+                    <div><p className="mt-2 text-slate-600">Configure each table and its maximum seating capacity. Inactive tables will not be offered for future reservations.</p></div>
+                    <a href="/business/appointments/policy" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100">Booking policy & seating duration</a>
                 </header>
 
                 <form onSubmit={submit} className="mt-7 grid gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:grid-cols-3 sm:items-end">
