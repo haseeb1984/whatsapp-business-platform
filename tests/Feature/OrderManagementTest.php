@@ -390,6 +390,44 @@ class OrderManagementTest extends TestCase
     }
 
 
+    public function test_order_status_outbox_worker_claims_each_notification_only_once_and_persists_outcome(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-once@example.test');
+        [$order, $notification] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = \App\Models\Customer::query()->create([
+                'whatsapp_wa_id' => '923001112266',
+                'display_name' => 'Outbox Once Customer',
+            ]);
+            $order = Order::query()->create([
+                'customer_id' => $customer->id,
+                'order_number' => 'ORD-OUTBOX-ONCE',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+            app(\App\Services\Commerce\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+
+            return [$order, \App\Models\OrderStatusNotification::query()
+                ->where('order_id', $order->id)->firstOrFail()];
+        });
+
+        $notifier = \Mockery::mock(\App\Services\Commerce\OrderCustomerStatusNotificationService::class);
+        $notifier->shouldReceive('notify')->once()->with(\Mockery::type(Order::class), 'confirmed')
+            ->andReturn('template_required');
+        app()->instance(\App\Services\Commerce\OrderCustomerStatusNotificationService::class, $notifier);
+
+        SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
+        SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
+
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'status' => 'template_required',
+            'failure_reason' => 'template_required',
+        ]);
+    }
+
     public function test_order_status_outbox_worker_marks_orders_without_customers_not_applicable(): void
     {
         [, $tenant] = $this->workspace('orders-outbox-no-customer@example.test');
