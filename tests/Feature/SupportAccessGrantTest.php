@@ -34,6 +34,15 @@ class SupportAccessGrantTest extends TestCase {
   $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review integration health and business configuration.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'rejected']);
   $this->actingAs($platform)->post('/platform/support-access/'.$grant->id.'/approve')->assertStatus(409); $this->assertSame('rejected',$grant->fresh()->status);
  }
+
+ public function test_platform_owner_can_view_only_active_tenant_approved_diagnostic_scopes(): void {
+  [$tenant,$owner]=$this->tenantAndOwner(); config(['platform.admin_emails'=>['platform@example.test']]); $platform=$this->user('platform@example.test');
+  $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review integration health for the reported connection issue.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'approved','approved_at'=>now(),'expires_at'=>now()->addHour()]);
+  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertOk()->assertInertia(fn($page)=>$page->component('Platform/SupportAccessDiagnostics')->where('tenant.name',$tenant->name)->has('diagnostics.integration_health'));
+  $grant->update(['expires_at'=>now()->subMinute()]);
+  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
+  $this->assertSame(1,AuditEvent::where('subject_id',$grant->id)->where('event','platform.support_access.diagnostics_viewed')->count());
+ }
  private function tenantAndOwner(): array { $owner=$this->user('owner'.random_int(100,999).'@example.test'); $tenant=Tenant::create(['name'=>'Support Tenant','slug'=>'support-'.random_int(1000,9999)]); $tenant->users()->attach($owner->id,['role'=>'business_admin','status'=>'active']); return [$tenant,$owner]; }
  private function user(string $email): User { $u=User::create(['name'=>'Test User','email'=>$email,'password'=>'StrongPassword123']); $u->forceFill(['email_verified_at'=>now()])->save(); return $u; }
 }
