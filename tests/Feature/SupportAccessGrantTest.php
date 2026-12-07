@@ -45,6 +45,14 @@ class SupportAccessGrantTest extends TestCase {
   $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
   $this->assertSame(1,AuditEvent::where('subject_id',$grant->id)->where('event','platform.support_access.diagnostics_viewed')->count());
  }
+
+ public function test_tenant_cannot_request_unknown_scope_or_duration_outside_one_to_four_hours(): void {
+  [$tenant,$owner]=$this->tenantAndOwner();
+  $this->actingAs($owner)->withSession(['current_tenant_id'=>$tenant->id])
+   ->post('/business/support-access',['purpose'=>'Need help checking our integration configuration.','scopes'=>['integration_health','customer_messages'],'duration_hours'=>5])
+   ->assertSessionHasErrors(['scopes.1','duration_hours']);
+  $this->assertSame(0,SupportAccessGrant::count());
+ }
  private function tenantAndOwner(): array { $owner=$this->user('owner'.random_int(100,999).'@example.test'); $tenant=Tenant::create(['name'=>'Support Tenant','slug'=>'support-'.random_int(1000,9999)]); $tenant->users()->attach($owner->id,['role'=>'business_admin','status'=>'active']); return [$tenant,$owner]; }
  private function user(string $email): User { $u=User::create(['name'=>'Test User','email'=>$email,'password'=>'StrongPassword123']); $u->forceFill(['email_verified_at'=>now()])->save(); return $u; }
 }
