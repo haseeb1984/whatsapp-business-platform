@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Support\Tenancy\TenantContext;
 use App\Services\Commerce\OrderActivityNotificationService;
