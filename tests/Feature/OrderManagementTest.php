@@ -446,6 +446,8 @@ class OrderManagementTest extends TestCase
             app(OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
 
             $record = OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+
+            return [$order, $record];
         });
 
         SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
