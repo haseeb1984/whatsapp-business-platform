@@ -229,6 +229,12 @@ class OrderController extends Controller
                 $lockedOrder->stock_released_at = now();
             }
 
+            if ($validated['status'] === 'cancelled'
+                && app(TenantContext::class)->tenant()->business_type === 'restaurant') {
+                $lockedOrder->items()->whereIn('kitchen_status', ['queued', 'preparing', 'ready'])
+                    ->update(['kitchen_status' => 'cancelled', 'updated_at' => now()]);
+            }
+
             $lockedOrder->forceFill([
                 'status' => $validated['status'],
                 'fulfilled_at' => $validated['status'] === 'fulfilled' ? ($lockedOrder->fulfilled_at ?? now()) : null,
