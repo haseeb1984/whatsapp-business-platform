@@ -579,3 +579,94 @@ Schedule::command('webhooks:reconcile-stale-processing')
 Schedule::command('ai-usage:prune')
     ->dailyAt('02:15')
     ->withoutOverlapping();
+
+
+Artisan::command('orders:dispatch-status-notifications {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $dispatched = 0;
+
+    $dispatchForTenant = function (string $id) use (&$dispatched): void {
+        \\App\\Support\\Tenancy\\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            $candidates = \\App\\Models\\OrderStatusNotification::query()
+                ->where('status', 'pending')
+                ->where('updated_at', '<=', now()->subMinutes(1))
+                ->orderBy('created_at')
+                ->limit(100)
+                ->get(['id']);
+
+            foreach ($candidates as $candidate) {
+                $shouldDispatch = DB::transaction(function () use ($candidate): bool {
+                    $record = \\App\\Models\\OrderStatusNotification::query()->lockForUpdate()->find($candidate->id);
+                    if (! $record || $record->status !== 'pending'
+                        || $record->updated_at?->greaterThan(now()->subMinutes(1))) {
+                        return false;
+                    }
+
+                    $record->touch();
+
+                    return true;
+                });
+
+                if ($shouldDispatch) {
+                    \\App\\Jobs\\SendOrderStatusNotification::dispatch($id, $candidate->id)->afterCommit();
+                    $dispatched++;
+                }
+            }
+        });
+    };
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $dispatchForTenant($tenantId);
+    } else {
+        Tenant::query()->where('status', 'active')->orderBy('id')->chunkById(100, function ($tenants) use ($dispatchForTenant): void {
+            foreach ($tenants as $tenant) {
+                $dispatchForTenant($tenant->id);
+            }
+        });
+    }
+
+    $this->info("Dispatched {$dispatched} pending order status notification(s).");
+
+    return self::SUCCESS;
+})->purpose('Dispatch durable customer order status notifications in tenant-scoped batches');
+
+Artisan::command('orders:reconcile-stale-status-notifications {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $reconciled = 0;
+
+    $reconcileForTenant = function (string $id) use (&$reconciled): void {
+        \\App\\Support\\Tenancy\\TenantContext::runForTenant($id, function () use (&$reconciled): void {
+            $reconciled += \\App\\Models\\OrderStatusNotification::query()
+                ->where('status', 'processing')
+                ->where('updated_at', '<=', now()->subMinutes(10))
+                ->update([
+                    'status' => 'needs_staff_action',
+                    'failure_reason' => 'worker_terminated_delivery_state_unknown; automatic_resend_blocked',
+                    'updated_at' => now(),
+                ]);
+        });
+    };
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $reconcileForTenant($tenantId);
+    } else {
+        Tenant::query()->where('status', 'active')->orderBy('id')->chunkById(100, function ($tenants) use ($reconcileForTenant): void {
+            foreach ($tenants as $tenant) {
+                $reconcileForTenant($tenant->id);
+            }
+        });
+    }
+
+    $this->info("Marked {$reconciled} stale order notification(s) for staff review; none were resent.");
+
+    return self::SUCCESS;
+})->purpose('Flag interrupted order notification attempts without risking duplicate WhatsApp sends');
+
+Schedule::command('orders:dispatch-status-notifications')
+    ->everyMinute()
+    ->withoutOverlapping();
+
+Schedule::command('orders:reconcile-stale-status-notifications')
+    ->everyMinute()
+    ->withoutOverlapping();
+
