@@ -186,6 +186,58 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
         $this->assertSame(120, $policyA->restaurant_reservation_duration_minutes);
     }
 
+    public function test_staff_date_exceptions_allow_split_and_overnight_intervals_but_reject_overlaps(): void
+    {
+        [$admin, $tenant, $staff] = $this->workspace('policy-split-exceptions@example.test', 'business_admin');
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/staff/'.$staff->id.'/exceptions', [
+            'date' => '2026-12-08', 'is_closed' => false,
+            'opens_at' => '09:00', 'closes_at' => '12:00', 'reason' => 'Morning',
+        ])->assertRedirect();
+
+        $this->post('/business/staff/'.$staff->id.'/exceptions', [
+            'date' => '2026-12-08', 'is_closed' => false,
+            'opens_at' => '13:00', 'closes_at' => '17:00', 'reason' => 'Afternoon',
+        ])->assertRedirect();
+
+        $this->assertSame(2, TenantContext::runForTenant($tenant->id, fn () => StaffAvailabilityException::query()->whereDate('date', '2026-12-08')->count()));
+
+        $this->post('/business/staff/'.$staff->id.'/exceptions', [
+            'date' => '2026-12-08', 'is_closed' => false,
+            'opens_at' => '11:00', 'closes_at' => '14:00',
+        ])->assertSessionHasErrors('opens_at');
+
+        $this->post('/business/staff/'.$staff->id.'/exceptions', [
+            'date' => '2026-12-08', 'is_closed' => true,
+        ])->assertSessionHasErrors('is_closed');
+
+        $this->post('/business/staff/'.$staff->id.'/exceptions', [
+            'date' => '2026-12-09', 'is_closed' => false,
+            'opens_at' => '22:00', 'closes_at' => '02:00', 'reason' => 'Overnight',
+        ])->assertRedirect();
+
+        $this->post('/business/staff/'.$staff->id.'/exceptions', [
+            'date' => '2026-12-10', 'is_closed' => false,
+            'opens_at' => '01:00', 'closes_at' => '04:00',
+        ])->assertSessionHasErrors('opens_at');
+    }
+
+    public function test_staff_closed_date_exception_must_be_exclusive(): void
+    {
+        [$admin, $tenant, $staff] = $this->workspace('policy-closed-exception@example.test', 'business_admin');
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/staff/'.$staff->id.'/exceptions', [
+            'date' => '2026-12-11', 'is_closed' => true, 'reason' => 'Leave',
+        ])->assertRedirect();
+
+        $this->post('/business/staff/'.$staff->id.'/exceptions', [
+            'date' => '2026-12-11', 'is_closed' => false,
+            'opens_at' => '10:00', 'closes_at' => '16:00',
+        ])->assertSessionHasErrors('date');
+    }
+
     private function workspace(string $email, string $role): array
     {
         $user = User::query()->create([
