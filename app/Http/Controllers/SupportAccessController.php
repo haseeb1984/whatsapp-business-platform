@@ -2,6 +2,7 @@
 namespace App\Http\Controllers;
 use App\Models\AuditEvent;
 use App\Models\SupportAccessGrant;
+use App\Models\Tenant;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -30,6 +31,9 @@ class SupportAccessController extends Controller {
  public function approve(Request $request,SupportAccessGrant $grant): RedirectResponse {
   DB::transaction(function() use($request,$grant): void {
    $g=SupportAccessGrant::whereKey($grant->getKey())->lockForUpdate()->firstOrFail(); abort_unless($g->status==='requested',409);
+   $tenant=Tenant::whereKey($g->tenant_id)->lockForUpdate()->firstOrFail(); abort_unless($tenant->status==='active',409,'The business workspace is not active.');
+   $membership=DB::table('tenant_user')->where('tenant_id',$g->tenant_id)->where('user_id',$g->requested_by_user_id)->first();
+   abort_unless($membership && $membership->status==='active' && $membership->role==='business_admin',409,'The requesting business administrator no longer has active access.');
    $g->update(['status'=>'approved','decided_by_user_id'=>$request->user()->getKey(),'approved_at'=>now(),'expires_at'=>now()->addHours($g->duration_hours)]);
    $this->audit($request,$g,'platform.support_access.approved',['scopes'=>$g->scopes,'duration_hours'=>$g->duration_hours,'expires_at'=>$g->expires_at->toISOString()]);
   });
