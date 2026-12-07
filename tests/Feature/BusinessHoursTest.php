@@ -40,7 +40,7 @@ class BusinessHoursTest extends TestCase
         $this->put('/business/hours', ['days' => $days])->assertRedirect();
         $this->assertDatabaseHas('business_hours', ['tenant_id' => $tenant->id, 'weekday' => 0, 'interval_index' => 1, 'opens_at' => '13:00', 'closes_at' => '17:00']);
         $this->assertDatabaseHas('business_hours', ['tenant_id' => $tenant->id, 'weekday' => 1, 'interval_index' => 0, 'opens_at' => '22:00', 'closes_at' => '02:00']);
-        $this->assertSame(8, BusinessHour::query()->count());
+        $this->assertSame(8, TenantContext::runForTenant($tenant->id, fn (): int => BusinessHour::query()->count()));
     }
 
     public function test_business_hours_reject_duplicate_days_overlaps_and_equal_times(): void
