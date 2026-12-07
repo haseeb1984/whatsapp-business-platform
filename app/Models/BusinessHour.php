@@ -11,13 +11,10 @@ class BusinessHour extends Model
     use HasUuids;
     use BelongsToTenant;
 
-    protected $fillable = ['weekday', 'is_closed', 'opens_at', 'closes_at'];
+    protected $fillable = ['weekday', 'interval_index', 'is_closed', 'opens_at', 'closes_at'];
 
     protected function casts(): array
     {
-        return [
-            'weekday' => 'integer',
-            'is_closed' => 'boolean',
-        ];
+        return ['weekday' => 'integer', 'interval_index' => 'integer', 'is_closed' => 'boolean'];
     }
 }
