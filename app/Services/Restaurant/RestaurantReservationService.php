@@ -5,6 +5,7 @@ namespace App\Services\Restaurant;
 use App\Models\BookingPolicy;
 use App\Models\BusinessHoliday;
 use App\Models\BusinessHour;
+use App\Services\BusinessHours\BusinessHoursCalendar;
 use App\Models\Customer;
 use App\Models\RestaurantReservation;
 use App\Models\RestaurantTable;
@@ -241,33 +242,48 @@ class RestaurantReservationService
         $end = $start->addMinutes($durationMinutes);
         $holidays = BusinessHoliday::query()->get()->filter(function (BusinessHoliday $candidate) use ($start): bool {
             $holidayDate = $candidate->date;
-            if (! $holidayDate) {
-                return false;
-            }
-
-            return $candidate->recurs_annually
+            return $holidayDate && ($candidate->recurs_annually
                 ? $holidayDate->format('m-d') === $start->format('m-d')
-                : $holidayDate->format('Y-m-d') === $start->format('Y-m-d');
+                : $holidayDate->format('Y-m-d') === $start->format('Y-m-d'));
         });
-        $holiday = $holidays->first(fn (BusinessHoliday $candidate): bool => ! $candidate->is_closed && $candidate->opens_at && $candidate->closes_at);
 
-        if ($holidays->contains(fn (BusinessHoliday $candidate): bool => $candidate->is_closed) || ($holidays->isNotEmpty() && ! $holiday)) {
+        if ($holidays->contains(fn (BusinessHoliday $candidate): bool => $candidate->is_closed)) {
             throw ValidationException::withMessages(['starts_at' => 'The restaurant is closed on the selected holiday.']);
         }
 
-        if ($holiday) {
-            $opens = CarbonImmutable::parse($start->toDateString().' '.(string) $holiday->opens_at, $timezone);
-            $closes = CarbonImmutable::parse($start->toDateString().' '.(string) $holiday->closes_at, $timezone);
-        } else {
-            $hours = BusinessHour::query()->where('weekday', $start->dayOfWeekIso - 1)->first();
-            if (! $hours || $hours->is_closed || ! $hours->opens_at || ! $hours->closes_at) {
-                throw ValidationException::withMessages(['starts_at' => 'The restaurant is closed on the selected day.']);
+        if ($holidays->isNotEmpty()) {
+            $windows = $holidays->filter(fn (BusinessHoliday $candidate): bool => ! $candidate->is_closed && $candidate->opens_at && $candidate->closes_at)
+                ->map(fn (BusinessHoliday $candidate): array => app(BusinessHoursCalendar::class)->window($start->startOfDay(), (string) $candidate->opens_at, (string) $candidate->closes_at))
+                ->all();
+            $previousDate = $start->startOfDay()->subDay();
+            $previousHolidays = BusinessHoliday::query()->get()->filter(function (BusinessHoliday $candidate) use ($previousDate): bool {
+                $holidayDate = $candidate->date;
+                return $holidayDate && ($candidate->recurs_annually
+                    ? $holidayDate->format('m-d') === $previousDate->format('m-d')
+                    : $holidayDate->format('Y-m-d') === $previousDate->format('Y-m-d'));
+            });
+            if ($previousHolidays->contains(fn (BusinessHoliday $candidate): bool => $candidate->is_closed)) {
+                // A closure on the previous holiday does not cancel today's opening schedule.
+            } else {
+                foreach ($previousHolidays as $candidate) {
+                    if ($candidate->opens_at && $candidate->closes_at
+                        && substr((string) $candidate->closes_at, 0, 5) <= substr((string) $candidate->opens_at, 0, 5)) {
+                        $windows[] = app(BusinessHoursCalendar::class)->window($previousDate, (string) $candidate->opens_at, (string) $candidate->closes_at);
+                    }
+                }
             }
-            $opens = CarbonImmutable::parse($start->toDateString().' '.(string) $hours->opens_at, $timezone);
-            $closes = CarbonImmutable::parse($start->toDateString().' '.(string) $hours->closes_at, $timezone);
+        } else {
+            $windows = app(BusinessHoursCalendar::class)->windowsForDate($start->startOfDay());
         }
 
-        if ($start->lessThan($opens) || $end->greaterThan($closes)) {
+        $fitsOpeningWindow = false;
+        foreach ($windows as $window) {
+            if ($start->greaterThanOrEqualTo($window['opens_at']) && $end->lessThanOrEqualTo($window['closes_at'])) {
+                $fitsOpeningWindow = true;
+                break;
+            }
+        }
+        if (! $fitsOpeningWindow) {
             throw ValidationException::withMessages(['starts_at' => 'The requested reservation must fit entirely within restaurant opening hours.']);
         }
 
