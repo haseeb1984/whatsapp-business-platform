@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Notifications\OrderActivityNotification;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -693,7 +694,7 @@ class OrderManagementTest extends TestCase
                 'currency' => 'PKR',
             ]);
             app(\App\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
-            $record = \App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+            $record = \App\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
             $record->forceFill(['status' => 'processing'])->save();
 
             return $record;
@@ -720,7 +721,7 @@ class OrderManagementTest extends TestCase
                 'total_amount' => '500.00',
                 'currency' => 'PKR',
             ]);
-            app(\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            app(\App\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
             $record = \App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
             $record->forceFill(['status' => 'processing'])->save();
             DB::table('order_status_notifications')
