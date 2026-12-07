@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class RestaurantReservationService
 {
-    public function availableTables(string $localDateTime, int $partySize, int $durationMinutes = 90): array
+    public function availableTables(string $localDateTime, int $partySize, ?int $durationMinutes = null): array
     {
         [$start, $end] = $this->validatedWindow($localDateTime, $partySize, $durationMinutes);
         $tables = RestaurantTable::query()->where('active', true)->where('capacity', '>=', $partySize)
@@ -47,7 +47,7 @@ class RestaurantReservationService
      *
      * @return array<int, array{starts_at: string, available_tables: int}>
      */
-    public function suggestSlots(string $localDate, int $partySize, int $durationMinutes = 90, int $limit = 5): array
+    public function suggestSlots(string $localDate, int $partySize, ?int $durationMinutes = null, int $limit = 5): array
     {
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         $date = CarbonImmutable::createFromFormat('!Y-m-d', $localDate, $timezone);
@@ -64,7 +64,7 @@ class RestaurantReservationService
             throw ValidationException::withMessages(['limit' => 'Slot suggestion limit must be between 1 and 20.']);
         }
 
-        $interval = BookingPolicy::query()->first()?->slot_interval_minutes ?? 30;
+        $interval = $policy?->slot_interval_minutes ?? 30;
         if ($interval < 5 || $interval > 240) {
             $interval = 30;
         }
@@ -102,7 +102,7 @@ class RestaurantReservationService
         string $idempotencyKey,
         string $source = 'whatsapp',
         ?string $customerNote = null,
-        int $durationMinutes = 90,
+        ?int $durationMinutes = null,
     ): RestaurantReservation {
         if ($idempotencyKey === '' || mb_strlen($idempotencyKey) > 128) {
             throw ValidationException::withMessages(['idempotency_key' => 'A valid request identifier is required.']);
@@ -215,8 +215,10 @@ class RestaurantReservationService
         }, 3);
     }
 
-    private function validatedWindow(string $localDateTime, int $partySize, int $durationMinutes): array
+    private function validatedWindow(string $localDateTime, int $partySize, ?int $durationMinutes): array
     {
+        $policy = BookingPolicy::query()->first();
+        $durationMinutes ??= $policy?->restaurant_reservation_duration_minutes ?? 90;
         if ($partySize < 1 || $partySize > 50) {
             throw ValidationException::withMessages(['party_size' => 'Party size must be between 1 and 50.']);
         }
