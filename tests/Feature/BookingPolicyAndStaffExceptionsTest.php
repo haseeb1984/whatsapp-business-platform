@@ -136,6 +136,14 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
             'hold_minutes' => 10,
         ])->assertSessionHasErrors('slot_interval_minutes');
 
+        $this->put('/business/appointments/policy', [
+            'minimum_notice_minutes' => 0,
+            'booking_horizon_days' => 30,
+            'slot_interval_minutes' => 15,
+            'hold_minutes' => 10,
+            'restaurant_reservation_duration_minutes' => 361,
+        ])->assertSessionHasErrors('restaurant_reservation_duration_minutes');
+
         $payload = ['date' => '2026-12-01', 'is_closed' => true, 'reason' => 'Leave'];
         $this->post('/business/staff/'.$staff->id.'/exceptions', $payload)->assertRedirect();
         $this->post('/business/staff/'.$staff->id.'/exceptions', $payload)->assertSessionHasErrors('date');
