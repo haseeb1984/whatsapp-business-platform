@@ -49,6 +49,11 @@ class RestaurantReservationTest extends TestCase
                 'restaurant_reservation_duration_minutes' => 120,
             ]);
 
+            $suggestions = app(RestaurantReservationService::class)->suggestSlots('2026-12-02', 2, limit: 20);
+            $suggestedTimes = array_column($suggestions, 'starts_at');
+            $this->assertContains('2026-12-02 10:30', $suggestedTimes);
+            $this->assertNotContains('2026-12-02 11:00', $suggestedTimes);
+
             return app(RestaurantReservationService::class)->requestReservation(
                 $customer->id,
                 '2026-12-02 19:00',
