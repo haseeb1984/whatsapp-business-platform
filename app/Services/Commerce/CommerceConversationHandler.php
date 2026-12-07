@@ -746,6 +746,11 @@ class CommerceConversationHandler
         $subtotalAmount = number_format($subtotal, 2, '.', '');
         $shippingAmount = number_format($shippingFee, 2, '.', '');
         $amount = number_format($total, 2, '.', '');
+        $placedAt = now();
+        $preparationMinutes = app(TenantContext::class)->tenant()->business_type === 'restaurant'
+            ? collect($locked)->map(fn (array $entry): ?int => $entry[1]->preparation_minutes)->filter()->max()
+            : null;
+        $estimatedReadyAt = $preparationMinutes ? $placedAt->copy()->addMinutes((int) $preparationMinutes) : null;
         $order = Order::query()->create([
             'customer_id' => $customer->id,
             'order_number' => 'JWA-'.now()->format('ymd').'-'.strtoupper(Str::random(6)),
@@ -760,7 +765,8 @@ class CommerceConversationHandler
             'fulfillment_type' => $s->fulfillment_type ?? 'delivery',
             'delivery_zone_name' => $s->delivery_zone_name,
             'delivery_fee_pending' => (bool) $s->delivery_fee_pending,
-            'placed_at' => now(),
+            'placed_at' => $placedAt,
+            'estimated_ready_at' => $estimatedReadyAt,
         ]);
         foreach($locked as [$item,$p]) {
             $selectedModifiers = $item->selected_modifiers ?? [];
@@ -778,6 +784,7 @@ class CommerceConversationHandler
                 'line_total' => $line,
                 'inventory_deducted' => $p->track_inventory || (! empty($item->selected_variant) && (bool) ($item->selected_variant['track_inventory'] ?? false)),
                 'modifiers_snapshot' => $selectedModifiers,
+                'preparation_minutes_snapshot' => $p->preparation_minutes,
             ]);
             if (! empty($item->selected_variant)) {
                 $variantSnapshot = $item->selected_variant;
@@ -806,7 +813,7 @@ class CommerceConversationHandler
             );
         });
 
-        return 'Thank you! Your order has been placed. Order number: '.$order->order_number.'. The business will contact you to confirm delivery and payment. No payment has been collected.';
+        return 'Thank you! Your order has been placed. Order number: '.$order->order_number.'.'.($preparationMinutes ? ' Estimated kitchen preparation time is about '.(int) $preparationMinutes.' minutes; this is an estimate, not a guarantee.' : '').' The business will contact you to confirm delivery and payment. No payment has been collected.';
     }
 
     private function restaurantOrderingAvailabilityMessage(): ?string
