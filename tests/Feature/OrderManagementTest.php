@@ -250,6 +250,80 @@ class OrderManagementTest extends TestCase
         ]);
     }
 
+    public function test_restaurant_kitchen_tracks_each_item_and_auto_advances_order_when_all_items_are_ready(): void
+    {
+        [$user, $tenant] = $this->workspace('restaurant-kitchen-items@example.test');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+        [$order, $items] = TenantContext::runForTenant($tenant->id, function (): array {
+            $order = Order::query()->create([
+                'order_number' => 'REST-KITCHEN-ITEMS-001',
+                'status' => 'pending',
+                'subtotal_amount' => '2200.00',
+                'total_amount' => '2200.00',
+                'currency' => 'PKR',
+                'fulfillment_type' => 'pickup',
+            ]);
+            $items = collect(['Burger', 'Fries'])->map(fn (string $name) => OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_name' => $name,
+                'quantity' => 1,
+                'unit_price' => '1100.00',
+                'line_total' => '1100.00',
+                'preparation_minutes_snapshot' => 15,
+            ]))->all();
+            return [$order, $items];
+        });
+
+        $notifier = \\Mockery::mock(OrderCustomerStatusNotificationService::class);
+        $notifier->shouldReceive('notify')->times(3);
+        $this->app->instance(OrderCustomerStatusNotificationService::class, $notifier);
+        Notification::fake();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/items/'.$items[0]->id.'/kitchen-status', ['kitchen_status' => 'ready'])->assertSessionHasErrors('kitchen_status');
+        $this->patch('/business/orders/'.$order->id.'/items/'.$items[0]->id.'/kitchen-status', ['kitchen_status' => 'preparing'])->assertRedirect();
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'processing']);
+        $this->patch('/business/orders/'.$order->id.'/items/'.$items[0]->id.'/kitchen-status', ['kitchen_status' => 'ready'])->assertRedirect();
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'processing']);
+        $this->patch('/business/orders/'.$order->id.'/items/'.$items[1]->id.'/kitchen-status', ['kitchen_status' => 'preparing'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/items/'.$items[1]->id.'/kitchen-status', ['kitchen_status' => 'ready'])->assertRedirect();
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'ready']);
+        $this->assertDatabaseHas('order_items', ['id' => $items[0]->id, 'kitchen_status' => 'ready']);
+        $this->assertDatabaseHas('order_items', ['id' => $items[1]->id, 'kitchen_status' => 'ready']);
+        $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $items[0]->fresh()->kitchen_started_at));
+        $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $items[1]->fresh()->kitchen_ready_at));
+
+        $this->get('/business/orders')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('orders.0.items.0.kitchen_status', 'ready')
+            ->where('orders.0.items.1.kitchen_status', 'ready'));
+    }
+
+    public function test_restaurant_order_cannot_be_marked_ready_while_any_kitchen_item_is_queued(): void
+    {
+        [$user, $tenant] = $this->workspace('restaurant-kitchen-guard@example.test');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+        [$order, $item] = TenantContext::runForTenant($tenant->id, function (): array {
+            $order = Order::query()->create([
+                'order_number' => 'REST-KITCHEN-GUARD-001', 'status' => 'confirmed',
+                'total_amount' => '500.00', 'currency' => 'PKR',
+            ]);
+            $item = OrderItem::query()->create([
+                'order_id' => $order->id, 'product_name' => 'Soup', 'quantity' => 1,
+                'unit_price' => '500.00', 'line_total' => '500.00',
+            ]);
+            return [$order, $item];
+        });
+
+        Notification::fake();
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'ready'])->assertSessionHasErrors('status');
+        $this->patch('/business/orders/'.$order->id.'/items/'.$item->id.'/kitchen-status', ['kitchen_status' => 'preparing'])->assertRedirect();
+        $this->patch('/business/orders/'.$order->id.'/items/'.$item->id.'/kitchen-status', ['kitchen_status' => 'ready'])->assertRedirect();
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'ready']);
+    }
+
     public function test_business_team_is_notified_when_order_status_changes_but_not_for_noop_updates(): void
     {
         [$user, $tenant] = $this->workspace('orders-notify@example.test');
