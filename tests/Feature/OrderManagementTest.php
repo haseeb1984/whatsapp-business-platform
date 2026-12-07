@@ -117,18 +117,17 @@ class OrderManagementTest extends TestCase
             return [$customer, $conversation, $order];
         });
 
-        $messenger = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
-        $messenger->shouldReceive('sendText')->once()->with(
-            \Mockery::type(\App\Models\Conversation::class),
-            \Mockery::on(fn (string $message): bool => str_contains($message, '180.00 PKR') && str_contains($message, '1180.00 PKR')),
-            \App\Enums\MessageActor::Automation,
-        );
-        $this->app->instance(\App\Services\Messaging\WhatsAppMessageService::class, $messenger);
         Notification::fake();
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
             ->patch('/business/orders/'.$order->id.'/delivery-fee', ['shipping_amount' => '180.00'])
             ->assertRedirect();
+        $this->assertDatabaseHas('order_status_notifications', [
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'event' => 'delivery_fee_confirmed',
+            'status' => 'pending',
+        ]);
     }
 
     public function test_delivery_fee_cannot_be_confirmed_twice_or_for_pickup_orders(): void
