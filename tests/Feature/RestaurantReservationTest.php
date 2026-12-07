@@ -63,6 +63,11 @@ class RestaurantReservationTest extends TestCase
         });
 
         $this->assertSame(120, (int) $reservation->starts_at->diffInMinutes($reservation->ends_at));
+        $savedEnd = $reservation->ends_at;
+        TenantContext::runForTenant($tenant->id, fn () => BookingPolicy::query()->firstOrFail()->update([
+            'restaurant_reservation_duration_minutes' => 180,
+        ]));
+        $this->assertTrue($savedEnd->equalTo($reservation->fresh()->ends_at), 'Changing the default must not rewrite an existing reservation interval.');
     }
 
     public function test_reservation_request_allocates_smallest_suitable_table_and_is_idempotent(): void
