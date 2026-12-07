@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Support\Tenancy\TenantContext;
 use App\Services\Commerce\OrderActivityNotificationService;
 use App\Services\Commerce\OrderCustomerStatusNotificationService;
 use Illuminate\Support\Facades\DB;
