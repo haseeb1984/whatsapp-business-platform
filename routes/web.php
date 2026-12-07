@@ -102,6 +102,7 @@ Route::middleware('auth')->group(function (): void {
         Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');
         Route::get('/platform/assisted-onboarding', [AssistedOnboardingAdminController::class, 'index'])->name('platform.assisted-onboarding.index');
         Route::get('/platform/support-access', [SupportAccessController::class, 'platformIndex'])->name('platform.support-access.index');
+        Route::get('/platform/support-access/{grant}/diagnostics', [SupportAccessController::class, 'diagnostics'])->middleware('throttle:20,1')->name('platform.support-access.diagnostics');
         Route::post('/platform/support-access/{grant}/approve', [SupportAccessController::class, 'approve'])->middleware('throttle:10,1')->name('platform.support-access.approve');
         Route::post('/platform/support-access/{grant}/reject', [SupportAccessController::class, 'reject'])->middleware('throttle:10,1')->name('platform.support-access.reject');
         Route::post('/platform/support-access/{grant}/revoke', [SupportAccessController::class, 'platformRevoke'])->middleware('throttle:10,1')->name('platform.support-access.revoke');
