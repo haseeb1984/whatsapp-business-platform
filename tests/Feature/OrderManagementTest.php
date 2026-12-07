@@ -411,7 +411,8 @@ class OrderManagementTest extends TestCase
             app(OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
 
             $record = OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
-                ->where('order_id', $order->id)->firstOrFail()];
+
+            return [$order, $record];
         });
 
         $notifier = \Mockery::mock(\App\Services\Commerce\OrderCustomerStatusNotificationService::class);
