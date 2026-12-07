@@ -30,10 +30,12 @@ class StaffWorkingHoursController extends Controller
                     'weekday' => $weekday,
                     'label' => $label,
                     'is_closed' => $closed,
-                    'intervals' => $closed ? [] : $rows->map(fn (StaffWorkingHour $hour): array => [
-                        'opens_at' => substr((string) $hour->opens_at, 0, 5),
-                        'closes_at' => substr((string) $hour->closes_at, 0, 5),
-                    ])->values()->all(),
+                    'intervals' => $closed ? [] : ($rows->isEmpty()
+                        ? [['opens_at' => '09:00', 'closes_at' => '17:00']]
+                        : $rows->map(fn (StaffWorkingHour $hour): array => [
+                            'opens_at' => substr((string) $hour->opens_at, 0, 5),
+                            'closes_at' => substr((string) $hour->closes_at, 0, 5),
+                        ])->values()->all()),
                 ];
             })->values()->all(),
         ]);
