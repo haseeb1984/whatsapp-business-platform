@@ -15,6 +15,32 @@ class ProductTest extends TestCase
 {
     use RefreshDatabase;
 
+
+    public function test_restaurant_admin_can_configure_product_preparation_minutes(): void
+    {
+        [$user, $tenant] = $this->workspace('products-preparation-time@example.test');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->get('/business/products')->assertOk();
+
+        $payload = $this->attributes('Grilled Chicken') + ['preparation_minutes' => 25];
+        $this->post('/business/products', $payload)->assertRedirect();
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $this->assertSame(25, $product->preparation_minutes);
+
+        $this->put('/business/products/'.$product->id, [...$payload, 'preparation_minutes' => 1441])
+            ->assertSessionHasErrors('preparation_minutes');
+    }
+
+    public function test_non_restaurant_product_cannot_store_restaurant_preparation_time(): void
+    {
+        [$user, $tenant] = $this->workspace('products-no-preparation-time@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/products', $this->attributes('Retail Item') + ['preparation_minutes' => 30])->assertRedirect();
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->firstOrFail());
+        $this->assertNull($product->preparation_minutes);
+    }
+
     public function test_business_admin_can_create_update_and_remove_a_product(): void
     {
         [$user, $tenant] = $this->workspace('products-admin@example.test');
