@@ -316,6 +316,43 @@ class AppointmentAvailabilityTest extends TestCase
         $this->assertSame('01:15', $slots[0]['local_end']);
     }
 
+    public function test_multiple_staff_date_exception_intervals_are_intersected_with_business_hours(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-date-split-exceptions');
+        TenantContext::runForTenant($tenant->id, function () use ($staff): void {
+            StaffAvailabilityException::query()->create([
+                'staff_id' => $staff->id, 'date' => '2026-11-23', 'interval_index' => 0,
+                'is_closed' => false, 'opens_at' => '10:00', 'closes_at' => '12:00',
+            ]);
+            StaffAvailabilityException::query()->create([
+                'staff_id' => $staff->id, 'date' => '2026-11-23', 'interval_index' => 1,
+                'is_closed' => false, 'opens_at' => '13:00', 'closes_at' => '16:00',
+            ]);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $times = array_column($slots, 'local_start');
+        $this->assertContains('10:15', $times);
+        $this->assertNotContains('12:15', $times);
+        $this->assertContains('13:15', $times);
+    }
+
+    public function test_overnight_staff_date_exception_carries_into_following_date(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-date-overnight-exception');
+        TenantContext::runForTenant($tenant->id, function () use ($staff): void {
+            BusinessHour::query()->where('weekday', 0)->firstOrFail()->update(['opens_at' => '22:00', 'closes_at' => '02:00']);
+            StaffAvailabilityException::query()->create([
+                'staff_id' => $staff->id, 'date' => '2026-11-23', 'interval_index' => 0,
+                'is_closed' => false, 'opens_at' => '22:00', 'closes_at' => '02:00',
+            ]);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-24', $staff->id));
+        $this->assertNotEmpty($slots);
+        $this->assertSame('00:15', $slots[0]['local_start']);
+    }
+
     private function schedule(string $slug): array
     {
         $tenant = Tenant::query()->create([
