@@ -156,26 +156,6 @@ class AppointmentAvailabilityService
         return false;
     }
 
-    private function businessWindow(CarbonImmutable $date): ?array
-    {
-        $holiday = BusinessHoliday::query()->whereDate('date', $date->toDateString())->first();
-        if ($holiday) {
-            if ($holiday->is_closed || ! $holiday->opens_at || ! $holiday->closes_at) {
-                return null;
-            }
-
-            return $this->window($date, (string) $holiday->opens_at, (string) $holiday->closes_at);
-        }
-
-        $weekday = $date->dayOfWeekIso - 1;
-        $hours = BusinessHour::query()->where('weekday', $weekday)->first();
-        if (! $hours || $hours->is_closed || ! $hours->opens_at || ! $hours->closes_at) {
-            return null;
-        }
-
-        return $this->window($date, (string) $hours->opens_at, (string) $hours->closes_at);
-    }
-
     private function staffWindows(Staff $staff, CarbonImmutable $date): array
     {
         $exception = StaffAvailabilityException::query()->where('staff_id', $staff->id)->whereDate('date', $date->toDateString())->first();
@@ -208,14 +188,11 @@ class AppointmentAvailabilityService
         $closeTime = substr($closesAt, 0, 5);
         $open = CarbonImmutable::createFromFormat('!Y-m-d H:i', $date->toDateString().' '.$openTime, $timezone);
         $close = CarbonImmutable::createFromFormat('!Y-m-d H:i', $date->toDateString().' '.$closeTime, $timezone);
-
         if (! $open || ! $close
             || $open->format('Y-m-d H:i') !== $date->toDateString().' '.$openTime
             || $close->format('Y-m-d H:i') !== $date->toDateString().' '.$closeTime
-            || $open->greaterThanOrEqualTo($close)) {
-            return null;
-        }
-
+            || $openTime === $closeTime) return null;
+        if ($closeTime <= $openTime) $close = $close->addDay();
         return ['opens_at' => $open, 'closes_at' => $close];
     }
 
