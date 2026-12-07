@@ -369,9 +369,6 @@ class OrderManagementTest extends TestCase
         ]));
 
         Notification::fake();
-            fn (Order $updatedOrder): bool => $updatedOrder->id === $order->id && $updatedOrder->status === 'confirmed',
-        ));
-
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'confirmed'])->assertRedirect();
         Notification::assertSentTo($user, OrderActivityNotification::class, fn (OrderActivityNotification $notification): bool =>
