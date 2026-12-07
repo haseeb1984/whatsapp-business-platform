@@ -67,8 +67,8 @@ class StaffWorkingHoursController extends Controller
 
                 $opens = $day['opens_at'] ?? null;
                 $closes = $day['closes_at'] ?? null;
-                if (! is_string($opens) || ! is_string($closes) || $opens >= $closes) {
-                    $validator->errors()->add("days.{$index}.closes_at", 'Closing time must be later than opening time.');
+                if (! is_string($opens) || ! is_string($closes) || $opens === $closes) {
+                    $validator->errors()->add("days.{$index}.closes_at", 'Opening and closing times must be different.');
                 }
             }
         });
