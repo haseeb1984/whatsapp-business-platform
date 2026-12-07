@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendOrderStatusNotification;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -401,9 +402,9 @@ class OrderManagementTest extends TestCase
                 'currency' => 'PKR',
             ]);
 
-            app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            app(\App\Services\Commerce\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
 
-            return [$order, \\App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail()];
+            return [$order, \App\Models\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail()];
         });
 
         SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
