@@ -155,6 +155,15 @@ class OrderController extends Controller
 
         DB::transaction(function () use ($order, $validated): void {
             $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+            if ($validated['status'] === 'ready'
+                && app(TenantContext::class)->tenant()->business_type === 'restaurant'
+                && $lockedOrder->items->isNotEmpty()
+                && $lockedOrder->items->contains(fn (OrderItem $item): bool => ($item->kitchen_status ?? 'queued') !== 'ready')) {
+                throw ValidationException::withMessages([
+                    'status' => 'Mark every kitchen item as ready before completing the restaurant kitchen stage.',
+                ]);
+            }
+
             if ($validated['status'] === 'confirmed' && $lockedOrder->delivery_fee_pending) {
                 throw ValidationException::withMessages([
                     'status' => 'Confirm the delivery fee before confirming this delivery order.',
