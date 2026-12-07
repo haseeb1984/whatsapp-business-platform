@@ -36,6 +36,12 @@ class OrderManagementTest extends TestCase
                 'order_id' => $order->id, 'product_id' => null, 'product_name' => 'Black Sneakers',
                 'sku' => 'SKU-100', 'quantity' => 1, 'unit_price' => '4500.00', 'line_total' => '4500.00',
             ]);
+            OrderStatusNotification::query()->create([
+                'order_id' => $order->id,
+                'event' => 'confirmed',
+                'status' => 'needs_staff_action',
+                'failure_reason' => 'whatsapp_window_expired',
+            ]);
             return $order;
         });
 
@@ -47,7 +53,11 @@ class OrderManagementTest extends TestCase
             ->where('orders.0.shipping_amount', '250.00')
             ->where('orders.0.delivery_zone_name', 'North Nazimabad')
             ->where('orders.0.delivery_fee_pending', false)
-            ->where('orders.0.items.0.product_name', 'Black Sneakers'));
+            ->where('orders.0.items.0.product_name', 'Black Sneakers')
+            ->has('orders.0.notifications', 1)
+            ->where('orders.0.notifications.0.event', 'confirmed')
+            ->where('orders.0.notifications.0.status', 'needs_staff_action')
+            ->where('orders.0.notifications.0.failure_reason', 'whatsapp_window_expired'));
 
         $this->patch('/business/orders/'.$order->id.'/status', ['status' => 'fulfilled'])->assertSessionHasErrors('status');
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending']);
