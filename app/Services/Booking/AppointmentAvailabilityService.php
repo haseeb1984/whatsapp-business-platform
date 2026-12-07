@@ -44,11 +44,16 @@ class AppointmentAvailabilityService
         $service = Service::query()->where('active', true)->find($serviceId);
         if (! $service) throw ValidationException::withMessages(['service_id' => 'The selected service is unavailable.']);
 
-        $holiday = BusinessHoliday::query()->whereDate('date', $date->toDateString())->first();
-        if ($holiday) {
-            $businessWindows = $holiday->is_closed || ! $holiday->opens_at || ! $holiday->closes_at
+        $holidays = BusinessHoliday::query()->where(function ($query) use ($date): void {
+            $query->whereDate('date', $date->toDateString())
+                ->orWhere(fn ($recurring) => $recurring->where('recurs_annually', true)->whereMonth('date', $date->month)->whereDay('date', $date->day));
+        })->orderBy('created_at')->orderBy('id')->get();
+        if ($holidays->isNotEmpty()) {
+            $businessWindows = $holidays->contains(fn (BusinessHoliday $entry): bool => $entry->is_closed)
                 ? []
-                : [app(BusinessHoursCalendar::class)->window($date, (string) $holiday->opens_at, (string) $holiday->closes_at)];
+                : $holidays->filter(fn (BusinessHoliday $entry): bool => $entry->opens_at && $entry->closes_at)
+                    ->map(fn (BusinessHoliday $entry): array => app(BusinessHoursCalendar::class)->window($date, (string) $entry->opens_at, (string) $entry->closes_at))
+                    ->values()->all();
         } else {
             $businessWindows = app(BusinessHoursCalendar::class)->windowsForDate($date);
         }
