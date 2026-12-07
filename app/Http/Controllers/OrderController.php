@@ -19,6 +19,7 @@ class OrderController extends Controller
 {
     public function index(): Response
     {
+        $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         return Inertia::render('Business/Orders/Index', [
             'orders' => Order::query()->with('items')->orderByDesc('placed_at')->orderByDesc('created_at')
                 ->limit(200)->get()->map(fn (Order $order): array => [
@@ -37,7 +38,8 @@ class OrderController extends Controller
                     'delivery_fee_pending' => $order->delivery_fee_pending,
                     'customer_note' => $order->customer_note,
                     'placed_at' => $order->placed_at?->toIso8601String(),
-                    'estimated_ready_at' => $order->estimated_ready_at?->toIso8601String(),\n                    'estimated_ready_at_label' => $order->estimated_ready_at?->setTimezone($timezone)->format('D, d M H:i'),
+                    'estimated_ready_at' => $order->estimated_ready_at?->toIso8601String(),
+                    'estimated_ready_at_label' => $order->estimated_ready_at?->setTimezone($timezone)->format('D, d M H:i'),
                     'items' => $order->items->map(fn ($item) => [
                         'product_name' => $item->product_name,
                         'sku' => $item->sku,
