@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services\\Commerce;
+namespace App\Services\Commerce;
 
-use App\\Models\\Order;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Str;
+use App\Models\Order;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class OrderStatusNotificationOutbox
 {
