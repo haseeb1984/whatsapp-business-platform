@@ -152,6 +152,7 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
             Route::delete('/business/products/{product}', [ProductController::class, 'destroy'])->name('business.products.destroy');
             Route::get('/business/orders', [OrderController::class, 'index'])->name('business.orders.index');
             Route::patch('/business/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('business.orders.status');
+            Route::patch('/business/orders/{order}/items/{item}/kitchen-status', [OrderController::class, 'updateKitchenItemStatus'])->middleware('throttle:30,1')->name('business.orders.items.kitchen-status');
             Route::patch('/business/orders/{order}/delivery-fee', [OrderController::class, 'updateDeliveryFee'])->name('business.orders.delivery-fee');
         });
         Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
