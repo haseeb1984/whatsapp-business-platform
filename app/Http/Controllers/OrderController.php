@@ -152,12 +152,15 @@ class OrderController extends Controller
                 $lockedOrder->forceFill(['status' => 'ready'])->save();
                 $orderStatusChanged = true;
             }
+
+            if ($orderStatusChanged) {
+                app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($lockedOrder, $lockedOrder->status);
+            }
         });
 
         if ($orderStatusChanged) {
             $updatedOrder = Order::query()->findOrFail($order->id);
             app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
-            app(OrderCustomerStatusNotificationService::class)->notify($updatedOrder);
         }
 
         return back()->with('success', $statusChanged ? 'Kitchen item status updated.' : 'Kitchen item status is unchanged.');
@@ -241,12 +244,15 @@ class OrderController extends Controller
                 'fulfilled_at' => $validated['status'] === 'fulfilled' ? ($lockedOrder->fulfilled_at ?? now()) : null,
                 'delivery_fee_pending' => $validated['status'] === 'cancelled' ? false : $lockedOrder->delivery_fee_pending,
             ])->save();
+
+            if ($statusChanged) {
+                app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($lockedOrder, $validated['status']);
+            }
         });
 
         if ($statusChanged) {
             $updatedOrder = Order::query()->findOrFail($order->id);
             app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
-            app(OrderCustomerStatusNotificationService::class)->notify($updatedOrder);
         }
 
         return back()->with('success', 'Order status updated.');
