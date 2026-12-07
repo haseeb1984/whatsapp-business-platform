@@ -38,4 +38,5 @@ class Order extends Model
 
     public function customer(): BelongsTo { return $this->belongsTo(Customer::class); }
     public function items(): HasMany { return $this->hasMany(OrderItem::class); }
+    public function statusNotifications(): HasMany { return $this->hasMany(OrderStatusNotification::class); }
 }
