@@ -72,11 +72,11 @@ class SupportAccessController extends Controller {
   foreach($grant->scopes as $scope) {
    abort_unless(in_array($scope,self::SCOPES,true),403,'The approval contains an unsupported scope.');
    $summary[$scope]=match($scope) {
-    'business_profile'=>['workspace'=>['name'=>$tenant->name,'slug'=>$tenant->slug,'status'=>$tenant->status,'timezone'=>$tenant->timezone,'business_type'=>$tenant->business_type]],
+    'business_profile'=>['workspace'=>['name'=>$tenant->name,'slug'=>$tenant->slug,'status'=>$tenant->status,'timezone'=>$tenant->timezone,'business_type'=>$tenant->business_type],'profile_records'=>$this->tenantTableCount('business_profiles',$tenant->id)],
     'business_hours'=>['configured_intervals'=>$this->tenantTableCount('business_hours',$tenant->id)],
     'catalog_configuration'=>['products'=>$this->tenantTableCount('products',$tenant->id),'services'=>$this->tenantTableCount('services',$tenant->id)],
     'booking_configuration'=>['booking_policies'=>$this->tenantTableCount('booking_policies',$tenant->id),'holidays'=>$this->tenantTableCount('business_holidays',$tenant->id)],
-    'integration_health'=>['whatsapp_connections'=>$this->tenantTableCount('whatsapp_connections',$tenant->id),'calendar_connections'=>$this->tenantTableCount('google_calendar_connections',$tenant->id)],
+    'integration_health'=>['whatsapp_connections_by_status'=>$this->tenantStatusCounts('whatsapp_connections',$tenant->id),'calendar_connections_by_status'=>$this->tenantStatusCounts('google_calendar_connections',$tenant->id)],
    };
   }
   $this->audit($request,$grant,'platform.support_access.diagnostics_viewed',['scopes'=>array_keys($summary)]);
