@@ -2,7 +2,7 @@ import FormErrorSummary from '../../../Components/FormErrorSummary';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
-type Exception = { id: string; date: string; is_closed: boolean; opens_at: string | null; closes_at: string | null; reason: string | null };
+type Exception = { id: string; date: string; interval_index: number; is_closed: boolean; opens_at: string | null; closes_at: string | null; reason: string | null };
 type Staff = { id: string; name: string };
 type Props = { staff: Staff; exceptions: Exception[] };
 
@@ -48,7 +48,7 @@ export default function StaffExceptions() {
             <div className="mx-auto max-w-5xl">
                 <a href="/business/staff" className="text-sm text-blue-700 hover:underline">← Staff</a>
                 <h1 className="mt-4 text-3xl font-bold text-slate-900">Availability exceptions</h1>
-                <p className="mt-2 text-slate-600">Manage leave days or one-off working hours for {staff.name}. These dates override the weekly staff schedule.</p>
+                <p className="mt-2 text-slate-600">Manage leave days or one-off working intervals for {staff.name}. Add multiple entries on the same date for split shifts; overnight intervals are supported. Any entry overrides the weekly schedule for that date.</p>
                 <form onSubmit={create} className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
                     <FormErrorSummary errors={form.errors} />
                     <h2 className="font-semibold text-slate-900">Add exception</h2>
@@ -65,7 +65,7 @@ export default function StaffExceptions() {
                     <button disabled={form.processing} className="mt-4 rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white">Add exception</button>
                 </form>
                 <section className="mt-6 rounded-xl border border-slate-200 bg-white p-5">
-                    <h2 className="font-semibold text-slate-900">Saved exceptions</h2>
+                    <h2 className="font-semibold text-slate-900">Saved exceptions and intervals</h2>
                     {exceptions.length === 0 ? <p className="mt-3 text-sm text-slate-500">No exceptions recorded.</p> : <div className="mt-4 space-y-3">{exceptions.map(item => <ExceptionRow key={item.id} staffId={staff.id} item={item} />)}</div>}
                 </section>
             </div>
