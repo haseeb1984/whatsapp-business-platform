@@ -15,7 +15,7 @@ return new class extends Migration {
         });
 
         if (DB::getDriverName() === 'pgsql') {
-            DB::statement("ALTER TABLE order_items ADD CONSTRAINT order_items_kitchen_status_check CHECK (kitchen_status IN ('queued', 'preparing', 'ready'))");
+            DB::statement("ALTER TABLE order_items ADD CONSTRAINT order_items_kitchen_status_check CHECK (kitchen_status IN ('queued', 'preparing', 'ready', 'cancelled'))");
         }
     }
 
