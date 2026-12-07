@@ -389,6 +389,34 @@ class OrderManagementTest extends TestCase
         ]);
     }
 
+
+    public function test_order_status_outbox_worker_marks_orders_without_customers_not_applicable(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-no-customer@example.test');
+        [$order, $notification] = TenantContext::runForTenant($tenant->id, function (): array {
+            $order = Order::query()->create([
+                'order_number' => 'ORD-OUTBOX-NO-CUSTOMER',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+
+            app(\\App\\Services\\Commerce\\OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+
+            return [$order, \\App\\Models\\OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail()];
+        });
+
+        SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
+
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'event' => 'confirmed',
+            'status' => 'not_applicable',
+        ]);
+    }
+
     public function test_order_records_are_isolated_and_staff_cannot_manage_orders(): void
     {
         [$userA, $tenantA] = $this->workspace('orders-a@example.test');
