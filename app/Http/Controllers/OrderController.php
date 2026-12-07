@@ -34,7 +34,7 @@ class OrderController extends Controller
         return Inertia::render('Business/Orders/Index', [
             'isKitchenQueue' => $kitchenQueue,
             'isRestaurant' => $tenant->business_type === 'restaurant',
-            'orders' => Order::query()->with('items')->when($kitchenQueue, fn ($query) => $query->whereIn('status', ['confirmed', 'processing']))->orderByDesc('placed_at')->orderByDesc('created_at')
+            'orders' => Order::query()->with('items')->when($kitchenQueue, fn ($query) => $query->whereIn('status', ['confirmed', 'processing'])->orderByRaw("CASE WHEN status = 'processing' THEN 0 ELSE 1 END"))->orderByDesc('placed_at')->orderByDesc('created_at')
                 ->limit(200)->get()->map(fn (Order $order): array => [
                     'id' => $order->id,
                     'order_number' => $order->order_number,
