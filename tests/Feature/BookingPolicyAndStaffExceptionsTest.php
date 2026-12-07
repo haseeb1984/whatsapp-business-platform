@@ -21,6 +21,7 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
         $tenant->forceFill(['business_type' => 'restaurant'])->save();
         $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
         $this->get('/business/appointments/policy')->assertOk();
+        $tenant->forceFill(['business_type' => 'salon_beauty'])->save();
 
         $this->put('/business/appointments/policy', [
             'minimum_notice_minutes' => 90,
