@@ -163,6 +163,7 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
                 'booking_horizon_days' => 90,
                 'slot_interval_minutes' => 15,
                 'hold_minutes' => 8,
+                'restaurant_reservation_duration_minutes' => 180,
             ]);
         });
 
@@ -172,14 +173,17 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
             'booking_horizon_days' => 30,
             'slot_interval_minutes' => 30,
             'hold_minutes' => 10,
+            'restaurant_reservation_duration_minutes' => 120,
         ])->assertRedirect();
 
         $policyB = TenantContext::runForTenant($tenantB->id, fn () => BookingPolicy::query()->firstOrFail());
         $this->assertSame(240, $policyB->minimum_notice_minutes);
         $this->assertSame(90, $policyB->booking_horizon_days);
+        $this->assertSame(180, $policyB->restaurant_reservation_duration_minutes);
         $policyA = TenantContext::runForTenant($tenantA->id, fn () => BookingPolicy::query()->firstOrFail());
         $this->assertSame(30, $policyA->minimum_notice_minutes);
         $this->assertSame(30, $policyA->booking_horizon_days);
+        $this->assertSame(120, $policyA->restaurant_reservation_duration_minutes);
     }
 
     private function workspace(string $email, string $role): array
