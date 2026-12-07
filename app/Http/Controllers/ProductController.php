@@ -33,7 +33,9 @@ class ProductController extends Controller
                 'modifiers' => $product->modifiers ?? [],
                 'variants' => $product->variants ?? [],
                 'allergen_notes' => $product->allergen_notes,
+                'preparation_minutes' => $product->preparation_minutes,
             ])->all(),
+            'isRestaurant' => app(TenantContext::class)->tenant()->business_type === 'restaurant',
         ]);
     }
 
@@ -78,6 +80,7 @@ class ProductController extends Controller
             'low_stock_threshold' => ['nullable', 'integer', 'min:0', 'max:100000000'],
             'active' => ['required', 'boolean'],
             'allergen_notes' => ['nullable', 'string', 'max:500'],
+            'preparation_minutes' => ['nullable', 'integer', 'between:1,1440'],
             'variants' => ['sometimes', 'nullable', 'array', 'max:30'],
             'variants.*.id' => ['nullable', 'uuid'],
             'variants.*.name' => ['required', 'string', 'max:80'],
@@ -102,6 +105,9 @@ class ProductController extends Controller
             $validated['low_stock_threshold'] = 0;
         }
         $validated['sku'] = $validated['sku'] ?: null;
+        if (app(TenantContext::class)->tenant()->business_type !== 'restaurant') {
+            $validated['preparation_minutes'] = null;
+        }
         $modifiers = array_values($validated['modifiers'] ?? []);
         $modifierGroupNames = [];
         foreach ($modifiers as $index => &$modifier) {
