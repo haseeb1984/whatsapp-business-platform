@@ -36,6 +36,7 @@ class OrderController extends Controller
                     'delivery_fee_pending' => $order->delivery_fee_pending,
                     'customer_note' => $order->customer_note,
                     'placed_at' => $order->placed_at?->toIso8601String(),
+                    'estimated_ready_at' => $order->estimated_ready_at?->toIso8601String(),
                     'items' => $order->items->map(fn ($item) => [
                         'product_name' => $item->product_name,
                         'sku' => $item->sku,
@@ -45,6 +46,7 @@ class OrderController extends Controller
                         'base_unit_price' => $item->base_unit_price,
                         'modifiers_snapshot' => $item->modifiers_snapshot ?? [],
                         'variant_snapshot' => $item->variant_snapshot ?? [],
+                        'preparation_minutes_snapshot' => $item->preparation_minutes_snapshot,
                     ])->all(),
                 ])->all(),
         ]);
