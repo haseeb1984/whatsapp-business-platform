@@ -30,6 +30,7 @@ class Order extends Model
             'customer_name' => 'encrypted',
             'customer_phone' => 'encrypted',
             'fulfilled_at' => 'immutable_datetime',
+            'estimated_ready_at' => 'immutable_datetime',
             'stock_released_at' => 'immutable_datetime',
             'delivery_fee_pending' => 'boolean',
         ];
