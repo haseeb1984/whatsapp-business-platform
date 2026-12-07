@@ -664,7 +664,9 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add automated validation, authorization, no-payment-collection and immutable fee-snapshot regression tests for assisted onboarding.
 - [x] Add Platform Owner package-catalog update authorization and inactive-package public visibility tests.
 - [ ] Add abuse-limit and audit-event assertions for public assisted onboarding and Platform Owner updates.
-- [x] Add tenant-consented temporary support-access requests with a fixed scope allowlist, 1–4 hour expiry, platform-owner approval/rejection, tenant/platform revocation, and audit events.\n- [x] Add platform-owner-only, read-only diagnostics limited to approved scopes and aggregate configuration/integration status; deny expired/revoked grants and audit each diagnostics view.\n- [ ] Expand diagnostics to reviewed, field-level operational checks only where explicitly approved; do not expose customer content, personal records, secrets, tokens, or impersonation.
+- [x] Add tenant-consented temporary support-access requests with a fixed scope allowlist, 1–4 hour expiry, platform-owner approval/rejection, tenant/platform revocation, and audit events.
+- [x] Add platform-owner-only, read-only diagnostics limited to approved scopes and aggregate configuration/integration status; deny expired/revoked grants and audit each diagnostics view.
+- [ ] Expand diagnostics to reviewed, field-level operational checks only where explicitly approved; do not expose customer content, personal records, secrets, tokens, or impersonation.
 - [ ] Implement Meta Embedded Signup and verify WABA billing/payment ownership before live traffic.
 - [ ] Implement business-type-specific retail/e-commerce catalog, inventory and order workflows, plus restaurant menu/order workflows. Current app models and routes remain primarily service/staff/appointment oriented; accepting a business type on the assisted-onboarding form does not mean those workflows are implemented.
 - [ ] Add cross-tenant secret isolation, provider routing, setup-fee and billing-state regression tests.
