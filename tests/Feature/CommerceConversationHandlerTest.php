@@ -958,6 +958,58 @@ class CommerceConversationHandlerTest extends TestCase
         }
     }
 
+
+    public function test_restaurant_ordering_respects_split_shift_gaps_and_reopens_for_second_interval(): void
+    {
+        $testNow = CarbonImmutable::parse('2026-12-05 12:30:00', 'Asia/Karachi');
+        CarbonImmutable::setTestNow($testNow);
+
+        try {
+            [$tenant, $conversation] = $this->retailConversation('restaurant-split-ordering-hours', 'restaurant');
+            $weekday = $testNow->dayOfWeekIso - 1;
+            TenantContext::runForTenant($tenant->id, function () use ($weekday): void {
+                BusinessHour::query()->where('weekday', $weekday)->update(['opens_at' => '09:00', 'closes_at' => '12:00']);
+                BusinessHour::query()->create(['weekday' => $weekday, 'interval_index' => 1, 'is_closed' => false, 'opens_at' => '13:00', 'closes_at' => '17:00']);
+            });
+
+            $closedReply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+                ->handle($conversation, 'I want to order', 'wamid-restaurant-split-gap'));
+            $this->assertStringContainsString('currently closed for orders', strtolower($closedReply));
+            $this->assertDatabaseCount('commerce_order_sessions', 0);
+
+            CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-05 13:30:00', 'Asia/Karachi'));
+            $openReply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+                ->handle($conversation, 'I want to order', 'wamid-restaurant-split-open'));
+            $this->assertStringContainsString('Available menu items:', $openReply);
+            $this->assertDatabaseHas('commerce_order_sessions', ['tenant_id' => $tenant->id, 'conversation_id' => $conversation->id, 'state' => 'awaiting_product']);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
+    public function test_restaurant_ordering_accepts_previous_day_overnight_window_after_midnight(): void
+    {
+        $testNow = CarbonImmutable::parse('2026-12-06 01:00:00', 'Asia/Karachi');
+        CarbonImmutable::setTestNow($testNow);
+
+        try {
+            [$tenant, $conversation] = $this->retailConversation('restaurant-overnight-ordering-hours', 'restaurant');
+            $weekday = $testNow->dayOfWeekIso - 1;
+            $previousWeekday = ($weekday + 6) % 7;
+            TenantContext::runForTenant($tenant->id, function () use ($weekday, $previousWeekday): void {
+                BusinessHour::query()->where('weekday', $weekday)->update(['is_closed' => true, 'opens_at' => null, 'closes_at' => null]);
+                BusinessHour::query()->where('weekday', $previousWeekday)->update(['opens_at' => '22:00', 'closes_at' => '02:00']);
+            });
+
+            $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+                ->handle($conversation, 'I want to order', 'wamid-restaurant-overnight-order'));
+            $this->assertStringContainsString('Available menu items:', $reply);
+            $this->assertDatabaseHas('commerce_order_sessions', ['tenant_id' => $tenant->id, 'conversation_id' => $conversation->id, 'state' => 'awaiting_product']);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+    }
+
     public function test_restaurant_special_holiday_hours_override_the_regular_weekly_closure(): void
     {
         $testNow = CarbonImmutable::parse('2026-12-25 12:00:00', 'Asia/Karachi');
