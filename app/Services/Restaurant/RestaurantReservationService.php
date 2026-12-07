@@ -54,6 +54,8 @@ class RestaurantReservationService
         if (! $date || $date->format('Y-m-d') !== $localDate) {
             throw ValidationException::withMessages(['date' => 'Provide a valid local date in YYYY-MM-DD format.']);
         }
+        $policy = BookingPolicy::query()->first();
+        $durationMinutes ??= $policy?->restaurant_reservation_duration_minutes ?? 90;
         if ($partySize < 1 || $partySize > 50) {
             throw ValidationException::withMessages(['party_size' => 'Party size must be between 1 and 50.']);
         }
