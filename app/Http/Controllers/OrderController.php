@@ -168,9 +168,9 @@ class OrderController extends Controller
         $validated = $request->validate([
             'status' => ['required', Rule::in(['pending', 'confirmed', 'processing', 'ready', 'shipped', 'fulfilled', 'cancelled'])],
         ]);
-        $previousStatus = $order->status;
+        $statusChanged = false;
 
-        DB::transaction(function () use ($order, $validated): void {
+        DB::transaction(function () use ($order, $validated, &$statusChanged): void {
             $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
             if ($validated['status'] === 'ready'
                 && app(TenantContext::class)->tenant()->business_type === 'restaurant'
@@ -235,6 +235,7 @@ class OrderController extends Controller
                     ->update(['kitchen_status' => 'cancelled', 'updated_at' => now()]);
             }
 
+            $statusChanged = $validated['status'] !== $lockedOrder->status;
             $lockedOrder->forceFill([
                 'status' => $validated['status'],
                 'fulfilled_at' => $validated['status'] === 'fulfilled' ? ($lockedOrder->fulfilled_at ?? now()) : null,
@@ -242,7 +243,7 @@ class OrderController extends Controller
             ])->save();
         });
 
-        if ($previousStatus !== $validated['status']) {
+        if ($statusChanged) {
             $updatedOrder = Order::query()->findOrFail($order->id);
             app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
             app(OrderCustomerStatusNotificationService::class)->notify($updatedOrder);
