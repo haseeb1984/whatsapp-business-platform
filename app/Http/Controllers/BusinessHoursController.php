@@ -42,7 +42,7 @@ class BusinessHoursController extends Controller
             'days' => ['required', 'array', 'size:7'],
             'days.*.weekday' => ['required', 'integer', 'between:0,6'],
             'days.*.is_closed' => ['required', 'boolean'],
-            'days.*.intervals' => ['required', 'array', 'max:8'],
+            'days.*.intervals' => ['present', 'array', 'max:8'],
             'days.*.intervals.*.opens_at' => ['required', 'date_format:H:i'],
             'days.*.intervals.*.closes_at' => ['required', 'date_format:H:i'],
         ]);
