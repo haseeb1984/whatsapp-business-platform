@@ -15,10 +15,10 @@ class OrderCustomerStatusNotificationService
      * can accept a free-form message. WhatsAppMessageService enforces Meta's
      * 24-hour service window and the tenant's active WABA connection.
      */
-    public function notifyDeliveryFeeConfirmed(Order $order): void
+    public function notifyDeliveryFeeConfirmed(Order $order): string
     {
         if (! $order->customer_id) {
-            return;
+            return 'not_applicable';
         }
 
         $conversation = Conversation::query()
@@ -29,7 +29,7 @@ class OrderCustomerStatusNotificationService
             ->first();
 
         if (! $conversation) {
-            return;
+            return 'needs_staff_action';
         }
 
         $message = 'The delivery fee for order '.$order->order_number.' has been confirmed at '.$order->shipping_amount.' '.$order->currency.'. Your updated order total is '.$order->total_amount.' '.$order->currency.'. No payment has been collected in this chat.';
@@ -40,8 +40,11 @@ class OrderCustomerStatusNotificationService
                 $message,
                 MessageActor::Automation,
             );
-        } catch (ValidationException) {
-            // A closed WhatsApp service window or unavailable connection must not undo fee confirmation.
+            return 'queued';
+        } catch (ValidationException $exception) {
+            return str_contains(strtolower($exception->getMessage()), '24-hour')
+                ? 'template_required'
+                : 'needs_staff_action';
         }
     }
 
