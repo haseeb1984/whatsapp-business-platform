@@ -89,6 +89,31 @@ class BusinessHoursController extends Controller
                     }
                 }
             }
+
+            $byWeekday = [];
+            foreach ($days as $dayIndex => $day) {
+                if (is_array($day) && isset($day['weekday'])) {
+                    $byWeekday[(int) $day['weekday']] = ['day' => $day, 'index' => $dayIndex];
+                }
+            }
+            foreach (range(0, 6) as $weekday) {
+                $current = $byWeekday[$weekday] ?? null;
+                $previous = $byWeekday[($weekday + 6) % 7] ?? null;
+                if (! $current || ! $previous || ($current['day']['is_closed'] ?? true) || ($previous['day']['is_closed'] ?? true)) continue;
+                foreach (($previous['day']['intervals'] ?? []) as $previousInterval) {
+                    if (! is_array($previousInterval) || ! is_string($previousInterval['opens_at'] ?? null) || ! is_string($previousInterval['closes_at'] ?? null)) continue;
+                    $previousOpen = $this->minutes($previousInterval['opens_at']);
+                    $previousClose = $this->minutes($previousInterval['closes_at']);
+                    if ($previousOpen === null || $previousClose === null || $previousClose > $previousOpen) continue;
+                    foreach (($current['day']['intervals'] ?? []) as $intervalIndex => $interval) {
+                        if (! is_array($interval) || ! is_string($interval['opens_at'] ?? null)) continue;
+                        $currentOpen = $this->minutes($interval['opens_at']);
+                        if ($currentOpen !== null && $currentOpen < $previousClose) {
+                            $validator->errors()->add("days.{$current['index']}.intervals.{$intervalIndex}.opens_at", 'This interval overlaps the previous weekday overnight opening period.');
+                        }
+                    }
+                }
+            }
         });
 
         $validated = $validator->validate();
