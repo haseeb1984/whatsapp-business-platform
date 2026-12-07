@@ -16,7 +16,7 @@ class BookingPolicyController extends Controller
             'minimum_notice_minutes' => ['required', 'integer', 'between:0,10080'],
             'booking_horizon_days' => ['required', 'integer', 'between:1,365'],
             'slot_interval_minutes' => ['required', 'integer', 'between:5,60'],
-            'hold_minutes' => ['required', 'integer', 'between:1,60'],
+            'hold_minutes' => ['required', 'integer', 'between:1,60'],\n            'restaurant_reservation_duration_minutes' => ['sometimes', 'required', 'integer', 'between:30,360'],
         ]);
 
         if ($validated['slot_interval_minutes'] % 5 !== 0) {
