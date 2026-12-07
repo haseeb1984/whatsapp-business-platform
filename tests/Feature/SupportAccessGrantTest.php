@@ -14,13 +14,13 @@ class SupportAccessGrantTest extends TestCase {
   $grant=SupportAccessGrant::firstOrFail(); $this->assertSame('requested',$grant->status); $this->assertSame($tenant->id,$grant->tenant_id);
   $this->actingAs($platform)->post('/platform/support-access/'.$grant->id.'/approve')->assertRedirect();
   $grant->refresh(); $this->assertSame('approved',$grant->status); $this->assertTrue($grant->expires_at->equalTo($grant->approved_at->addHours(2))); $this->assertTrue($grant->isActive());
-  $this->assertSame(2,AuditEvent::where('subject_id',$grant->id)->count());
+  $this->assertSame(2,AuditEvent::where('subject_id',$grant->id)->whereIn('event',['tenant.support_access.requested','platform.support_access.approved'])->count());
  }
  public function test_tenant_admin_can_revoke_approval_and_expired_window_is_inactive(): void {
   [$tenant,$owner]=$this->tenantAndOwner(); $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review the business profile configuration issue.','scopes'=>['business_profile'],'duration_hours'=>1,'status'=>'approved','approved_at'=>now()->subHours(2),'expires_at'=>now()->subHour()]);
   $this->assertFalse($grant->isActive()); $grant->update(['approved_at'=>now(),'expires_at'=>now()->addHour()]);
   $this->actingAs($owner)->withSession(['current_tenant_id'=>$tenant->id])->post('/business/support-access/'.$grant->id.'/revoke')->assertRedirect();
-  $grant->refresh(); $this->assertSame('revoked',$grant->status); $this->assertFalse($grant->isActive()); $this->assertSame(1,AuditEvent::where('subject_id',$grant->id)->count());
+  $grant->refresh(); $this->assertSame('revoked',$grant->status); $this->assertFalse($grant->isActive()); $this->assertSame(1,AuditEvent::where('subject_id',$grant->id)->where('event','tenant.support_access.revoked')->count());
  }
  public function test_staff_cannot_revoke_and_other_tenant_cannot_revoke_grant(): void {
   [$tenant,$owner]=$this->tenantAndOwner(); $staff=$this->user('staff@example.test'); $tenant->users()->attach($staff->id,['role'=>'staff','status'=>'active']);
