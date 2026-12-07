@@ -33,6 +33,32 @@ class RestaurantReservationTest extends TestCase
         parent::tearDown();
     }
 
+
+    public function test_configured_default_seating_duration_is_used_when_customer_does_not_override_it(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-configured-duration');
+        $reservation = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservation {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            \\App\\Models\\BookingPolicy::query()->create([
+                'minimum_notice_minutes' => 60,
+                'booking_horizon_days' => 60,
+                'slot_interval_minutes' => 30,
+                'hold_minutes' => 10,
+                'restaurant_reservation_duration_minutes' => 120,
+            ]);
+
+            return app(RestaurantReservationService::class)->requestReservation(
+                $customer->id,
+                '2026-12-02 19:00',
+                2,
+                'configured-seating-duration',
+            );
+        });
+
+        $this->assertSame(120, (int) $reservation->starts_at->diffInMinutes($reservation->ends_at));
+    }
+
     public function test_reservation_request_allocates_smallest_suitable_table_and_is_idempotent(): void
     {
         [$tenant, $customer] = $this->workspace('reservation-idempotent');
