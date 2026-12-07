@@ -7,6 +7,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -79,7 +80,7 @@ class SupportAccessController extends Controller {
    };
   }
   $this->audit($request,$grant,'platform.support_access.diagnostics_viewed',['scopes'=>array_keys($summary)]);
-  return Inertia::render('Platform/SupportAccessDiagnostics',['grant'=>$grant->only(['id','purpose','scopes','approved_at','expires_at']),'tenant'=>['name'=>$tenant->name,'slug'=>$tenant->slug],'diagnostics'=>$summary]);
+  return Inertia::render('Platform/SupportAccessDiagnostics',['grant'=>['id'=>$grant->id,'purpose'=>$grant->purpose,'scopes'=>$grant->scopes,'approved_at'=>$grant->approved_at?->toISOString(),'expires_at'=>$grant->expires_at?->toISOString()],'tenant'=>['name'=>$tenant->name,'slug'=>$tenant->slug],'diagnostics'=>$summary]);
  }
  private function tenantTableCount(string $table,string $tenantId): int {
   return Schema::hasTable($table) ? (int) DB::table($table)->where('tenant_id',$tenantId)->count() : 0;
