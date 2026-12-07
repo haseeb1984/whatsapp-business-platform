@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderStatusNotification;
 use App\Models\Product;
 use App\Support\Tenancy\TenantContext;
 use App\Services\Commerce\OrderActivityNotificationService;
@@ -34,7 +35,7 @@ class OrderController extends Controller
         return Inertia::render('Business/Orders/Index', [
             'isKitchenQueue' => $kitchenQueue,
             'isRestaurant' => $tenant->business_type === 'restaurant',
-            'orders' => Order::query()->with('items')->when($kitchenQueue, fn ($query) => $query->whereIn('status', ['confirmed', 'processing'])->orderByRaw("CASE WHEN status = 'processing' THEN 0 ELSE 1 END"))->orderByDesc('placed_at')->orderByDesc('created_at')
+            'orders' => Order::query()->with(['items', 'statusNotifications' => fn ($query) => $query->orderByDesc('created_at')])->when($kitchenQueue, fn ($query) => $query->whereIn('status', ['confirmed', 'processing'])->orderByRaw("CASE WHEN status = 'processing' THEN 0 ELSE 1 END"))->orderByDesc('placed_at')->orderByDesc('created_at')
                 ->limit(200)->get()->map(fn (Order $order): array => [
                     'id' => $order->id,
                     'order_number' => $order->order_number,
@@ -53,6 +54,12 @@ class OrderController extends Controller
                     'placed_at' => $order->placed_at?->toIso8601String(),
                     'estimated_ready_at' => $order->estimated_ready_at?->toIso8601String(),
                     'estimated_ready_at_label' => $order->estimated_ready_at?->setTimezone($timezone)->format('D, d M H:i'),
+                    'notifications' => $order->statusNotifications->map(fn (OrderStatusNotification $notification): array => [
+                        'event' => $notification->event,
+                        'status' => $notification->status,
+                        'failure_reason' => $notification->failure_reason,
+                        'updated_at' => $notification->updated_at?->toIso8601String(),
+                    ])->all(),
                     'items' => $order->items->map(fn ($item) => [
                         'id' => $item->id,
                         'product_name' => $item->product_name,
