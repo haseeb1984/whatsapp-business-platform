@@ -61,7 +61,7 @@ function MethodForm() {
 export default function PlatformBilling() {
     const { tenants, plans, methods, invoices, payments } = usePage<Props>().props;
     return <main className="min-h-screen bg-slate-950 px-4 py-8 text-slate-100 sm:px-8"><Head title="Platform billing" /><div className="mx-auto max-w-7xl">
-        <a href="/platform/dashboard" className="text-sm text-cyan-300 hover:underline">← Platform dashboard</a>
+        <a href="/platform" className="text-sm text-cyan-300 hover:underline">← Platform dashboard</a>
         <h1 className="mt-4 text-3xl font-bold">Manual billing & payments</h1>
         <p className="mt-2 text-sm text-slate-400">Create invoices, publish bank or wallet payment instructions, and manually verify customer payment proofs. No live payment gateway is connected.</p>
         <div className="mt-7 grid gap-5 xl:grid-cols-2"><InvoiceForm tenants={tenants} plans={plans} /><MethodForm /></div>
