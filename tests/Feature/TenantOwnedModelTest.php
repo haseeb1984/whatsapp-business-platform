@@ -87,8 +87,20 @@ class TenantOwnedModelTest extends TestCase
         $recordB = TenantOwnedTestRecord::query()->create(['value' => 'B']);
 
         $this->setTenant($tenantA);
-        $this->assertSame(0, TenantOwnedTestRecord::withoutGlobalScopes()->whereKey($recordB->id)->update(['value' => 'tampered']));
-        $this->assertSame(0, TenantOwnedTestRecord::withoutGlobalScopes()->whereKey($recordB->id)->delete());
+
+        try {
+            TenantOwnedTestRecord::withoutGlobalScopes()->whereKey($recordB->id)->update(['value' => 'tampered']);
+            $this->fail('Tenant-owned queries must not remove the tenant scope.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('tenant ownership scope cannot be removed', $exception->getMessage());
+        }
+
+        try {
+            TenantOwnedTestRecord::withoutGlobalScope('tenant')->whereKey($recordB->id)->delete();
+            $this->fail('Tenant-owned queries must not remove the tenant scope by name.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('tenant ownership scope cannot be removed', $exception->getMessage());
+        }
 
         $this->assertSame('B', DB::table('tenant_owned_test_records')->where('id', $recordB->id)->value('value'));
         $this->assertSame('A', TenantOwnedTestRecord::query()->findOrFail($recordA->id)->value);
@@ -196,7 +208,7 @@ class TenantOwnedModelTest extends TestCase
         $this->assertSame(2, TenantOwnedTestRecord::query()->count());
         $this->assertSame(
             2,
-            TenantOwnedTestRecord::withoutGlobalScopes()->where('tenant_id', $tenantA->id)->count(),
+            DB::table('tenant_owned_test_records')->where('tenant_id', $tenantA->id)->count(),
         );
 
         try {
