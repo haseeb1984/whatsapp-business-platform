@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PlatformMfaController;
+use App\Http\Middleware\EnsurePlatformMfa;
 use App\Http\Controllers\BusinessProfileController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Platform\DashboardController as PlatformDashboardController;
@@ -82,9 +83,9 @@ Route::get('/', function (Request $request) {
     $request->session()->forget('current_tenant_id');
 
     return redirect()->route('workspaces.index');
-});
+})->middleware(EnsurePlatformMfa::class);
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware(['auth', EnsurePlatformMfa::class])->group(function (): void {
     Route::get('/email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
     Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
         ->middleware(['signed', 'throttle:10,1'])
@@ -118,12 +119,12 @@ Route::middleware('auth')->group(function (): void {
     });
 });
 
-Route::middleware(['auth', 'verified'])->group(function (): void {
+Route::middleware(['auth', EnsurePlatformMfa::class, 'verified'])->group(function (): void {
     Route::get('/invitations/{token}', [TenantInvitationController::class, 'show'])->middleware('throttle:20,1')->name('invitations.show');
     Route::post('/invitations/{token}/accept', [TenantInvitationController::class, 'accept'])->middleware('throttle:10,1')->name('invitations.accept');
 });
 
-Route::middleware(['auth', 'verified', 'tenant'])->group(function (): void {
+Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant'])->group(function (): void {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::middleware(['tenant.role:business_admin', 'audit'])->group(function (): void {
         Route::get('/business/support-access', [SupportAccessController::class, 'tenantIndex'])->name('business.support-access.index');
