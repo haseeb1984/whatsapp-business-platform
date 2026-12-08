@@ -36,7 +36,7 @@ class SubscriptionPlanController extends Controller
     {
         $data = $this->validated($request);
         $data['slug'] = \\Illuminate\\Support\\Str::slug($data['name']);
-        if (SubscriptionPlan::query()->where('slug', $data['slug'])->whereKeyNot($plan->getKey())->exists()) {
+        if (SubscriptionPlan::query()->where('slug', $data['slug'])->where('id', '<>', $plan->getKey())->exists()) {
             return back()->withErrors(['name' => 'A plan with this name already exists.']);
         }
         DB::transaction(function () use ($plan, $data): void {
