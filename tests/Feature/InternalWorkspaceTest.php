@@ -86,7 +86,7 @@ class InternalWorkspaceTest extends TestCase
         Tenant::query()->create(['name' => 'Customer Workspace', 'slug' => 'customer-workspace']);
         $this->internalWorkspace();
 
-        $this->actingAs($admin)->get('/platform')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('metrics.tenants_total', 1)
@@ -96,7 +96,7 @@ class InternalWorkspaceTest extends TestCase
                 ->where('tenants.data.0.name', 'Customer Workspace')
                 ->where('tenants.data.0.is_internal', false));
 
-        $export = $this->actingAs($admin)->get('/platform/tenants/export');
+        $export = $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform/tenants/export');
         $export->assertOk();
         $this->assertStringNotContainsString('Junction Systems', $export->streamedContent());
     }
@@ -106,7 +106,7 @@ class InternalWorkspaceTest extends TestCase
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
         $admin = $this->user('platform-admin@example.test');
 
-        $this->actingAs($admin)->get('/platform/internal-workspace')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform/internal-workspace')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Platform/InternalWorkspace')
@@ -120,7 +120,7 @@ class InternalWorkspaceTest extends TestCase
         $admin = $this->user('platform-admin@example.test');
         $owner = $this->user('junction-owner@example.test');
 
-        $this->actingAs($admin)->post('/platform/internal-workspace', [
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->post('/platform/internal-workspace', [
             'business_name' => 'Junction Systems',
             'owner_email' => $owner->email,
             'timezone' => 'Asia/Karachi',
@@ -140,7 +140,7 @@ class InternalWorkspaceTest extends TestCase
             'status' => 'active',
         ]);
 
-        $this->actingAs($admin)->post('/platform/internal-workspace', [
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->post('/platform/internal-workspace', [
             'business_name' => 'Junction Systems',
             'owner_email' => $owner->email,
             'timezone' => 'Asia/Karachi',
@@ -208,8 +208,8 @@ class InternalWorkspaceTest extends TestCase
         $admin = $this->user('platform-admin@example.test');
         $this->internalWorkspace();
 
-        $this->actingAs($admin)->get('/dashboard')->assertForbidden();
-        $this->actingAs($admin)->get('/workspaces')->assertOk()
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/dashboard')->assertForbidden();
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/workspaces')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Workspaces/Index')->has('workspaces', 0));
     }
 
