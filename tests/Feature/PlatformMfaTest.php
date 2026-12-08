@@ -94,10 +94,11 @@ class PlatformMfaTest extends TestCase
     {
         $totp = app(Totp::class);
         $secret = $totp->generateSecret();
-        $admin = $this->createAdmin([
+        $admin = $this->createAdmin();
+        $admin->forceFill([
             'platform_mfa_secret' => $secret,
             'platform_mfa_enabled_at' => now(),
-        ]);
+        ])->save();
 
         $counter = intdiv(now()->timestamp, 30);
         $code = $totp->codeAtCounter($secret, $counter);
