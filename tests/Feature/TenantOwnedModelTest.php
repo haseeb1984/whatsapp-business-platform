@@ -88,6 +88,9 @@ class TenantOwnedModelTest extends TestCase
 
         $this->setTenant($tenantA);
 
+        $unscopedBuilder = (new TenantOwnedTestRecord)->newQueryWithoutScopes();
+        $this->assertSame(1, $unscopedBuilder->count());
+
         try {
             TenantOwnedTestRecord::withoutGlobalScopes()->whereKey($recordB->id)->update(['value' => 'tampered']);
             $this->fail('Tenant-owned queries must not remove the tenant scope.');
