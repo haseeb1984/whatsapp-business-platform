@@ -39,8 +39,8 @@ class PlatformOperationalAlertEmailTest extends TestCase
             ]);
         }
 
-        $this->actingAs($admin)->get('/platform')->assertOk();
-        $this->actingAs($admin)->get('/platform')->assertOk();
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')->assertOk();
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')->assertOk();
 
         Notification::assertSentOnDemand(
             PlatformOperationalAlertNotification::class,
@@ -71,7 +71,7 @@ class PlatformOperationalAlertEmailTest extends TestCase
             'failed_at' => now(),
         ]);
 
-        $this->actingAs($admin)->get('/platform')->assertOk();
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')->assertOk();
 
         Notification::assertNothingSent();
     }
