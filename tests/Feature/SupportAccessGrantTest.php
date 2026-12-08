@@ -54,5 +54,5 @@ class SupportAccessGrantTest extends TestCase {
   $this->assertSame(0,SupportAccessGrant::count());
  }
  private function tenantAndOwner(): array { $owner=$this->user('owner'.random_int(100,999).'@example.test'); $tenant=Tenant::create(['name'=>'Support Tenant','slug'=>'support-'.random_int(1000,9999)]); $tenant->users()->attach($owner->id,['role'=>'business_admin','status'=>'active']); return [$tenant,$owner]; }
- private function user(string $email): User { $u=User::create(['name'=>'Test User','email'=>$email,'password'=>'StrongPassword123']); $u->forceFill(['email_verified_at'=>now()])->save(); return $u; }
+ private function user(string $email): User { $u=User::create(['name'=>'Test User','email'=>$email,'password'=>'StrongPassword123']); $u->forceFill(['email_verified_at'=>now()])->save(); if(in_array(mb_strtolower($email),config('platform.admin_emails',[]),true)){ $u->forceFill(['platform_mfa_secret'=>app(\\App\\Support\\Security\\Totp::class)->generateSecret(),'platform_mfa_enabled_at'=>now()])->save(); } return $u; }
 }
