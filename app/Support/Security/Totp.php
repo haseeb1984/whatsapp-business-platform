@@ -41,21 +41,25 @@ class Totp
 
     public function verify(string $secret, string $code, ?int $timestamp = null, int $window = 1): bool
     {
+        return $this->matchingCounter($secret, $code, $timestamp, $window) !== null;
+    }
+
+    public function matchingCounter(string $secret, string $code, ?int $timestamp = null, int $window = 1): ?int
+    {
         if (! preg_match('/^\\d{6}$/', $code) || $window < 0 || $window > 2 || strlen($this->decodeBase32($secret)) < 20) {
-            return false;
+            return null;
         }
 
-        $timestamp ??= time();
-        $counter = intdiv($timestamp, 30);
+        $counter = intdiv($timestamp ?? time(), 30);
 
         for ($offset = -$window; $offset <= $window; $offset++) {
-            $expected = $this->codeAtCounter($secret, $counter + $offset);
-            if (hash_equals($expected, $code)) {
-                return true;
+            $candidate = $counter + $offset;
+            if ($candidate >= 0 && hash_equals($this->codeAtCounter($secret, $candidate), $code)) {
+                return $candidate;
             }
         }
 
-        return false;
+        return null;
     }
 
     public function codeAtCounter(string $secret, int $counter): string
