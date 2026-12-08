@@ -12,7 +12,7 @@ class SupportAccessGrantTest extends TestCase {
   [$tenant,$owner]=$this->tenantAndOwner(); config(['platform.admin_emails'=>['platform@example.test']]); $platform=$this->user('platform@example.test');
   $this->actingAs($owner)->withSession(['current_tenant_id'=>$tenant->id])->post('/business/support-access',['purpose'=>'Help diagnose the calendar connection health indicator.','scopes'=>['integration_health','booking_configuration'],'duration_hours'=>2])->assertRedirect();
   $grant=SupportAccessGrant::firstOrFail(); $this->assertSame('requested',$grant->status); $this->assertSame($tenant->id,$grant->tenant_id);
-  $this->actingAs($platform)->post('/platform/support-access/'.$grant->id.'/approve')->assertRedirect();
+  $this->actingAs($platform)->withSession(['platform_mfa_verified_user_id' => (string) $platform->id])->post('/platform/support-access/'.$grant->id.'/approve')->assertRedirect();
   $grant->refresh(); $this->assertSame('approved',$grant->status); $this->assertTrue($grant->expires_at->equalTo($grant->approved_at->addHours(2))); $this->assertTrue($grant->isActive());
   $this->assertSame(2,AuditEvent::where('subject_id',$grant->id)->whereIn('event',['tenant.support_access.requested','platform.support_access.approved'])->count());
  }
@@ -32,17 +32,17 @@ class SupportAccessGrantTest extends TestCase {
  public function test_platform_admin_cannot_approve_already_decided_request(): void {
   [$tenant,$owner]=$this->tenantAndOwner(); config(['platform.admin_emails'=>['platform@example.test']]); $platform=$this->user('platform@example.test');
   $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review integration health and business configuration.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'rejected']);
-  $this->actingAs($platform)->post('/platform/support-access/'.$grant->id.'/approve')->assertStatus(409); $this->assertSame('rejected',$grant->fresh()->status);
+  $this->actingAs($platform)->withSession(['platform_mfa_verified_user_id' => (string) $platform->id])->post('/platform/support-access/'.$grant->id.'/approve')->assertStatus(409); $this->assertSame('rejected',$grant->fresh()->status);
  }
 
  public function test_platform_owner_can_view_only_active_tenant_approved_diagnostic_scopes(): void {
   [$tenant,$owner]=$this->tenantAndOwner(); config(['platform.admin_emails'=>['platform@example.test']]); $platform=$this->user('platform@example.test');
   $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review integration health for the reported connection issue.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'approved','approved_at'=>now(),'expires_at'=>now()->addHour()]);
-  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertOk()->assertInertia(fn($page)=>$page->component('Platform/SupportAccessDiagnostics')->where('tenant.name',$tenant->name)->has('diagnostics.integration_health')->missing('diagnostics.business_profile'));
+  $this->actingAs($platform)->withSession(['platform_mfa_verified_user_id' => (string) $platform->id])->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertOk()->assertInertia(fn($page)=>$page->component('Platform/SupportAccessDiagnostics')->where('tenant.name',$tenant->name)->has('diagnostics.integration_health')->missing('diagnostics.business_profile'));
   $grant->update(['expires_at'=>now()->subMinute()]);
-  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
+  $this->actingAs($platform)->withSession(['platform_mfa_verified_user_id' => (string) $platform->id])->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
   $grant->update(['expires_at'=>now()->addHour(),'status'=>'revoked','revoked_at'=>now()]);
-  $this->actingAs($platform)->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
+  $this->actingAs($platform)->withSession(['platform_mfa_verified_user_id' => (string) $platform->id])->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
   $this->assertSame(1,AuditEvent::where('subject_id',$grant->id)->where('event','platform.support_access.diagnostics_viewed')->count());
  }
 
