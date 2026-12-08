@@ -30,7 +30,7 @@ class PlatformMfaTest extends TestCase
             'password' => 'StrongPassword123',
         ])->assertRedirect(route('platform.mfa.setup'));
 
-        $this->get('/dashboard')->assertRedirect(route('platform.mfa.setup'));
+        $this->get('/workspaces')->assertRedirect(route('platform.mfa.setup'));
         $this->get(route('platform.mfa.setup'))
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Auth/PlatformMfaSetup')
