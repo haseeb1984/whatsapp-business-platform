@@ -22,6 +22,7 @@ class User extends Authenticatable implements MustVerifyEmailContract
             'password' => 'hashed',
             'platform_mfa_secret' => 'encrypted',
             'platform_mfa_enabled_at' => 'datetime',
+            'platform_mfa_last_used_counter' => 'integer',
         ];
     }
 
