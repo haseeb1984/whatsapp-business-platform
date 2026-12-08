@@ -1,0 +1,16 @@
+# Hostinger shared hosting: keep the document root at public_html.
+# Laravel's public entry point and public assets live in /public.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Reject direct browser requests to /public; internal rewrites below are allowed.
+    RewriteCond %{THE_REQUEST} \\s/+public(?:/|\\s) [NC]
+    RewriteRule ^public(?:/.*)?$ - [R=404,L]
+
+    # Route the site root and all application paths into Laravel's public directory.
+    RewriteRule ^$ public/ [L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
