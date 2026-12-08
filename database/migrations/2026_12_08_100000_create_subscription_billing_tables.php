@@ -84,7 +84,7 @@ return new class extends Migration {
             $table->foreignId('reviewed_by')->nullable()->constrained('users')->nullOnDelete();
             $table->decimal('amount', 12, 2);
             $table->string('currency', 3);
-            $table->string('transaction_reference', 160);
+            $table->string('transaction_reference', 160)->unique();
             $table->string('receipt_path', 500)->nullable();
             $table->string('status', 24)->default('pending')->index();
             $table->text('customer_note')->nullable();
