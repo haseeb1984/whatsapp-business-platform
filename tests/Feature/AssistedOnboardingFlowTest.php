@@ -124,7 +124,7 @@ class AssistedOnboardingFlowTest extends TestCase
 
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
         $admin = $this->user('platform-admin@example.test');
-        $this->actingAs($admin)->put('/platform/assisted-onboarding/'.$request->id, [
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->put('/platform/assisted-onboarding/'.$request->id, [
             'status' => 'reviewing',
             'payment_status' => 'paid',
             'internal_notes' => 'Payment recorded manually after confirmation.',
@@ -165,7 +165,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $admin = $this->user('platform-admin@example.test');
         $package = $this->package('basic');
 
-        $this->actingAs($admin)->put('/platform/onboarding-packages/'.$package->id, [
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->put('/platform/onboarding-packages/'.$package->id, [
             'name' => 'Basic Plus',
             'description' => 'Updated assisted setup scope',
             'price' => 2500,
