@@ -96,6 +96,7 @@ class PlatformMfaController extends Controller
         }
 
         $request->session()->forget('platform_mfa_setup_secret');
+        $request->session()->regenerate();
         $request->session()->put('platform_mfa_verified_user_id', (string) $user->getKey());
 
         return redirect()->route('platform.mfa.recovery')->with('recoveryCodes', $codes);
@@ -160,6 +161,7 @@ class PlatformMfaController extends Controller
             throw ValidationException::withMessages(['code' => 'The authenticator or recovery code is invalid.']);
         }
 
+        $request->session()->regenerate();
         $request->session()->put('platform_mfa_verified_user_id', (string) $user->getKey());
 
         return redirect()->intended(route('platform.dashboard'));
