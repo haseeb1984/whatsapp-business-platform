@@ -43,5 +43,10 @@ trait BelongsToTenant
             $context->requireTenantId((string) $model->getOriginal('tenant_id'));
             $context->requireTenantId((string) $model->getAttribute('tenant_id'));
         });
+
+        static::deleting(function (Model $model): void {
+            $context = app(TenantContext::class);
+            $context->requireTenantId((string) $model->getOriginal('tenant_id'));
+        });
     }
 }
