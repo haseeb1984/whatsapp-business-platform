@@ -1,6 +1,6 @@
 <?php
 
-namespace App\\Support\\Security;
+namespace App\Support\Security;
 
 class Totp
 {
@@ -9,7 +9,7 @@ class Totp
     public function generateSecret(int $length = 32): string
     {
         if ($length < 20 || $length > 64) {
-            throw new \\InvalidArgumentException('TOTP secret length must be between 20 and 64 bytes.');
+            throw new \InvalidArgumentException('TOTP secret length must be between 20 and 64 bytes.');
         }
 
         $bytes = random_bytes($length);
@@ -46,7 +46,7 @@ class Totp
 
     public function matchingCounter(string $secret, string $code, ?int $timestamp = null, int $window = 1): ?int
     {
-        if (! preg_match('/^\\d{6}$/', $code) || $window < 0 || $window > 2 || strlen($this->decodeBase32($secret)) < 20) {
+        if (! preg_match('/^\d{6}$/', $code) || $window < 0 || $window > 2 || strlen($this->decodeBase32($secret)) < 20) {
             return null;
         }
 
@@ -66,7 +66,7 @@ class Totp
     {
         $key = $this->decodeBase32($secret);
         if (strlen($key) < 20 || $counter < 0) {
-            throw new \\InvalidArgumentException('A valid TOTP secret and counter are required.');
+            throw new \InvalidArgumentException('A valid TOTP secret and counter are required.');
         }
 
         $message = pack('N2', ($counter >> 32) & 0xffffffff, $counter & 0xffffffff);
