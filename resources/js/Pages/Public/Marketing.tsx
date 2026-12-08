@@ -1,7 +1,8 @@
 import { Head } from '@inertiajs/react';
 import Brand from '../../Components/Brand';
 
-type Plan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; is_contact_sales: boolean };\ntype Props = { page: 'home' | 'about' | 'pricing' | 'contact' | 'terms' | 'privacy'; plans?: Plan[] };
+type Plan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; is_contact_sales: boolean };
+type Props = { page: 'home' | 'about' | 'pricing' | 'contact' | 'terms' | 'privacy'; plans?: Plan[] };
 
 const pageCopy: Record<Props['page'], { title: string; description: string }> = {
     home: { title: 'WhatsApp Business Automation, Built Around Your Business', description: 'Junction WA helps businesses answer customers, manage conversations and appointments, and hand over to staff when needed.' },
