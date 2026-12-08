@@ -7,6 +7,7 @@ class Tenant extends Model
 {
     use HasUuids;
     protected $fillable = ['name','business_type','slug','status','timezone','locale','settings'];
+    protected $hidden = ['settings'];
     protected function casts(): array { return ['settings' => 'array', 'is_internal' => 'boolean']; }
     protected static function booted(): void
     {
