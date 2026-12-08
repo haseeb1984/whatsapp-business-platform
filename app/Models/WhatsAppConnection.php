@@ -13,6 +13,8 @@ class WhatsAppConnection extends Model
 
     protected $table = 'whatsapp_connections';
 
+    protected $hidden = ['access_token'];
+
     protected $fillable = [
         'phone_number_id',
         'waba_id',
