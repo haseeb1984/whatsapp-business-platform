@@ -402,6 +402,13 @@ class PlatformDashboardTest extends TestCase
         ]);
         $user->forceFill(['email_verified_at' => now()])->save();
 
+        if (in_array(mb_strtolower($email), config('platform.admin_emails', []), true)) {
+            $user->forceFill([
+                'platform_mfa_secret' => app(\\App\\Support\\Security\\Totp::class)->generateSecret(),
+                'platform_mfa_enabled_at' => now(),
+            ])->save();
+        }
+
         return $user;
     }
 }
