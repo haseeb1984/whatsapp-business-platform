@@ -6,7 +6,7 @@ Options -Indexes
     RewriteEngine On
 
     # Reject direct browser requests to /public; internal rewrites below are allowed.
-    RewriteCond %{THE_REQUEST} \\s/+public(?:/|\\s) [NC]
+    RewriteCond %{THE_REQUEST} \s/+public(?:/|\s) [NC]
     RewriteRule ^public(?:/.*)?$ - [R=404,L]
 
     # Route the site root and all application paths into Laravel's public directory.
