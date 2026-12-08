@@ -18,6 +18,8 @@ class SchedulerConfigurationTest extends TestCase
             'appointments:dispatch-reminders',
             'messages:reconcile-stale-outbound',
             'messages:dispatch-pending',
+            'orders:dispatch-status-notifications',
+            'orders:reconcile-stale-status-notifications',
         ] as $command) {
             $event = $events->first(
                 fn ($scheduled): bool => str_contains((string) $scheduled->command, $command)
