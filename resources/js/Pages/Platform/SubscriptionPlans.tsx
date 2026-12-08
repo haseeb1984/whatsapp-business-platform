@@ -1,0 +1,49 @@
+import { Head, useForm, usePage } from '@inertiajs/react';
+
+type Plan = { id: string; name: string; slug: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; limits: Record<string, unknown>; is_active: boolean; is_public: boolean; is_contact_sales: boolean; sort_order: number };
+type Props = { plans: Plan[] };
+
+function PlanEditor({ plan }: { plan: Plan }) {
+    const form = useForm({
+        name: plan.name, description: plan.description || '', currency: plan.currency,
+        monthly_price: plan.monthly_price || '', yearly_price: plan.yearly_price || '',
+        features: plan.features.join('\\n'), limits: JSON.stringify(plan.limits || {}, null, 2),
+        is_active: plan.is_active, is_public: plan.is_public, is_contact_sales: plan.is_contact_sales, sort_order: plan.sort_order,
+    });
+    function save(event: React.FormEvent) {
+        event.preventDefault();
+        let limits: Record<string, unknown>;
+        try { limits = JSON.parse(form.data.limits); } catch { form.setError('limits', 'Limits must be valid JSON.'); return; }
+        form.transform(data => ({ ...data, monthly_price: data.monthly_price === '' ? null : data.monthly_price, yearly_price: data.yearly_price === '' ? null : data.yearly_price, features: data.features.split('\\n').map(x => x.trim()).filter(Boolean), limits }))
+            .put('/platform/subscription-plans/' + plan.id);
+    }
+    return <form onSubmit={save} className="rounded-xl border border-slate-700 bg-slate-900 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-lg font-semibold">{plan.name}</h2><span className="text-xs text-slate-400">{plan.slug}</span></div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-sm">Plan name<input value={form.data.name} onChange={e => form.setData('name', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" /></label>
+            <label className="text-sm">Currency<input maxLength={3} value={form.data.currency} onChange={e => form.setData('currency', e.target.value.toUpperCase())} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" /></label>
+            <label className="text-sm">Monthly price<input type="number" min="0" step="0.01" value={form.data.monthly_price} onChange={e => form.setData('monthly_price', e.target.value)} placeholder="Leave blank if unavailable" className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" /></label>
+            <label className="text-sm">Yearly price<input type="number" min="0" step="0.01" value={form.data.yearly_price} onChange={e => form.setData('yearly_price', e.target.value)} placeholder="Leave blank if unavailable" className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" /></label>
+            <label className="text-sm sm:col-span-2">Description<textarea rows={2} value={form.data.description} onChange={e => form.setData('description', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" /></label>
+            <label className="text-sm sm:col-span-2">Features (one per line)<textarea rows={5} value={form.data.features} onChange={e => form.setData('features', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" /></label>
+            <label className="text-sm sm:col-span-2">Plan limits (JSON)<textarea rows={4} value={form.data.limits} onChange={e => form.setData('limits', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2 font-mono text-xs" /></label>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-5 text-sm">
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.data.is_active} onChange={e => form.setData('is_active', e.target.checked)} /> Active</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.data.is_public} onChange={e => form.setData('is_public', e.target.checked)} /> Show publicly</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={form.data.is_contact_sales} onChange={e => form.setData('is_contact_sales', e.target.checked)} /> Contact sales</label>
+        </div>
+        <div className="mt-4 flex items-center justify-between gap-3"><label className="text-sm">Order<input type="number" min="0" value={form.data.sort_order} onChange={e => form.setData('sort_order', Number(e.target.value))} className="ml-2 w-20 rounded border border-slate-600 bg-slate-950 px-2 py-1" /></label><button disabled={form.processing} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save plan</button></div>
+        {Object.values(form.errors).length > 0 && <p className="mt-2 text-sm text-red-300">{Object.values(form.errors).join(' ')}</p>}
+    </form>;
+}
+
+export default function SubscriptionPlans() {
+    const { plans } = usePage<Props>().props;
+    return <main className="min-h-screen bg-slate-950 px-5 py-8 text-slate-100 sm:px-8"><Head title="Subscription plans" /><div className="mx-auto max-w-5xl">
+        <a href="/platform" className="text-sm text-emerald-300 hover:underline">← Platform operations</a>
+        <h1 className="mt-4 text-3xl font-bold">Product subscription plans</h1>
+        <p className="mt-2 text-sm text-slate-400">Configure public plan prices, features and usage limits. This is separate from one-time assisted onboarding fees. Price changes do not reprice existing subscriptions or invoices.</p>
+        <div className="mt-6 space-y-4">{plans.map(plan => <PlanEditor key={plan.id} plan={plan} />)}</div>
+    </div></main>;
+}
