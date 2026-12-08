@@ -42,7 +42,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 Route::get('/about', fn () => Inertia::render('Public/Marketing', ['page' => 'about']))->name('public.about');
-Route::get('/pricing', fn () => Inertia::render('Public/Marketing', ['page' => 'pricing']))->name('public.pricing');
+Route::get('/pricing', fn () => Inertia::render('Public/Marketing', ['page' => 'pricing', 'plans' => SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'is_contact_sales'])]))->name('public.pricing');
 Route::get('/contact', fn () => Inertia::render('Public/Marketing', ['page' => 'contact']))->name('public.contact');
 Route::get('/terms', fn () => Inertia::render('Public/Marketing', ['page' => 'terms']))->name('public.terms');
 Route::get('/privacy', fn () => Inertia::render('Public/Marketing', ['page' => 'privacy']))->name('public.privacy');
@@ -106,7 +106,7 @@ Route::middleware(['auth', EnsurePlatformMfa::class])->group(function (): void {
         Route::get('/platform', [PlatformDashboardController::class, 'index'])->name('platform.dashboard');
         Route::get('/platform/internal-workspace', [InternalWorkspaceController::class, 'index'])->name('platform.internal-workspace.index');
         Route::post('/platform/internal-workspace', [InternalWorkspaceController::class, 'store'])->middleware('throttle:3,60')->name('platform.internal-workspace.store');
-        Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');
+        Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');\n        Route::get('/platform/subscription-plans', [SubscriptionPlanController::class, 'index'])->name('platform.subscription-plans.index');\n        Route::post('/platform/subscription-plans', [SubscriptionPlanController::class, 'store'])->middleware('throttle:20,1')->name('platform.subscription-plans.store');\n        Route::put('/platform/subscription-plans/{plan}', [SubscriptionPlanController::class, 'update'])->middleware('throttle:20,1')->name('platform.subscription-plans.update');
         Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');
         Route::get('/platform/assisted-onboarding', [AssistedOnboardingAdminController::class, 'index'])->name('platform.assisted-onboarding.index');
         Route::get('/platform/support-access', [SupportAccessController::class, 'platformIndex'])->name('platform.support-access.index');
