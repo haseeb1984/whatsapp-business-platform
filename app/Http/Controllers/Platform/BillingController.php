@@ -150,7 +150,7 @@ class BillingController extends Controller
             if ($data['decision'] === 'approve') {
                 abort_unless(in_array($invoice->status, ['unpaid', 'overdue'], true), 409, 'This invoice is no longer payable.');
                 abort_unless(strtoupper($locked->currency) === strtoupper($invoice->currency), 422, 'Payment currency does not match invoice currency.');
-                abort_unless(bccomp((string) $locked->amount, (string) $invoice->total, 2) === 0, 422, 'Payment amount must exactly match the invoice total. Partial payments are not supported.');
+                abort_unless(number_format((float) $locked->amount, 2, '.', '') === number_format((float) $invoice->total, 2, '.', ''), 422, 'Payment amount must exactly match the invoice total. Partial payments are not supported.');
                 $invoice->update(['status' => 'paid', 'paid_at' => now()]);
 
                 if ($invoice->tenant_subscription_id) {
