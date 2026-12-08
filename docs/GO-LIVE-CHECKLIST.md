@@ -94,6 +94,8 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 ## 7. Application security and privacy
 
 - [ ] Confirm platform admin allowlist contains only verified intended accounts.
+- [ ] Verify every allowlisted platform administrator has completed TOTP enrollment; test that unverified sessions are challenged on all authenticated web routes.
+- [ ] Verify authenticator code replay is rejected, recovery codes are one-time, recovery codes are stored securely, and `APP_KEY` backup/restore preserves encrypted MFA secrets.
 - [ ] Verify tenant isolation for business admin and staff roles; include cross-tenant foreign-ID read/update/delete attempts.
 - [ ] Verify CSRF/session protections, rate limits, security headers and webhook signature validation.
 - [ ] Confirm audit logs do not store access tokens, message bodies unnecessarily, secrets, or full provider payloads.
