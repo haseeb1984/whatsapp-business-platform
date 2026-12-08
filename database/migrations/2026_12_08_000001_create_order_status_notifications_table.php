@@ -18,7 +18,8 @@ return new class extends Migration {
             $table->timestamps();
 
             $table->unique(['tenant_id', 'order_id', 'event'], 'order_status_notification_once');
-            $table->foreign('order_id')->references('id')->on('orders')->cascadeOnDelete();
+            $table->foreign(['tenant_id', 'order_id'])
+                ->references(['tenant_id', 'id'])->on('orders')->cascadeOnDelete();
             $table->index(['tenant_id', 'status']);
         });
 
