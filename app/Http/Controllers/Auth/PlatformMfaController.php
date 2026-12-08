@@ -1,18 +1,18 @@
 <?php
 
-namespace App\\Http\\Controllers\\Auth;
+namespace App\Http\Controllers\Auth;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\PlatformMfaRecoveryCode;
-use App\\Models\\User;
-use App\\Support\\Security\\Totp;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Hash;
-use Illuminate\\Validation\\ValidationException;
-use Inertia\\Inertia;
-use Inertia\\Response;
+use App\Http\Controllers\Controller;
+use App\Models\PlatformMfaRecoveryCode;
+use App\Models\User;
+use App\Support\Security\Totp;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class PlatformMfaController extends Controller
 {
@@ -43,7 +43,7 @@ class PlatformMfaController extends Controller
     public function confirmSetup(Request $request, Totp $totp): RedirectResponse
     {
         $validated = $request->validate([
-            'code' => ['required', 'string', 'regex:/^\\d{6}$/'],
+            'code' => ['required', 'string', 'regex:/^\d{6}$/'],
             'password' => ['required', 'string'],
         ]);
 
