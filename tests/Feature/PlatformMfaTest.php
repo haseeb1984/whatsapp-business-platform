@@ -136,11 +136,14 @@ class PlatformMfaTest extends TestCase
 
     private function createAdmin(array $attributes = []): User
     {
-        return User::query()->create(array_merge([
+        $user = User::query()->create(array_merge([
             'name' => 'Platform Admin',
             'email' => 'platform-admin@example.test',
             'password' => 'StrongPassword123',
-            'email_verified_at' => now(),
         ], $attributes));
+
+        $user->forceFill(['email_verified_at' => now()])->save();
+
+        return $user;
     }
 }
