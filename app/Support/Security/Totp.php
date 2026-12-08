@@ -2,14 +2,16 @@
 
 namespace App\\Support\\Security;
 
-use Illuminate\\Support\\Str;
-
 class Totp
 {
     private const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
     public function generateSecret(int $length = 32): string
     {
+        if ($length < 20 || $length > 64) {
+            throw new \\InvalidArgumentException('TOTP secret length must be between 20 and 64 bytes.');
+        }
+
         $bytes = random_bytes($length);
         $bits = '';
         foreach (str_split($bytes) as $byte) {
@@ -41,7 +43,7 @@ class Totp
 
     public function verify(string $secret, string $code, ?int $timestamp = null, int $window = 1): bool
     {
-        if (! preg_match('/^\\d{6}$/', $code) || $window < 0 || $window > 2) {
+        if (! preg_match('/^\\d{6}$/', $code) || $window < 0 || $window > 2 || strlen($this->decodeBase32($secret)) < 20) {
             return false;
         }
 
@@ -61,6 +63,10 @@ class Totp
     public function codeAtCounter(string $secret, int $counter): string
     {
         $key = $this->decodeBase32($secret);
+        if (strlen($key) < 20 || $counter < 0) {
+            throw new \\InvalidArgumentException('A valid TOTP secret and counter are required.');
+        }
+
         $message = pack('N2', ($counter >> 32) & 0xffffffff, $counter & 0xffffffff);
         $hash = hash_hmac('sha1', $message, $key, true);
         $offset = ord($hash[19]) & 0x0f;
