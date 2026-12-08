@@ -1,12 +1,12 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Models\\GoogleCalendarConnection;
-use App\\Models\\Tenant;
-use App\\Models\\WebhookEvent;
-use App\\Models\\WhatsAppConnection;
-use PHPUnit\\Framework\\TestCase;
+use App\Models\GoogleCalendarConnection;
+use App\Models\Tenant;
+use App\Models\WebhookEvent;
+use App\Models\WhatsAppConnection;
+use PHPUnit\Framework\TestCase;
 
 class IntegrationSecretsSerializationTest extends TestCase
 {
