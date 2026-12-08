@@ -73,6 +73,19 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+
+        $email = mb_strtolower((string) $request->user()->email);
+        if (in_array($email, config('platform.admin_emails', []), true)) {
+            $request->session()->forget('current_tenant_id');
+            if (! $request->user()->hasVerifiedEmail()) {
+                return redirect()->route('verification.notice');
+            }
+
+            return $request->user()->platform_mfa_enabled_at
+                ? redirect()->route('platform.mfa.challenge')
+                : redirect()->route('platform.mfa.setup');
+        }
+
         $memberships = $request->user()->tenants()->wherePivot('status', 'active')->where('tenants.status', 'active')->get();
 
         if ($memberships->count() === 1) {
