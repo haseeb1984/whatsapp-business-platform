@@ -17,7 +17,16 @@ class TenantOwnedBuilder extends Builder
             throw new LogicException('Bulk updates cannot change a tenant-owned record tenant_id.');
         }
 
+        $this->applyCurrentTenantConstraint();
+
         return parent::update($values);
+    }
+
+    public function delete()
+    {
+        $this->applyCurrentTenantConstraint();
+
+        return parent::delete();
     }
 
     /**
@@ -99,6 +108,18 @@ class TenantOwnedBuilder extends Builder
         }
 
         return $this->withTenantId($values, $tenantId);
+    }
+
+    private function applyCurrentTenantConstraint(): void
+    {
+        if (! app()->bound(TenantContext::class)) {
+            throw new LogicException('Tenant-owned bulk mutations require an explicit tenant context.');
+        }
+
+        $this->where(
+            $this->getModel()->qualifyColumn('tenant_id'),
+            app(TenantContext::class)->id(),
+        );
     }
 
     private function withTenantId(array $row, string $tenantId): array
