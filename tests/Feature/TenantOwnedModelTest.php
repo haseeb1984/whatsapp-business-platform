@@ -100,6 +100,17 @@ class TenantOwnedModelTest extends TestCase
     {
         $tenantOwnedModels = [
             \App\Models\Appointment::class,
+            \App\Models\CommerceOrderSession::class,
+            \App\Models\CommerceOrderSessionItem::class,
+            \App\Models\Order::class,
+            \App\Models\OrderItem::class,
+            \App\Models\OrderStatusNotification::class,
+            \App\Models\Product::class,
+            \App\Models\RestaurantReservation::class,
+            \App\Models\RestaurantReservationNotification::class,
+            \App\Models\RestaurantReservationSession::class,
+            \App\Models\RestaurantTable::class,
+
             \App\Models\AppointmentEvent::class,
             \App\Models\AppointmentReminder::class,
             \App\Models\AppointmentReschedule::class,
