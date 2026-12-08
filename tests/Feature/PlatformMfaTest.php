@@ -18,7 +18,7 @@ class PlatformMfaTest extends TestCase
     {
         parent::setUp();
 
-        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        config(['platform.admin_emails' => ['platform-admin@example.test', 'second-admin@example.test']]);
     }
 
     public function test_platform_admin_must_enroll_before_accessing_application_routes(): void
@@ -117,6 +117,37 @@ class PlatformMfaTest extends TestCase
             ->assertSessionHasErrors('code');
     }
 
+    public function test_unverified_platform_admin_must_verify_email_before_mfa_enrollment(): void
+    {
+        $admin = User::query()->create([
+            'name' => 'Unverified Admin',
+            'email' => 'platform-admin@example.test',
+            'password' => 'StrongPassword123',
+        ]);
+
+        $this->post('/login', [
+            'email' => $admin->email,
+            'password' => 'StrongPassword123',
+        ])->assertRedirect(route('verification.notice'));
+
+        $this->get(route('platform.mfa.setup'))->assertRedirect(route('verification.notice'));
+    }
+
+    public function test_mfa_session_verification_cannot_be_reused_for_another_platform_admin(): void
+    {
+        $firstAdmin = $this->createAdmin();
+        $secondAdmin = $this->createAdmin('second-admin@example.test');
+        $secondAdmin->forceFill([
+            'platform_mfa_secret' => app(Totp::class)->generateSecret(),
+            'platform_mfa_enabled_at' => now(),
+        ])->save();
+
+        $this->actingAs($secondAdmin)
+            ->withSession(['platform_mfa_verified_user_id' => (string) $firstAdmin->id])
+            ->get('/platform')
+            ->assertRedirect(route('platform.mfa.challenge'));
+    }
+
     public function test_non_platform_users_do_not_get_forced_into_platform_mfa(): void
     {
         $user = User::query()->create([
@@ -134,11 +165,11 @@ class PlatformMfaTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    private function createAdmin(array $attributes = []): User
+    private function createAdmin(string $email = 'platform-admin@example.test', array $attributes = []): User
     {
         $user = User::query()->create(array_merge([
             'name' => 'Platform Admin',
-            'email' => 'platform-admin@example.test',
+            'email' => $email,
             'password' => 'StrongPassword123',
         ], $attributes));
 
