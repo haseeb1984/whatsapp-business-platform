@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\PlatformMfaRecoveryCode;
+use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Security\Totp;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -115,6 +116,18 @@ class PlatformMfaTest extends TestCase
             ->from(route('platform.mfa.challenge'))
             ->post(route('platform.mfa.challenge.verify'), ['code' => $code])
             ->assertSessionHasErrors('code');
+    }
+
+    public function test_platform_admin_with_tenant_membership_still_needs_mfa_before_business_routes(): void
+    {
+        $admin = $this->createAdmin();
+        $tenant = Tenant::query()->create(['name' => 'Admin Workspace', 'slug' => 'admin-workspace']);
+        $tenant->users()->attach($admin->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $this->actingAs($admin)
+            ->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/dashboard')
+            ->assertRedirect(route('platform.mfa.setup'));
     }
 
     public function test_unverified_platform_admin_must_verify_email_before_mfa_enrollment(): void
