@@ -92,7 +92,7 @@ Route::middleware('auth')->group(function (): void {
         ->middleware('throttle:6,1')
         ->name('verification.send');
 
-    Route::get('/workspaces', [WorkspaceController::class, 'index'])->name('workspaces.index');
+    Route::get('/platform/mfa/setup', [PlatformMfaController::class, 'setup'])->name('platform.mfa.setup');\n    Route::post('/platform/mfa/setup', [PlatformMfaController::class, 'confirmSetup'])->middleware('throttle:5,1')->name('platform.mfa.setup.confirm');\n    Route::get('/platform/mfa/challenge', [PlatformMfaController::class, 'challenge'])->name('platform.mfa.challenge');\n    Route::post('/platform/mfa/challenge', [PlatformMfaController::class, 'verifyChallenge'])->middleware('throttle:5,1')->name('platform.mfa.challenge.verify');\n    Route::get('/platform/mfa/recovery-codes', [PlatformMfaController::class, 'recovery'])->name('platform.mfa.recovery');\n\n    Route::get('/workspaces', [WorkspaceController::class, 'index'])->name('workspaces.index');
     Route::post('/workspaces/switch', [WorkspaceController::class, 'switch'])->middleware('throttle:20,1')->name('workspaces.switch');
     Route::middleware(['verified', 'platform.admin', 'audit'])->group(function (): void {
         Route::get('/platform', [PlatformDashboardController::class, 'index'])->name('platform.dashboard');
