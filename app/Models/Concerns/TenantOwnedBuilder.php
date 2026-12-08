@@ -8,6 +8,24 @@ use LogicException;
 
 class TenantOwnedBuilder extends Builder
 {
+    public function withoutGlobalScope($scope)
+    {
+        if ($scope === 'tenant') {
+            throw new LogicException('The tenant ownership scope cannot be removed from tenant-owned queries.');
+        }
+
+        return parent::withoutGlobalScope($scope);
+    }
+
+    public function withoutGlobalScopes(?array $scopes = null)
+    {
+        if ($scopes === null || in_array('tenant', $scopes, true)) {
+            throw new LogicException('The tenant ownership scope cannot be removed from tenant-owned queries.');
+        }
+
+        return parent::withoutGlobalScopes($scopes);
+    }
+
     /**
      * Bulk Eloquent updates bypass model events, so block tenant reassignment here too.
      */
