@@ -1,9 +1,9 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Support\\Security\\Totp;
-use PHPUnit\\Framework\\TestCase;
+use App\Support\Security\Totp;
+use PHPUnit\Framework\TestCase;
 
 class TotpTest extends TestCase
 {
