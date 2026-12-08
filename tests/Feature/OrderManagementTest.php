@@ -415,7 +415,7 @@ class OrderManagementTest extends TestCase
             'currency' => 'PKR',
         ]));
 
-        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+        $this->expectException(\Illuminate\Database\QueryException::class);
 
         DB::table('order_status_notifications')->insert([
             'id' => (string) str()->uuid(),
