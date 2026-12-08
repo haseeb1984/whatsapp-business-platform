@@ -1,7 +1,7 @@
 import { Head } from '@inertiajs/react';
 import Brand from '../../Components/Brand';
 
-type Props = { page: 'home' | 'about' | 'pricing' | 'contact' | 'terms' | 'privacy' };
+type Plan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; is_contact_sales: boolean };\ntype Props = { page: 'home' | 'about' | 'pricing' | 'contact' | 'terms' | 'privacy'; plans?: Plan[] };
 
 const pageCopy: Record<Props['page'], { title: string; description: string }> = {
     home: { title: 'WhatsApp Business Automation, Built Around Your Business', description: 'Junction WA helps businesses answer customers, manage conversations and appointments, and hand over to staff when needed.' },
@@ -19,7 +19,7 @@ const links = [
     ['Contact', '/contact'],
 ];
 
-export default function Marketing({ page = 'home' }: Props) {
+export default function Marketing({ page = 'home', plans = [] }: Props) {
     const copy = pageCopy[page] ?? pageCopy.home;
 
     return (
@@ -93,7 +93,27 @@ export default function Marketing({ page = 'home' }: Props) {
 
                     {page === 'about' && <section className="mx-auto max-w-4xl px-5 py-20 sm:px-8"><p className="font-semibold uppercase tracking-wider text-emerald-700">About us</p><h1 className="mt-3 text-4xl font-extrabold">Technology that supports real business teams</h1><p className="mt-6 text-lg leading-8 text-slate-600">Junction WA is developed by Junction Systems to help businesses manage customer conversations through WhatsApp. It combines configurable workflows, business-approved knowledge, integrations and staff handover in one multi-tenant platform.</p><p className="mt-5 leading-7 text-slate-600">Our approach is provider-owned: each business connects and controls its own third-party accounts and usage. Junction Systems provides the platform and central onboarding experience.</p></section>}
 
-                    {page === 'pricing' && <section className="mx-auto max-w-5xl px-5 py-20 sm:px-8"><p className="font-semibold uppercase tracking-wider text-emerald-700">Pricing</p><h1 className="mt-3 text-4xl font-extrabold">Start free. Add help when you need it.</h1><div className="mt-10 grid gap-6 md:grid-cols-2"><article className="rounded-2xl border border-slate-200 p-7"><h2 className="text-2xl font-bold">Self-service</h2><p className="mt-3 text-4xl font-extrabold">Free</p><p className="mt-3 text-slate-600">Create a workspace and configure your own integrations.</p><a href="/register" className="mt-6 inline-flex rounded-lg bg-emerald-600 px-5 py-3 font-semibold text-white">Register free</a></article><article className="rounded-2xl border-2 border-emerald-600 p-7"><h2 className="text-2xl font-bold">Assisted onboarding</h2><p className="mt-3 text-2xl font-extrabold">One-time setup fee</p><p className="mt-3 text-slate-600">Optional help with workspace configuration and integration setup. Final package and fee are shown before you request assistance.</p><a href="/onboarding-pricing" className="mt-6 inline-flex rounded-lg border border-emerald-600 px-5 py-3 font-semibold text-emerald-800">View setup packages</a></article></div><p className="mt-8 text-sm leading-6 text-slate-500">WhatsApp/Meta, Groq, email and Google usage charges are separate and paid by your business to the relevant providers. No paid third-party service is activated by creating an account.</p></section>}
+                    {page === 'pricing' && <section className="mx-auto max-w-6xl px-5 py-20 sm:px-8">
+                        <p className="font-semibold uppercase tracking-wider text-emerald-700">Pricing</p>
+                        <h1 className="mt-3 text-4xl font-extrabold">Choose the plan that fits your business</h1>
+                        <p className="mt-4 max-w-3xl leading-7 text-slate-600">Product subscriptions are separate from optional one-time assisted onboarding. Third-party provider usage is paid directly by your business.</p>
+                        <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                            {plans.map(plan => <article key={plan.id} className="flex flex-col rounded-2xl border border-slate-200 p-7">
+                                <h2 className="text-2xl font-bold">{plan.name}</h2>
+                                {plan.description && <p className="mt-2 text-sm leading-6 text-slate-600">{plan.description}</p>}
+                                {plan.is_contact_sales ? <p className="mt-5 text-2xl font-extrabold">Contact sales</p> : <div className="mt-5 space-y-1">
+                                    {plan.monthly_price !== null && <p className="text-2xl font-extrabold">{plan.currency} {Number(plan.monthly_price).toLocaleString()} <span className="text-sm font-medium text-slate-500">/ month</span></p>}
+                                    {plan.yearly_price !== null && <p className="text-sm text-slate-600">{plan.currency} {Number(plan.yearly_price).toLocaleString()} / year</p>}
+                                    {plan.monthly_price === null && plan.yearly_price === null && <p className="text-xl font-bold">Pricing to be announced</p>}
+                                </div>}
+                                <ul className="mt-5 flex-1 space-y-2 text-sm text-slate-600">{(plan.features || []).map((feature, index) => <li key={index} className="flex gap-2"><span className="font-bold text-emerald-700">✓</span><span>{feature}</span></li>)}</ul>
+                                <a href="/register" className="mt-7 inline-flex justify-center rounded-lg bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700">{plan.is_contact_sales ? 'Contact sales' : 'Get started'}</a>
+                            </article>)}
+                            {plans.length === 0 && <article className="rounded-2xl border border-dashed border-slate-300 p-7 md:col-span-2 lg:col-span-3"><h2 className="text-xl font-bold">Subscription plans are being configured</h2><p className="mt-2 text-slate-600">Contact our team for current availability and pricing. You can still create a free account.</p><a href="/contact" className="mt-5 inline-flex rounded-lg bg-emerald-600 px-5 py-3 font-semibold text-white">Contact Junction Systems</a></article>}
+                        </div>
+                        <div className="mt-10 rounded-2xl bg-slate-50 p-7"><h2 className="text-xl font-bold">Optional assisted onboarding</h2><p className="mt-2 leading-7 text-slate-600">Need help configuring your workspace or integrations? Assisted onboarding is a separate one-time service and is never silently added to your subscription.</p><a href="/onboarding-pricing" className="mt-5 inline-flex rounded-lg border border-emerald-700 px-5 py-3 font-semibold text-emerald-800">View one-time setup packages</a></div>
+                        <p className="mt-8 text-sm leading-6 text-slate-500">WhatsApp/Meta, Groq, email and Google usage charges are separate and paid by your business directly to the relevant providers. No paid third-party service is activated by creating an account.</p>
+                    </section>}
 
                     {page === 'contact' && <section className="mx-auto max-w-3xl px-5 py-20 sm:px-8"><p className="font-semibold uppercase tracking-wider text-emerald-700">Contact</p><h1 className="mt-3 text-4xl font-extrabold">Let's discuss your workflow</h1><p className="mt-6 text-lg leading-8 text-slate-600">Tell Junction Systems about your business, WhatsApp setup or assisted onboarding needs. You can also create a free account and explore the platform.</p><div className="mt-8 flex flex-wrap gap-3"><a href="/assisted-onboarding" className="rounded-lg bg-emerald-600 px-5 py-3 font-semibold text-white">Request assisted onboarding</a><a href="/register" className="rounded-lg border border-slate-300 px-5 py-3 font-semibold">Create an account</a></div></section>}
 
