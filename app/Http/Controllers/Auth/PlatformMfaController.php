@@ -20,6 +20,9 @@ class PlatformMfaController extends Controller
     {
         $user = $request->user();
         abort_unless($this->isPlatformAdmin($user), 403);
+        if (! $user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice');
+        }
 
         if ($user->platform_mfa_enabled_at) {
             return redirect()->route('platform.mfa.challenge');
@@ -52,20 +55,22 @@ class PlatformMfaController extends Controller
         }
 
         $secret = $request->session()->get('platform_mfa_setup_secret');
-        if (! is_string($secret) || ! $totp->verify($secret, $validated['code'])) {
+        $counter = is_string($secret) ? $totp->matchingCounter($secret, $validated['code']) : null;
+        if (! is_string($secret) || $counter === null) {
             throw ValidationException::withMessages(['code' => 'The authenticator code is invalid or expired.']);
         }
 
         $codes = [];
-        DB::transaction(function () use ($request, $user, $secret, &$codes): void {
+        $enabled = DB::transaction(function () use ($user, $secret, $counter, &$codes): bool {
             $lockedUser = User::query()->lockForUpdate()->findOrFail($user->getKey());
             if ($lockedUser->platform_mfa_enabled_at) {
-                return;
+                return false;
             }
 
             $lockedUser->forceFill([
                 'platform_mfa_secret' => $secret,
                 'platform_mfa_enabled_at' => now(),
+                'platform_mfa_last_used_counter' => $counter,
             ])->save();
 
             $now = now();
@@ -79,7 +84,13 @@ class PlatformMfaController extends Controller
                     'updated_at' => $now,
                 ]);
             }
+
+            return true;
         });
+
+        if (! $enabled) {
+            throw ValidationException::withMessages(['code' => 'MFA enrollment has already been completed.']);
+        }
 
         $request->session()->forget('platform_mfa_setup_secret');
         $request->session()->put('platform_mfa_verified_user_id', (string) $user->getKey());
@@ -104,7 +115,23 @@ class PlatformMfaController extends Controller
         abort_unless($this->isPlatformAdmin($user) && $user->platform_mfa_enabled_at && $user->platform_mfa_secret, 403);
 
         $code = strtoupper(str_replace(['-', ' '], '', $validated['code']));
-        $valid = $totp->verify($user->platform_mfa_secret, $code);
+        $counter = $totp->matchingCounter($user->platform_mfa_secret, $code);
+        $valid = false;
+
+        if ($counter !== null) {
+            $valid = DB::transaction(function () use ($user, $counter): bool {
+                $lockedUser = User::query()->lockForUpdate()->findOrFail($user->getKey());
+                $lastUsedCounter = $lockedUser->platform_mfa_last_used_counter;
+
+                if ($lastUsedCounter !== null && $counter <= $lastUsedCounter) {
+                    return false;
+                }
+
+                $lockedUser->forceFill(['platform_mfa_last_used_counter' => $counter])->save();
+
+                return true;
+            });
+        }
 
         if (! $valid) {
             $hash = $this->recoveryCodeHash($code);
