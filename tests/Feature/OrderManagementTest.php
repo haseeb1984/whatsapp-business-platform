@@ -403,6 +403,31 @@ class OrderManagementTest extends TestCase
     }
 
 
+    public function test_database_rejects_order_notifications_linked_to_another_tenant_order(): void
+    {
+        [, $tenantA] = $this->workspace('orders-tenant-a@example.test');
+        [, $tenantB] = $this->workspace('orders-tenant-b@example.test');
+
+        $order = TenantContext::runForTenant($tenantA->id, fn () => Order::query()->create([
+            'order_number' => 'ORD-TENANT-FK-001',
+            'status' => 'confirmed',
+            'total_amount' => '100.00',
+            'currency' => 'PKR',
+        ]));
+
+        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+
+        DB::table('order_status_notifications')->insert([
+            'id' => (string) str()->uuid(),
+            'tenant_id' => $tenantB->id,
+            'order_id' => $order->id,
+            'event' => 'confirmed',
+            'status' => 'pending',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
     public function test_order_status_outbox_worker_claims_each_notification_only_once_and_persists_outcome(): void
     {
         [, $tenant] = $this->workspace('orders-outbox-once@example.test');
