@@ -39,6 +39,8 @@ use App\Http\Controllers\SmtpSettingsController;
 use App\Models\OnboardingPackage;
 use App\Models\SubscriptionPlan;
 use App\Http\Controllers\Platform\SubscriptionPlanController;
+use App\Http\Controllers\Platform\BillingController;
+use App\Http\Controllers\BillingPortalController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
@@ -110,6 +112,11 @@ Route::middleware(['auth', EnsurePlatformMfa::class])->group(function (): void {
         Route::post('/platform/internal-workspace', [InternalWorkspaceController::class, 'store'])->middleware('throttle:3,60')->name('platform.internal-workspace.store');
         Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');
         Route::get('/platform/subscription-plans', [SubscriptionPlanController::class, 'index'])->name('platform.subscription-plans.index');
+        Route::get('/platform/billing', [BillingController::class, 'index'])->name('platform.billing.index');
+        Route::post('/platform/billing/invoices', [BillingController::class, 'createInvoice'])->middleware('throttle:20,1')->name('platform.billing.invoices.store');
+        Route::post('/platform/billing/payment-methods', [BillingController::class, 'storeMethod'])->middleware('throttle:20,1')->name('platform.billing.methods.store');
+        Route::put('/platform/billing/payment-methods/{method}', [BillingController::class, 'updateMethod'])->middleware('throttle:20,1')->name('platform.billing.methods.update');
+        Route::post('/platform/billing/payments/{payment}/review', [BillingController::class, 'reviewPayment'])->middleware('throttle:30,1')->name('platform.billing.payments.review');
         Route::post('/platform/subscription-plans', [SubscriptionPlanController::class, 'store'])->middleware('throttle:20,1')->name('platform.subscription-plans.store');
         Route::put('/platform/subscription-plans/{plan}', [SubscriptionPlanController::class, 'update'])->middleware('throttle:20,1')->name('platform.subscription-plans.update');
         Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');
@@ -132,6 +139,8 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified'])->group(functio
 Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant'])->group(function (): void {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::middleware(['tenant.role:business_admin', 'audit'])->group(function (): void {
+        Route::get('/business/billing', [BillingPortalController::class, 'index'])->name('business.billing.index');
+        Route::post('/business/billing/invoices/{invoice}/payments', [BillingPortalController::class, 'submitPayment'])->middleware('throttle:10,60')->name('business.billing.payments.store');
         Route::get('/business/support-access', [SupportAccessController::class, 'tenantIndex'])->name('business.support-access.index');
         Route::post('/business/support-access', [SupportAccessController::class, 'requestAccess'])->middleware('throttle:5,60')->name('business.support-access.request');
         Route::post('/business/support-access/{grant}/revoke', [SupportAccessController::class, 'tenantRevoke'])->middleware('throttle:10,1')->name('business.support-access.revoke');
