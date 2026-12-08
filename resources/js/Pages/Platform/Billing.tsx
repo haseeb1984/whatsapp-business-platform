@@ -30,6 +30,15 @@ function InvoiceForm({ tenants, plans }: { tenants: Tenant[]; plans: Plan[] }) {
     </form>;
 }
 
+function PaymentReviewButtons({ paymentId }: { paymentId: string }) {
+    const approve = useForm({ decision: 'approve', review_note: '' });
+    const reject = useForm({ decision: 'reject', review_note: '' });
+    return <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={approve.processing} onClick={() => approve.post('/platform/billing/payments/' + paymentId + '/review')} className={buttonClass}>Approve payment</button>
+        <button type="button" disabled={reject.processing} onClick={() => reject.post('/platform/billing/payments/' + paymentId + '/review')} className="rounded-lg border border-rose-700 px-4 py-2 text-sm text-rose-300">Reject</button>
+    </div>;
+}
+
 function MethodForm() {
     const form = useForm({ name: '', type: 'bank_transfer', currency: 'PKR', account_title: '', account_reference: '', instructions: '', is_active: true, is_public: true, sort_order: 0 });
     function submit(e: React.FormEvent) { e.preventDefault(); form.post('/platform/billing/payment-methods', { onSuccess: () => form.reset() }); }
@@ -58,7 +67,7 @@ export default function PlatformBilling() {
         <div className="mt-7 grid gap-5 xl:grid-cols-2"><InvoiceForm tenants={tenants} plans={plans} /><MethodForm /></div>
         <section className="mt-8"><h2 className="mb-3 text-xl font-bold">Configured payment methods</h2><div className="grid gap-3 md:grid-cols-2">{methods.map(m => <article key={m.id} className="rounded-xl border border-slate-800 bg-slate-900 p-4"><div className="flex justify-between gap-3"><strong>{m.name}</strong><span className="text-xs text-slate-400">{m.currency} · {m.is_active ? 'Active' : 'Inactive'} · {m.is_public ? 'Public' : 'Private'}</span></div><p className="mt-1 text-sm">{m.account_title} · {m.account_reference}</p><p className="mt-2 whitespace-pre-line text-xs text-slate-400">{m.instructions}</p></article>)}{methods.length === 0 && <p className="text-sm text-slate-400">No payment methods configured yet.</p>}</div></section>
         <section className="mt-8"><h2 className="mb-3 text-xl font-bold">Payment proof review</h2><div className="space-y-3">{payments.map(p => <article key={p.id} className="rounded-xl border border-slate-800 bg-slate-900 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><strong>{p.tenant?.name ?? 'Business'} · {p.invoice?.invoice_number ?? 'Invoice'}</strong><p className="mt-1 text-sm text-slate-300">{p.currency} {Number(p.amount).toLocaleString()} · Ref: {p.transaction_reference}</p><p className="text-xs text-slate-500">{p.created_at} · {p.status}</p>{p.customer_note && <p className="mt-2 text-sm text-slate-400">Customer note: {p.customer_note}</p>}{p.receipt_path && <a className="mt-2 inline-block text-sm text-cyan-300 hover:underline" href={'/platform/billing/payments/' + p.id + '/receipt'}>View/download receipt</a>}</div>
-            {p.status === 'pending' && <div className="flex flex-wrap gap-2"><form method="post" action={'/platform/billing/payments/' + p.id + '/review'}><input type="hidden" name="_token" value={(document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content ?? ''} /><input type="hidden" name="decision" value="approve" /><button className={buttonClass}>Approve payment</button></form><form method="post" action={'/platform/billing/payments/' + p.id + '/review'}><input type="hidden" name="_token" value={(document.querySelector('meta[name="csrf-token"]') as HTMLMetaElement | null)?.content ?? ''} /><input type="hidden" name="decision" value="reject" /><button className="rounded-lg border border-rose-700 px-4 py-2 text-sm text-rose-300">Reject</button></form></div>}
+            {p.status === 'pending' && <PaymentReviewButtons paymentId={p.id} />}
         </div>{p.review_note && <p className="mt-2 text-xs text-slate-400">Review note: {p.review_note}</p>}</article>)}{payments.length === 0 && <p className="text-sm text-slate-400">No payment submissions yet.</p>}</div></section>
         <section className="mt-8"><h2 className="mb-3 text-xl font-bold">Recent invoices</h2><div className="overflow-x-auto rounded-xl border border-slate-800"><table className="w-full text-left text-sm"><thead className="bg-slate-900 text-slate-400"><tr><th className="p-3">Invoice</th><th className="p-3">Business</th><th className="p-3">Amount</th><th className="p-3">Due</th><th className="p-3">Status</th></tr></thead><tbody>{invoices.map(i => <tr key={i.id} className="border-t border-slate-800"><td className="p-3">{i.invoice_number}</td><td className="p-3">{i.tenant?.name}</td><td className="p-3">{i.currency} {Number(i.total).toLocaleString()}</td><td className="p-3">{i.due_at ?? '—'}</td><td className="p-3 uppercase">{i.status}</td></tr>)}</tbody></table></div></section>
     </div></main>;
