@@ -1,6 +1,5 @@
 <?php
 use App\Http\Middleware\HandleInertiaRequests;
-use App\Http\Middleware\EnsurePlatformMfa;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureBusinessType;
 use App\Http\Middleware\RecordAuditEvent;
@@ -19,9 +18,10 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
-        $middleware->web(append: [HandleInertiaRequests::class, EnsurePlatformMfa::class]);
+        $middleware->web(append: [HandleInertiaRequests::class]);
         $middleware->alias(['tenant' => ResolveTenant::class, 'tenant.role' => RequireTenantRole::class, 'platform.admin' => EnsurePlatformAdmin::class, 'business.type' => EnsureBusinessType::class, 'audit' => RecordAuditEvent::class]);
         $middleware->prependToPriorityList(\Illuminate\Routing\Middleware\SubstituteBindings::class, ResolveTenant::class);
+        $middleware->prependToPriorityList(ResolveTenant::class, EnsurePlatformMfa::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
