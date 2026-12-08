@@ -1,5 +1,6 @@
 <?php
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\EnsurePlatformMfa;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureBusinessType;
 use App\Http\Middleware\RecordAuditEvent;
