@@ -117,6 +117,7 @@ Route::middleware(['auth', EnsurePlatformMfa::class])->group(function (): void {
         Route::post('/platform/billing/payment-methods', [BillingController::class, 'storeMethod'])->middleware('throttle:20,1')->name('platform.billing.methods.store');
         Route::put('/platform/billing/payment-methods/{method}', [BillingController::class, 'updateMethod'])->middleware('throttle:20,1')->name('platform.billing.methods.update');
         Route::post('/platform/billing/payments/{payment}/review', [BillingController::class, 'reviewPayment'])->middleware('throttle:30,1')->name('platform.billing.payments.review');
+        Route::get('/platform/billing/payments/{payment}/receipt', [BillingController::class, 'downloadReceipt'])->name('platform.billing.payments.receipt');
         Route::post('/platform/subscription-plans', [SubscriptionPlanController::class, 'store'])->middleware('throttle:20,1')->name('platform.subscription-plans.store');
         Route::put('/platform/subscription-plans/{plan}', [SubscriptionPlanController::class, 'update'])->middleware('throttle:20,1')->name('platform.subscription-plans.update');
         Route::put('/platform/onboarding-packages/{package}', [OnboardingPackageController::class, 'update'])->middleware('throttle:20,1')->name('platform.onboarding-packages.update');
