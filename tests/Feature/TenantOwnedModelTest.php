@@ -55,6 +55,44 @@ class TenantOwnedModelTest extends TestCase
         TenantOwnedTestRecord::query()->whereKey($recordA->id)->update(['tenant_id' => $tenantB->id]);
     }
 
+    public function test_loaded_model_cannot_be_deleted_under_another_tenant_context(): void
+    {
+        $tenantA = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a']);
+        $tenantB = Tenant::query()->create(['name' => 'Tenant B', 'slug' => 'tenant-b']);
+
+        $this->setTenant($tenantA);
+        $recordA = TenantOwnedTestRecord::query()->create(['value' => 'A']);
+
+        $this->setTenant($tenantB);
+        try {
+            $recordA->delete();
+            $this->fail('A loaded model from another tenant must not be deletable.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('outside the active tenant context', $exception->getMessage());
+        }
+
+        $this->setTenant($tenantA);
+        $this->assertDatabaseHas('tenant_owned_test_records', ['id' => $recordA->id, 'tenant_id' => $tenantA->id]);
+    }
+
+    public function test_bulk_mutations_remain_tenant_bound_even_if_global_scopes_are_removed(): void
+    {
+        $tenantA = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a']);
+        $tenantB = Tenant::query()->create(['name' => 'Tenant B', 'slug' => 'tenant-b']);
+
+        $this->setTenant($tenantA);
+        $recordA = TenantOwnedTestRecord::query()->create(['value' => 'A']);
+        $this->setTenant($tenantB);
+        $recordB = TenantOwnedTestRecord::query()->create(['value' => 'B']);
+
+        $this->setTenant($tenantA);
+        $this->assertSame(0, TenantOwnedTestRecord::withoutGlobalScopes()->whereKey($recordB->id)->update(['value' => 'tampered']));
+        $this->assertSame(0, TenantOwnedTestRecord::withoutGlobalScopes()->whereKey($recordB->id)->delete());
+
+        $this->assertSame('B', DB::table('tenant_owned_test_records')->where('id', $recordB->id)->value('value'));
+        $this->assertSame('A', TenantOwnedTestRecord::query()->findOrFail($recordA->id)->value);
+    }
+
     public function test_it_assigns_the_context_tenant_and_rejects_tenant_id_tampering(): void
     {
         $tenantA = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a']);
