@@ -49,6 +49,9 @@ class PlatformMfaController extends Controller
 
         $user = $request->user();
         abort_unless($this->isPlatformAdmin($user), 403);
+        if (! $user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice');
+        }
 
         if (! Hash::check($validated['password'], $user->password)) {
             throw ValidationException::withMessages(['password' => 'The password is incorrect.']);
