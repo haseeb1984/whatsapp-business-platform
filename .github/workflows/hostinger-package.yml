@@ -100,7 +100,7 @@ jobs:
           test -f hostinger-package/public/index.php
           test -f hostinger-package/.env
           test ! -e hostinger-package/public/.env
-          grep -Fq 'RewriteCond %{THE_REQUEST} \\s/+public(?:/|\\s) [NC]' hostinger-package/.htaccess
+          grep -Fq 'RewriteCond %{THE_REQUEST} \s/+public(?:/|\s) [NC]' hostinger-package/.htaccess
           grep -Fq 'PGOPTIONS=endpoint=ep-silent-fire-bda4y7ca' hostinger-package/.env
           grep -q 'do not change it to public_html/public' hostinger-package/DEPLOYMENT-README.txt
 
