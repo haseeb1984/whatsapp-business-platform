@@ -8,6 +8,15 @@ use LogicException;
 
 class TenantOwnedBuilder extends Builder
 {
+    private bool $tenantConstraintApplied = false;
+
+    public function toBase()
+    {
+        $this->applyCurrentTenantConstraint();
+
+        return parent::toBase();
+    }
+
     public function withoutGlobalScope($scope)
     {
         if ($scope === 'tenant') {
@@ -130,6 +139,10 @@ class TenantOwnedBuilder extends Builder
 
     private function applyCurrentTenantConstraint(): void
     {
+        if ($this->tenantConstraintApplied) {
+            return;
+        }
+
         if (! app()->bound(TenantContext::class)) {
             throw new LogicException('Tenant-owned bulk mutations require an explicit tenant context.');
         }
@@ -138,6 +151,7 @@ class TenantOwnedBuilder extends Builder
             $this->getModel()->qualifyColumn('tenant_id'),
             app(TenantContext::class)->id(),
         );
+        $this->tenantConstraintApplied = true;
     }
 
     private function withTenantId(array $row, string $tenantId): array
