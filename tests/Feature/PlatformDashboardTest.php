@@ -46,7 +46,7 @@ class PlatformDashboardTest extends TestCase
             }
         });
 
-        $this->actingAs($admin)->get('/platform')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Platform/Dashboard')
@@ -84,7 +84,7 @@ class PlatformDashboardTest extends TestCase
             'failed_at' => now()->subHours(2),
         ]);
 
-        $this->actingAs($admin)->get('/platform')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('metrics.queue_pending', 1)
@@ -113,7 +113,7 @@ class PlatformDashboardTest extends TestCase
         Tenant::query()->create(['name' => 'Salon North', 'slug' => 'salon-north', 'status' => 'active']);
         Tenant::query()->create(['name' => 'Clinic South', 'slug' => 'clinic-south', 'status' => 'suspended']);
 
-        $this->actingAs($admin)->get('/platform?q=salon&status=active')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform?q=salon&status=active')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('filters.q', 'salon')
@@ -122,7 +122,7 @@ class PlatformDashboardTest extends TestCase
                 ->where('tenants.data.0.name', 'Salon North')
             );
 
-        $this->actingAs($admin)->get('/platform/tenants/export?q=salon')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform/tenants/export?q=salon')
             ->assertOk()
             ->assertHeader('content-type', 'text/csv; charset=UTF-8')
             ->assertDownload();
@@ -140,7 +140,7 @@ class PlatformDashboardTest extends TestCase
             'timezone' => '+cmd|/C calc',
         ]);
 
-        $response = $this->actingAs($admin)->get('/platform/tenants/export');
+        $response = $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform/tenants/export');
 
         $response->assertOk();
         $csv = $response->streamedContent();
@@ -186,7 +186,7 @@ class PlatformDashboardTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->actingAs($admin)->get('/platform')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('metrics.whatsapp_pending', 1)
@@ -278,7 +278,7 @@ class PlatformDashboardTest extends TestCase
             ],
         ]);
 
-        $this->actingAs($admin)->get('/platform')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('metrics.ai_attempts_last_30_days', 3)
@@ -375,7 +375,7 @@ class PlatformDashboardTest extends TestCase
         }
         DB::table('failed_jobs')->insert($failedJobs);
 
-        $this->actingAs($admin)->get('/platform')
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->get('/platform')
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('metrics.ai_provider_attempts_7d', 10)
