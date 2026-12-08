@@ -102,9 +102,18 @@ class PlatformMfaController extends Controller
         return redirect()->route('platform.mfa.recovery')->with('recoveryCodes', $codes);
     }
 
-    public function challenge(Request $request): Response
+    public function challenge(Request $request): Response|RedirectResponse
     {
-        abort_unless($this->isPlatformAdmin($request->user()), 403);
+        $user = $request->user();
+        abort_unless($this->isPlatformAdmin($user), 403);
+
+        if (! $user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice');
+        }
+
+        if (! $user->platform_mfa_enabled_at || ! $user->platform_mfa_secret) {
+            return redirect()->route('platform.mfa.setup');
+        }
 
         return Inertia::render('Auth/PlatformMfaChallenge');
     }
