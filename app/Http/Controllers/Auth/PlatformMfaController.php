@@ -125,7 +125,11 @@ class PlatformMfaController extends Controller
         ]);
 
         $user = $request->user();
-        abort_unless($this->isPlatformAdmin($user) && $user->platform_mfa_enabled_at && $user->platform_mfa_secret, 403);
+        abort_unless($this->isPlatformAdmin($user), 403);
+        if (! $user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice');
+        }
+        abort_unless($user->platform_mfa_enabled_at && $user->platform_mfa_secret, 403);
 
         $code = strtoupper(str_replace(['-', ' '], '', $validated['code']));
         $counter = $totp->matchingCounter($user->platform_mfa_secret, $code);
@@ -176,9 +180,17 @@ class PlatformMfaController extends Controller
         return redirect()->intended(route('platform.dashboard'));
     }
 
-    public function recovery(Request $request): Response
+    public function recovery(Request $request): Response|RedirectResponse
     {
-        abort_unless($this->isPlatformAdmin($request->user()), 403);
+        $user = $request->user();
+        abort_unless($this->isPlatformAdmin($user), 403);
+
+        if (! $user->hasVerifiedEmail()) {
+            return redirect()->route('verification.notice');
+        }
+
+        abort_unless($user->platform_mfa_enabled_at && $user->platform_mfa_secret, 403);
+        abort_unless((string) $request->session()->get('platform_mfa_verified_user_id') === (string) $user->getKey(), 403);
 
         return Inertia::render('Auth/PlatformMfaRecoveryCodes', [
             'codes' => $request->session()->get('recoveryCodes', []),
