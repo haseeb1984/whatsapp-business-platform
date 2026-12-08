@@ -152,7 +152,7 @@ class WhatsAppConnectionController extends Controller
                 ProcessMetaWebhookEvent::dispatch($webhookId);
             }
         } catch (QueryException $exception) {
-            if (WhatsAppConnection::withoutGlobalScopes()->where('phone_number_id', $validated['phone_number_id'])->exists()) {
+            if (DB::table('whatsapp_connections')->where('phone_number_id', $validated['phone_number_id'])->exists()) {
                 throw ValidationException::withMessages([
                     'phone_number_id' => 'This WhatsApp phone number is already connected to another workspace.',
                 ]);
