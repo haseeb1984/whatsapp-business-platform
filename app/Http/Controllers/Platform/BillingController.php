@@ -1,0 +1,130 @@
+<?php
+
+namespace App\Http\Controllers\Platform;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditEvent;
+use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
+use App\Models\BillingPaymentMethod;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Models\SubscriptionPlan;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class BillingController extends Controller
+{
+    public function index(): Response
+    {
+        return Inertia::render('Platform/Billing', [
+            'tenants' => Tenant::query()->where('is_internal', false)->orderBy('name')->get(['id', 'name']),
+            'plans' => SubscriptionPlan::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'currency', 'monthly_price', 'yearly_price']),
+            'methods' => BillingPaymentMethod::query()->orderBy('sort_order')->get(),
+            'invoices' => BillingInvoice::query()->with('tenant:id,name')->latest()->limit(100)->get(),
+            'payments' => BillingPayment::query()->with(['tenant:id,name', 'invoice:id,invoice_number,total,currency'])->latest()->limit(100)->get(),
+        ]);
+    }
+
+    public function createInvoice(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'tenant_id' => ['required', 'uuid', 'exists:tenants,id'],
+            'plan_id' => ['nullable', 'uuid', 'exists:subscription_plans,id'],
+            'billing_cycle' => ['nullable', 'in:monthly,yearly'],
+            'currency' => ['required', 'string', 'size:3', 'alpha'],
+            'due_at' => ['nullable', 'date', 'after_or_equal:today'],
+            'onboarding_fee' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
+            'onboarding_description' => ['nullable', 'string', 'max:180'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+        $tenant = Tenant::query()->whereKey($data['tenant_id'])->where('is_internal', false)->firstOrFail();
+        $items = [];
+        $subscription = null;
+        if (!empty($data['plan_id'])) {
+            $plan = SubscriptionPlan::query()->whereKey($data['plan_id'])->where('is_active', true)->firstOrFail();
+            $cycle = $data['billing_cycle'] ?? 'monthly';
+            $price = $cycle === 'yearly' ? $plan->yearly_price : $plan->monthly_price;
+            abort_if($price === null, 422, 'The selected plan does not have a price for this billing cycle.');
+            abort_unless($plan->currency === strtoupper($data['currency']), 422, 'Invoice currency must match the selected plan currency.');
+            $items[] = ['type' => 'subscription', 'description' => $plan->name.' subscription ('.$cycle.')', 'quantity' => 1, 'unit_price' => (float) $price, 'total' => (float) $price];
+            $subscription = TenantSubscription::query()->create([
+                'tenant_id' => $tenant->id, 'subscription_plan_id' => $plan->id, 'billing_cycle' => $cycle,
+                'status' => 'pending', 'currency' => $plan->currency, 'unit_price' => $price,
+                'plan_snapshot' => ['name' => $plan->name, 'features' => $plan->features, 'limits' => $plan->limits],
+            ]);
+        }
+        if (($data['onboarding_fee'] ?? 0) > 0) {
+            $fee = (float) $data['onboarding_fee'];
+            $items[] = ['type' => 'onboarding', 'description' => $data['onboarding_description'] ?: 'Assisted onboarding · one-time', 'quantity' => 1, 'unit_price' => $fee, 'total' => $fee];
+        }
+        abort_if(count($items) === 0, 422, 'Add a subscription plan or a one-time onboarding fee.');
+        $subtotal = array_sum(array_column($items, 'total'));
+        $invoice = DB::transaction(fn () => BillingInvoice::query()->create([
+            'tenant_id' => $tenant->id, 'tenant_subscription_id' => $subscription?->id,
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-'.Str::upper(Str::random(6)),
+            'status' => 'unpaid', 'currency' => strtoupper($data['currency']), 'subtotal' => $subtotal,
+            'discount_total' => 0, 'total' => $subtotal, 'line_items' => $items,
+            'issued_at' => today(), 'due_at' => $data['due_at'] ?? today()->addDays(7), 'notes' => $data['notes'] ?? null,
+        ]));
+        $this->audit($request, 'billing.invoice.created', $invoice, ['tenant_id' => $tenant->id, 'total' => $subtotal, 'line_items' => $items]);
+        return back()->with('success', 'Invoice '.$invoice->invoice_number.' created.');
+    }
+
+    public function storeMethod(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'], 'type' => ['required', 'in:bank_transfer,easypaisa,jazzcash,payoneer,other'],
+            'currency' => ['required', 'string', 'size:3', 'alpha'], 'account_title' => ['nullable', 'string', 'max:160'],
+            'account_reference' => ['nullable', 'string', 'max:180'], 'instructions' => ['nullable', 'string', 'max:2000'],
+            'is_active' => ['required', 'boolean'], 'is_public' => ['required', 'boolean'], 'sort_order' => ['required', 'integer', 'min:0', 'max:10000'],
+        ]);
+        $method = BillingPaymentMethod::query()->create([...$data, 'currency' => strtoupper($data['currency'])]);
+        $this->audit($request, 'billing.payment_method.created', $method, ['name' => $method->name, 'type' => $method->type]);
+        return back()->with('success', 'Payment method saved.');
+    }
+
+    public function updateMethod(Request $request, BillingPaymentMethod $method): RedirectResponse
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'], 'type' => ['required', 'in:bank_transfer,easypaisa,jazzcash,payoneer,other'],
+            'currency' => ['required', 'string', 'size:3', 'alpha'], 'account_title' => ['nullable', 'string', 'max:160'],
+            'account_reference' => ['nullable', 'string', 'max:180'], 'instructions' => ['nullable', 'string', 'max:2000'],
+            'is_active' => ['required', 'boolean'], 'is_public' => ['required', 'boolean'], 'sort_order' => ['required', 'integer', 'min:0', 'max:10000'],
+        ]);
+        $method->update([...$data, 'currency' => strtoupper($data['currency'])]);
+        $this->audit($request, 'billing.payment_method.updated', $method, ['name' => $method->name]);
+        return back()->with('success', 'Payment method updated.');
+    }
+
+    public function reviewPayment(Request $request, BillingPayment $payment): RedirectResponse
+    {
+        $data = $request->validate(['decision' => ['required', 'in:approve,reject'], 'review_note' => ['nullable', 'string', 'max:1000']]);
+        DB::transaction(function () use ($request, $payment, $data): void {
+            $locked = BillingPayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
+            abort_unless($locked->status === 'pending', 409, 'This payment has already been reviewed.');
+            $invoice = BillingInvoice::query()->whereKey($locked->billing_invoice_id)->lockForUpdate()->firstOrFail();
+            $locked->update(['status' => $data['decision'] === 'approve' ? 'approved' : 'rejected', 'reviewed_by' => $request->user()->id, 'reviewed_at' => now(), 'review_note' => $data['review_note'] ?? null]);
+            if ($data['decision'] === 'approve') {
+                $invoice->update(['status' => 'paid', 'paid_at' => now()]);
+                if ($invoice->tenant_subscription_id) {
+                    $subscription = TenantSubscription::query()->whereKey($invoice->tenant_subscription_id)->lockForUpdate()->firstOrFail();
+                    $start = now();
+                    $end = $subscription->billing_cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth();
+                    $subscription->update(['status' => 'active', 'starts_at' => $start, 'ends_at' => $end, 'next_billing_at' => $end]);
+                }
+            }
+            $this->audit($request, 'billing.payment.'.$data['decision'].'d', $locked, ['invoice_id' => $invoice->id, 'amount' => $locked->amount, 'review_note' => $data['review_note'] ?? null]);
+        });
+        return back()->with('success', 'Payment '.$data['decision'].'d.');
+    }
+
+    private function audit(Request $request, string $event, object $subject, array $metadata): void
+    {
+        AuditEvent::query()->create(['tenant_id' => null, 'actor_user_id' => $request->user()?->getAuthIdentifier(), 'event' => $event, 'subject_type' => class_basename($subject), 'subject_id' => (string) $subject->getKey(), 'ip_address' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 1000), 'metadata' => $metadata, 'created_at' => now()]);
+    }
+}
