@@ -8,6 +8,8 @@ return [
             'database' => env('DB_DATABASE', 'whatsapp_business'), 'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''), 'charset' => 'utf8', 'prefix' => '',
             'prefix_indexes' => true, 'search_path' => 'public', 'sslmode' => env('DB_SSLMODE', 'require'),
+            // Neon SNI fallback for hosts whose libpq/PDO build does not send TLS SNI.
+            'server_options' => array_filter(['endpoint' => env('DB_ENDPOINT')]),
         ],
         'sqlite' => [
             'driver' => 'sqlite', 'url' => env('DB_URL'),
