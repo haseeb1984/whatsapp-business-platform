@@ -20,9 +20,7 @@ class Totp
 
         $secret = '';
         foreach (str_split($bits, 5) as $chunk) {
-            if (strlen($chunk) === 5) {
-                $secret .= self::BASE32_ALPHABET[bindec($chunk)];
-            }
+            $secret .= self::BASE32_ALPHABET[bindec(str_pad($chunk, 5, '0', STR_PAD_RIGHT))];
         }
 
         return $secret;
