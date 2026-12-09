@@ -153,6 +153,24 @@ class BillingController extends Controller
                 abort_unless(number_format((float) $locked->amount, 2, '.', '') === number_format((float) $invoice->total, 2, '.', ''), 422, 'Payment amount must exactly match the invoice total. Partial payments are not supported.');
                 $invoice->update(['status' => 'paid', 'paid_at' => now()]);
 
+                foreach ($invoice->line_items ?? [] as $lineItem) {
+                    if (($lineItem['type'] ?? null) !== 'onboarding' || empty($lineItem['onboarding_request_id'])) {
+                        continue;
+                    }
+
+                    $onboardingRequest = AssistedOnboardingRequest::query()
+                        ->whereKey($lineItem['onboarding_request_id'])
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($onboardingRequest) {
+                        $onboardingRequest->update([
+                            'payment_status' => 'paid',
+                            'status' => $onboardingRequest->status === 'requested' ? 'reviewing' : $onboardingRequest->status,
+                        ]);
+                    }
+                }
+
                 if ($invoice->tenant_subscription_id) {
                     $subscription = TenantSubscription::query()->whereKey($invoice->tenant_subscription_id)->lockForUpdate()->firstOrFail();
                     $start = now();
