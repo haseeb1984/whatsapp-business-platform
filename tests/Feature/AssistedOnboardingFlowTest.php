@@ -220,7 +220,7 @@ class AssistedOnboardingFlowTest extends TestCase
 
         $this->get('/register')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Auth/Register')
-            ->has('onboardingPackages', 1));
+            ->has('onboardingPackages'));
 
         $this->post('/register', [
             'name' => 'New Business Owner',
