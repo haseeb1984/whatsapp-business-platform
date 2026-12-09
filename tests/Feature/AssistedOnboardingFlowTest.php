@@ -231,6 +231,8 @@ class AssistedOnboardingFlowTest extends TestCase
             'password' => 'StrongPassword123',
             'password_confirmation' => 'StrongPassword123',
             'onboarding_package_id' => $package->id,
+            'phone' => '+923001234567',
+            'consent_to_contact' => true,
         ])->assertRedirect(route('verification.notice'));
 
         $tenant = Tenant::query()->where('slug', 'new-example-business')->firstOrFail();
@@ -242,6 +244,10 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('onboarding', $invoice->line_items[0]['type']);
         $this->assertSame($package->id, $invoice->line_items[0]['package_id']);
         $this->assertSame('Standard', $invoice->line_items[0]['package_name_snapshot']);
+        $onboardingRequest = AssistedOnboardingRequest::query()->where('email', 'new-owner@example.test')->firstOrFail();
+        $this->assertSame($onboardingRequest->id, $invoice->line_items[0]['onboarding_request_id']);
+        $this->assertSame('pending', $onboardingRequest->payment_status);
+        $this->assertSame('+923001234567', $onboardingRequest->phone);
         $this->assertDatabaseHas('audit_events', [
             'tenant_id' => $tenant->id,
             'event' => 'tenant.assisted_onboarding.invoice_created',
