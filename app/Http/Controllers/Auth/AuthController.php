@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\AuditEvent;
+use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
 use App\Models\OnboardingPackage;
 use App\Models\User;
@@ -109,6 +110,7 @@ class AuthController extends Controller
             'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic'])],
             'timezone' => ['required', 'timezone'],
             'onboarding_package_id' => ['nullable', 'uuid', Rule::exists('onboarding_packages', 'id')->where('is_active', true)],
+            'phone' => ['required_with:onboarding_package_id', 'nullable', 'string', 'max:40'],
             'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()],
         ]);
 
@@ -138,6 +140,21 @@ class AuthController extends Controller
 
             if (! empty($validated['onboarding_package_id'])) {
                 $package = OnboardingPackage::query()->whereKey($validated['onboarding_package_id'])->where('is_active', true)->lockForUpdate()->firstOrFail();
+                $onboardingRequest = AssistedOnboardingRequest::query()->create([
+                    'onboarding_package_id' => $package->id,
+                    'package_name_snapshot' => $package->name,
+                    'setup_fee_snapshot' => $package->price,
+                    'currency_snapshot' => strtoupper($package->currency),
+                    'contact_name' => $user->name,
+                    'business_name' => $tenant->name,
+                    'email' => $user->email,
+                    'phone' => $validated['phone'],
+                    'business_type' => $tenant->business_type,
+                    'requirements' => 'Created during workspace registration. Customer requested assisted onboarding.',
+                    'consent_to_contact' => true,
+                    'status' => 'requested',
+                    'payment_status' => 'pending',
+                ]);
                 $price = (float) $package->price;
                 $invoice = BillingInvoice::query()->create([
                     'tenant_id' => $tenant->id,
@@ -151,6 +168,7 @@ class AuthController extends Controller
                     'line_items' => [[
                         'type' => 'onboarding',
                         'package_id' => $package->id,
+                        'onboarding_request_id' => $onboardingRequest->id,
                         'package_name_snapshot' => $package->name,
                         'description' => $package->name.' · Assisted onboarding (one-time)',
                         'quantity' => 1,
@@ -170,7 +188,7 @@ class AuthController extends Controller
                     'subject_id' => $invoice->id,
                     'ip_address' => $request->ip(),
                     'user_agent' => substr((string) $request->userAgent(), 0, 1000),
-                    'metadata' => ['package_id' => $package->id, 'package_name' => $package->name, 'amount' => $price, 'currency' => strtoupper($package->currency), 'source' => 'registration'],
+                    'metadata' => ['package_id' => $package->id, 'onboarding_request_id' => $onboardingRequest->id, 'package_name' => $package->name, 'amount' => $price, 'currency' => strtoupper($package->currency), 'source' => 'registration'],
                     'created_at' => now(),
                 ]);
             }
