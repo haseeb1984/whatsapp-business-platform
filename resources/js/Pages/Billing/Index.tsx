@@ -3,7 +3,7 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 type PaymentMethod = { id: string; name: string; type: string; currency: string; account_title: string | null; account_reference: string | null; instructions: string | null };
 type Payment = { id: string; status: string; transaction_reference: string; created_at: string };
 type Invoice = { id: string; invoice_number: string; status: string; currency: string; total: string; issued_at: string; due_at: string | null; line_items: { type: string; description: string; quantity: number; unit_price: number; total: number }[]; payments: Payment[] };
-type Props = { invoices: Invoice[]; methods: PaymentMethod[] };
+type OnboardingPackage = { id: string; name: string; description: string | null; price: string; currency: string; features: string[] };\ntype Props = { invoices: Invoice[]; methods: PaymentMethod[]; onboardingPackages: OnboardingPackage[]; purchasedPackageIds: string[] };
 
 function PaymentSubmission({ invoice, methods }: { invoice: Invoice; methods: PaymentMethod[] }) {
     const form = useForm<{ billing_payment_method_id: string; transaction_reference: string; receipt: File | null; customer_note: string }>({ billing_payment_method_id: '', transaction_reference: '', receipt: null, customer_note: '' });
@@ -26,12 +26,32 @@ function PaymentSubmission({ invoice, methods }: { invoice: Invoice; methods: Pa
     </form>;
 }
 
-export default function BillingIndex() {
-    const { invoices, methods } = usePage<Props>().props;
+
+function OnboardingPackagePurchase({ item }: { item: OnboardingPackage }) {
+    const form = useForm({ package_id: item.id });
+    function submit(event: React.FormEvent) {
+        event.preventDefault();
+        form.post('/business/billing/assisted-onboarding', { onSuccess: () => form.reset() });
+    }
+    return <article className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+        <h3 className="font-semibold">{item.name}</h3>
+        {item.description && <p className="mt-2 text-sm text-slate-400">{item.description}</p>}
+        <p className="mt-4 text-xl font-bold">{item.currency} {Number(item.price).toLocaleString()}</p>
+        <p className="text-xs text-slate-400">One-time only · Separate from subscription renewal</p>
+        {item.features?.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-300">{item.features.map((feature, index) => <li key={index}>{feature}</li>)}</ul>}
+        <form onSubmit={submit}>
+            <button disabled={form.processing} className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Purchase one-time setup</button>
+            {Object.values(form.errors).length > 0 && <p className="mt-2 text-sm text-rose-300">{Object.values(form.errors).join(' ')}</p>}
+        </form>
+    </article>;
+}
+\nexport default function BillingIndex() {
+    const { invoices, methods, onboardingPackages } = usePage<Props>().props;
     return <main className="min-h-screen bg-slate-950 px-5 py-8 text-slate-100 sm:px-8"><Head title="Billing & invoices" /><div className="mx-auto max-w-5xl">
         <a href="/dashboard" className="text-sm text-emerald-300 hover:underline">← Business dashboard</a>
         <h1 className="mt-4 text-3xl font-bold">Billing & invoices</h1>
         <p className="mt-2 text-sm text-slate-400">View invoices, pay Junction WA subscription or one-time onboarding fees, and submit payment proof. Your third-party provider bills remain separate.</p>
+        {onboardingPackages.length > 0 && <section className="mt-8"><h2 className="text-xl font-bold">Optional assisted onboarding</h2><p className="mt-2 text-sm text-slate-400">Choose a package whenever you need setup help. This creates a separate one-time invoice; it does not change your subscription or its renewal amount.</p><div className="mt-4 grid gap-4 md:grid-cols-2">{onboardingPackages.map(item => <OnboardingPackagePurchase key={item.id} item={item} />)}</div></section>}
         <div className="mt-6 space-y-5">{invoices.map(invoice => <article key={invoice.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{invoice.invoice_number}</h2><p className="mt-1 text-xs text-slate-400">Issued {invoice.issued_at} · Due {invoice.due_at || '—'}</p></div><span className="rounded-full border border-slate-700 px-3 py-1 text-xs uppercase">{invoice.status}</span></div>
             <div className="mt-4 divide-y divide-slate-800">{(invoice.line_items || []).map((item, i) => <div key={i} className="flex justify-between gap-3 py-3 text-sm"><div><p className="font-medium">{item.description}</p><p className="text-xs text-slate-500">{item.type === 'onboarding' ? 'One-time onboarding' : 'Subscription'} · Qty {item.quantity}</p></div><p className="whitespace-nowrap tabular-nums">{invoice.currency} {Number(item.total).toLocaleString()}</p></div>)}</div>
