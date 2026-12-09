@@ -110,10 +110,16 @@ class AuthController extends Controller
             'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic'])],
             'timezone' => ['required', 'timezone'],
             'onboarding_package_id' => ['nullable', 'uuid', Rule::exists('onboarding_packages', 'id')->where('is_active', true)],
-            'phone' => ['required_with:onboarding_package_id', 'nullable', 'string', 'max:40'],
-            'consent_to_contact' => ['required_with:onboarding_package_id', 'accepted'],
             'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()],
         ]);
+
+        if (! empty($validated['onboarding_package_id'])) {
+            $contact = $request->validate([
+                'phone' => ['required', 'string', 'max:40'],
+                'consent_to_contact' => ['accepted'],
+            ]);
+            $validated['phone'] = $contact['phone'];
+        }
 
         [$user, $tenant] = DB::transaction(function () use ($validated, $request): array {
             $user = User::query()->create([
