@@ -3,7 +3,8 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 type PaymentMethod = { id: string; name: string; type: string; currency: string; account_title: string | null; account_reference: string | null; instructions: string | null };
 type Payment = { id: string; status: string; transaction_reference: string; created_at: string };
 type Invoice = { id: string; invoice_number: string; status: string; currency: string; total: string; issued_at: string; due_at: string | null; line_items: { type: string; description: string; quantity: number; unit_price: number; total: number }[]; payments: Payment[] };
-type OnboardingPackage = { id: string; name: string; description: string | null; price: string; currency: string; features: string[] };\ntype Props = { invoices: Invoice[]; methods: PaymentMethod[]; onboardingPackages: OnboardingPackage[]; purchasedPackageIds: string[] };
+type OnboardingPackage = { id: string; name: string; description: string | null; price: string; currency: string; features: string[] };
+type Props = { invoices: Invoice[]; methods: PaymentMethod[]; onboardingPackages: OnboardingPackage[]; purchasedPackageIds: string[] };
 
 function PaymentSubmission({ invoice, methods }: { invoice: Invoice; methods: PaymentMethod[] }) {
     const form = useForm<{ billing_payment_method_id: string; transaction_reference: string; receipt: File | null; customer_note: string }>({ billing_payment_method_id: '', transaction_reference: '', receipt: null, customer_note: '' });
