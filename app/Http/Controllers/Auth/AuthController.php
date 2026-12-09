@@ -111,6 +111,7 @@ class AuthController extends Controller
             'timezone' => ['required', 'timezone'],
             'onboarding_package_id' => ['nullable', 'uuid', Rule::exists('onboarding_packages', 'id')->where('is_active', true)],
             'phone' => ['required_with:onboarding_package_id', 'nullable', 'string', 'max:40'],
+            'consent_to_contact' => ['required_with:onboarding_package_id', 'accepted'],
             'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()],
         ]);
 
