@@ -209,6 +209,43 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame(1, AuditEvent::query()->where('event', 'platform.onboarding_package.updated')->count());
     }
 
+
+    public function test_registration_can_create_a_separate_one_time_onboarding_invoice(): void
+    {
+        Notification::fake();
+        $package = $this->package('standard');
+
+        $this->get('/register')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Auth/Register')
+            ->has('onboardingPackages', 1));
+
+        $this->post('/register', [
+            'name' => 'New Business Owner',
+            'email' => 'new-owner@example.test',
+            'business_name' => 'New Example Business',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'password' => 'StrongPassword123',
+            'password_confirmation' => 'StrongPassword123',
+            'onboarding_package_id' => $package->id,
+        ])->assertRedirect(route('verification.notice'));
+
+        $tenant = Tenant::query()->where('slug', 'new-example-business')->firstOrFail();
+        $invoice = BillingInvoice::query()->where('tenant_id', $tenant->id)->firstOrFail();
+
+        $this->assertNull($invoice->tenant_subscription_id);
+        $this->assertSame('unpaid', $invoice->status);
+        $this->assertSame('3500.00', $invoice->total);
+        $this->assertSame('onboarding', $invoice->line_items[0]['type']);
+        $this->assertSame($package->id, $invoice->line_items[0]['package_id']);
+        $this->assertSame('Standard', $invoice->line_items[0]['package_name_snapshot']);
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'event' => 'tenant.assisted_onboarding.invoice_created',
+            'subject_id' => $invoice->id,
+        ]);
+    }
+
     private function package(string $slug = 'standard'): OnboardingPackage
     {
         return OnboardingPackage::query()->create([
