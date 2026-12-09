@@ -41,6 +41,7 @@ use App\Models\SubscriptionPlan;
 use App\Http\Controllers\Platform\SubscriptionPlanController;
 use App\Http\Controllers\Platform\BillingController;
 use App\Http\Controllers\BillingPortalController;
+use App\Http\Controllers\AssistedOnboardingPurchaseController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
