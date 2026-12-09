@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Models\AuditEvent;
+use App\Models\BillingInvoice;
+use App\Models\OnboardingPackage;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +23,7 @@ use Inertia\Response;
 class AuthController extends Controller
 {
     public function showLogin(): Response { return Inertia::render('Auth/Login'); }
-    public function showRegister(): Response { return Inertia::render('Auth/Register'); }
+    public function showRegister(): Response { return Inertia::render('Auth/Register', ['onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'price', 'currency'])]); }
     public function showForgotPassword(): Response { return Inertia::render('Auth/ForgotPassword', ['status' => session('status')]); }
     public function showResetPassword(Request $request): Response
     {
@@ -105,10 +108,11 @@ class AuthController extends Controller
             'business_name' => ['required', 'string', 'max:160'],
             'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic'])],
             'timezone' => ['required', 'timezone'],
+            'onboarding_package_id' => ['nullable', 'uuid', Rule::exists('onboarding_packages', 'id')->where('is_active', true)],
             'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()],
         ]);
 
-        [$user, $tenant] = DB::transaction(function () use ($validated): array {
+        [$user, $tenant] = DB::transaction(function () use ($validated, $request): array {
             $user = User::query()->create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
@@ -131,6 +135,46 @@ class AuthController extends Controller
             ]);
 
             $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+
+            if (! empty($validated['onboarding_package_id'])) {
+                $package = OnboardingPackage::query()->whereKey($validated['onboarding_package_id'])->where('is_active', true)->lockForUpdate()->firstOrFail();
+                $price = (float) $package->price;
+                $invoice = BillingInvoice::query()->create([
+                    'tenant_id' => $tenant->id,
+                    'tenant_subscription_id' => null,
+                    'invoice_number' => 'JWA-'.now()->format('Ym').'-'.Str::upper(Str::random(6)),
+                    'status' => 'unpaid',
+                    'currency' => strtoupper($package->currency),
+                    'subtotal' => $price,
+                    'discount_total' => 0,
+                    'total' => $price,
+                    'line_items' => [[
+                        'type' => 'onboarding',
+                        'package_id' => $package->id,
+                        'package_name_snapshot' => $package->name,
+                        'description' => $package->name.' · Assisted onboarding (one-time)',
+                        'quantity' => 1,
+                        'unit_price' => $price,
+                        'total' => $price,
+                    ]],
+                    'issued_at' => today(),
+                    'due_at' => today()->addDays(7),
+                    'notes' => 'One-time assisted onboarding selected during registration. Separate from subscription billing.',
+                ]);
+
+                AuditEvent::query()->create([
+                    'tenant_id' => $tenant->id,
+                    'actor_user_id' => $user->id,
+                    'event' => 'tenant.assisted_onboarding.invoice_created',
+                    'subject_type' => 'billing_invoice',
+                    'subject_id' => $invoice->id,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                    'metadata' => ['package_id' => $package->id, 'package_name' => $package->name, 'amount' => $price, 'currency' => strtoupper($package->currency), 'source' => 'registration'],
+                    'created_at' => now(),
+                ]);
+            }
+
             return [$user, $tenant];
         });
 
