@@ -6,6 +6,7 @@ use App\Models\AuditEvent;
 use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
 use App\Models\OnboardingPackage;
+use App\Models\Tenant;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,16 +56,17 @@ class AssistedOnboardingPurchaseController extends Controller
                 ->exists();
             abort_if($alreadyOrdered, 409, 'This onboarding package has already been ordered for this workspace.');
 
+            $tenant = Tenant::query()->findOrFail($tenantId);
             $onboardingRequest = AssistedOnboardingRequest::query()->create([
                 'onboarding_package_id' => $package->id,
                 'package_name_snapshot' => $package->name,
                 'setup_fee_snapshot' => $package->price,
                 'currency_snapshot' => strtoupper($package->currency),
                 'contact_name' => $request->user()->name,
-                'business_name' => $request->user()->tenants()->whereKey($tenantId)->value('tenants.name') ?? 'Business',
+                'business_name' => $tenant->name,
                 'email' => $request->user()->email,
                 'phone' => $data['phone'],
-                'business_type' => $request->user()->tenants()->whereKey($tenantId)->value('tenants.business_type') ?? 'other',
+                'business_type' => $tenant->business_type,
                 'requirements' => 'Created from customer Billing page. Customer requested assisted onboarding.',
                 'consent_to_contact' => true,
                 'status' => 'requested',
