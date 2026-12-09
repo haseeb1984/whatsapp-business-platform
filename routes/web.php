@@ -141,7 +141,7 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified'])->group(functio
 Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant'])->group(function (): void {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::middleware(['tenant.role:business_admin', 'audit'])->group(function (): void {
-        Route::get('/business/billing', [BillingPortalController::class, 'index'])->name('business.billing.index');
+        Route::get('/business/billing', [AssistedOnboardingPurchaseController::class, 'index'])->name('business.billing.index');\n        Route::post('/business/billing/assisted-onboarding', [AssistedOnboardingPurchaseController::class, 'purchase'])->middleware('throttle:5,60')->name('business.billing.assisted-onboarding.purchase');
         Route::post('/business/billing/invoices/{invoice}/payments', [BillingPortalController::class, 'submitPayment'])->middleware('throttle:10,60')->name('business.billing.payments.store');
         Route::get('/business/support-access', [SupportAccessController::class, 'tenantIndex'])->name('business.support-access.index');
         Route::post('/business/support-access', [SupportAccessController::class, 'requestAccess'])->middleware('throttle:5,60')->name('business.support-access.request');
