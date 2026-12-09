@@ -46,7 +46,8 @@ function OnboardingPackagePurchase({ item }: { item: OnboardingPackage }) {
         </form>
     </article>;
 }
-\nexport default function BillingIndex() {
+
+export default function BillingIndex() {
     const { invoices, methods, onboardingPackages } = usePage<Props>().props;
     return <main className="min-h-screen bg-slate-950 px-5 py-8 text-slate-100 sm:px-8"><Head title="Billing & invoices" /><div className="mx-auto max-w-5xl">
         <a href="/dashboard" className="text-sm text-emerald-300 hover:underline">← Business dashboard</a>
