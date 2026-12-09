@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AuditEvent;
+use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
 use App\Models\OnboardingPackage;
 use App\Support\Tenancy\TenantContext;
@@ -39,6 +40,8 @@ class AssistedOnboardingPurchaseController extends Controller
         $tenantId = app(TenantContext::class)->id();
         $data = $request->validate([
             'package_id' => ['required', 'uuid', 'exists:onboarding_packages,id'],
+            'phone' => ['required', 'string', 'max:40'],
+            'consent_to_contact' => ['required', 'accepted'],
         ]);
 
         $invoice = DB::transaction(function () use ($request, $tenantId, $data): BillingInvoice {
@@ -52,6 +55,21 @@ class AssistedOnboardingPurchaseController extends Controller
                 ->exists();
             abort_if($alreadyOrdered, 409, 'This onboarding package has already been ordered for this workspace.');
 
+            $onboardingRequest = AssistedOnboardingRequest::query()->create([
+                'onboarding_package_id' => $package->id,
+                'package_name_snapshot' => $package->name,
+                'setup_fee_snapshot' => $package->price,
+                'currency_snapshot' => strtoupper($package->currency),
+                'contact_name' => $request->user()->name,
+                'business_name' => $request->user()->tenants()->whereKey($tenantId)->value('tenants.name') ?? 'Business',
+                'email' => $request->user()->email,
+                'phone' => $data['phone'],
+                'business_type' => $request->user()->tenants()->whereKey($tenantId)->value('tenants.business_type') ?? 'other',
+                'requirements' => 'Created from customer Billing page. Customer requested assisted onboarding.',
+                'consent_to_contact' => true,
+                'status' => 'requested',
+                'payment_status' => 'pending',
+            ]);
             $price = (float) $package->price;
             $invoice = BillingInvoice::query()->create([
                 'tenant_id' => $tenantId,
@@ -65,6 +83,7 @@ class AssistedOnboardingPurchaseController extends Controller
                 'line_items' => [[
                     'type' => 'onboarding',
                     'package_id' => $package->id,
+                    'onboarding_request_id' => $onboardingRequest->id,
                     'package_name_snapshot' => $package->name,
                     'description' => $package->name.' · Assisted onboarding (one-time)',
                     'quantity' => 1,
@@ -86,6 +105,7 @@ class AssistedOnboardingPurchaseController extends Controller
                 'user_agent' => substr((string) $request->userAgent(), 0, 1000),
                 'metadata' => [
                     'package_id' => $package->id,
+                    'onboarding_request_id' => $onboardingRequest->id,
                     'package_name' => $package->name,
                     'amount' => $price,
                     'currency' => strtoupper($package->currency),
