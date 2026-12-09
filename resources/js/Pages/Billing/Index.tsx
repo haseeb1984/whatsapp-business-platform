@@ -29,7 +29,7 @@ function PaymentSubmission({ invoice, methods }: { invoice: Invoice; methods: Pa
 
 
 function OnboardingPackagePurchase({ item }: { item: OnboardingPackage }) {
-    const form = useForm({ package_id: item.id });
+    const form = useForm({ package_id: item.id, phone: '', consent_to_contact: false });
     function submit(event: React.FormEvent) {
         event.preventDefault();
         form.post('/business/billing/assisted-onboarding', { onSuccess: () => form.reset() });
@@ -40,7 +40,9 @@ function OnboardingPackagePurchase({ item }: { item: OnboardingPackage }) {
         <p className="mt-4 text-xl font-bold">{item.currency} {Number(item.price).toLocaleString()}</p>
         <p className="text-xs text-slate-400">One-time only · Separate from subscription renewal</p>
         {item.features?.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-300">{item.features.map((feature, index) => <li key={index}>{feature}</li>)}</ul>}
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className="mt-4 space-y-3">
+            <label className="block text-sm">Contact phone<input required maxLength={40} value={form.data.phone} onChange={e => form.setData('phone', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" /></label>
+            <label className="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" required checked={form.data.consent_to_contact} onChange={e => form.setData('consent_to_contact', e.target.checked)} className="mt-0.5" /><span>I agree Junction Systems may contact me to arrange this service.</span></label>
             <button disabled={form.processing} className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Purchase one-time setup</button>
             {Object.values(form.errors).length > 0 && <p className="mt-2 text-sm text-rose-300">{Object.values(form.errors).join(' ')}</p>}
         </form>
