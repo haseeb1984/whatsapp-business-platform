@@ -6,7 +6,7 @@ type Props = { onboardingPackages: OnboardingPackage[] };
 
 export default function Register() {
     const { onboardingPackages } = usePage<Props>().props;
-    const form = useForm({ name: '', email: '', business_name: '', business_type: '', timezone: 'Asia/Karachi', password: '', password_confirmation: '', onboarding_package_id: '' });
+    const form = useForm({ name: '', email: '', business_name: '', business_type: '', timezone: 'Asia/Karachi', password: '', password_confirmation: '', onboarding_package_id: '', phone: '', consent_to_contact: false });
 
     function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -54,6 +54,14 @@ export default function Register() {
                         </select>
                         {form.errors.onboarding_package_id && <span className="mt-1 block text-sm text-red-600">{form.errors.onboarding_package_id}</span>}
                     </label>
+                    {form.data.onboarding_package_id && <>
+                        <label className="mt-3 block text-sm font-medium">Contact phone
+                            <input value={form.data.phone} onChange={e => form.setData('phone', e.target.value)} required={!!form.data.onboarding_package_id} maxLength={40} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
+                            {form.errors.phone && <span className="mt-1 block text-sm text-red-600">{form.errors.phone}</span>}
+                        </label>
+                        <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" checked={form.data.consent_to_contact} onChange={e => form.setData('consent_to_contact', e.target.checked)} required className="mt-1" /><span>I agree that Junction Systems may contact me to arrange the assisted onboarding service.</span></label>
+                        {form.errors.consent_to_contact && <span className="mt-1 block text-sm text-red-600">{form.errors.consent_to_contact}</span>}
+                    </>}
                 </section>
                 <button disabled={form.processing} className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 font-medium text-white disabled:opacity-50">Create workspace</button>
             </form>
