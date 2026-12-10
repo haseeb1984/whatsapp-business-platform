@@ -8,6 +8,8 @@ use App\Models\BillingInvoice;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Notification;
 use App\Models\OnboardingPackage;
+use App\Models\SubscriptionPlan;
+use App\Models\TenantSubscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -253,6 +255,118 @@ class AssistedOnboardingFlowTest extends TestCase
             'event' => 'tenant.assisted_onboarding.invoice_created',
             'subject_id' => $invoice->id,
         ]);
+    }
+
+    public function test_registration_creates_one_invoice_for_subscription_and_optional_one_time_onboarding_addon(): void
+    {
+        Notification::fake();
+        $package = $this->package('standard');
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Growth',
+            'slug' => 'test-growth',
+            'description' => 'Growth plan',
+            'currency' => 'PKR',
+            'monthly_price' => 6000,
+            'yearly_price' => 30000,
+            'features' => ['WhatsApp automation', 'Calendar'],
+            'limits' => ['messages' => 10000],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        $this->get('/register')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Auth/Register')
+            ->has('subscriptionPlans')
+            ->has('onboardingPackages'));
+
+        $this->post('/register', [
+            'name' => 'Subscription Owner',
+            'email' => 'subscription-owner@example.test',
+            'business_name' => 'Subscription Business',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'password' => 'StrongPassword123',
+            'password_confirmation' => 'StrongPassword123',
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'yearly',
+            'onboarding_package_id' => $package->id,
+            'phone' => '+923001234567',
+            'consent_to_contact' => true,
+        ])->assertRedirect(route('verification.notice'));
+
+        $tenant = Tenant::query()->where('slug', 'subscription-business')->firstOrFail();
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $invoice = BillingInvoice::query()->where('tenant_id', $tenant->id)->firstOrFail();
+
+        $this->assertSame('pending', $subscription->status);
+        $this->assertSame('yearly', $subscription->billing_cycle);
+        $this->assertSame('30000.00', $subscription->unit_price);
+        $this->assertSame('Growth', $subscription->plan_snapshot['name']);
+        $this->assertSame($subscription->id, $invoice->tenant_subscription_id);
+        $this->assertSame('33500.00', $invoice->total);
+        $this->assertCount(2, $invoice->line_items);
+        $this->assertSame('subscription', $invoice->line_items[0]['type']);
+        $this->assertSame('onboarding', $invoice->line_items[1]['type']);
+        $this->assertSame('3500', (string) $invoice->line_items[1]['unit_price']);
+        $this->assertSame('unpaid', $invoice->status);
+        $this->assertDatabaseHas('assisted_onboarding_requests', [
+            'email' => 'subscription-owner@example.test',
+            'payment_status' => 'pending',
+        ]);
+    }
+
+    public function test_customer_can_purchase_a_subscription_later_from_billing_and_duplicate_active_or_pending_purchase_is_blocked(): void
+    {
+        $user = $this->user('billing-owner@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Billing Workspace',
+            'slug' => 'billing-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Starter',
+            'slug' => 'test-starter',
+            'description' => 'Starter plan',
+            'currency' => 'PKR',
+            'monthly_price' => 2500,
+            'yearly_price' => null,
+            'features' => ['Core inbox'],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/billing')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Billing/Index')->has('subscriptionPlans'));
+
+        $payload = ['plan_id' => $plan->id, 'billing_cycle' => 'monthly'];
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/subscriptions', $payload)
+            ->assertRedirect(route('business.billing.index'));
+
+        $this->assertDatabaseCount('tenant_subscriptions', 1);
+        $this->assertDatabaseCount('billing_invoices', 1);
+        $this->assertDatabaseHas('tenant_subscriptions', [
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'status' => 'pending',
+            'billing_cycle' => 'monthly',
+        ]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/subscriptions', $payload)
+            ->assertStatus(409);
+        $this->assertDatabaseCount('tenant_subscriptions', 1);
+        $this->assertDatabaseCount('billing_invoices', 1);
     }
 
     private function package(string $slug = 'standard'): OnboardingPackage
