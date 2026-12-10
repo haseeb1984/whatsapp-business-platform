@@ -58,7 +58,7 @@ export default function Register() {
                     <h2 className="font-semibold">Junction WA subscription</h2>
                     <p className="mt-1 text-sm text-slate-600">Choose a published plan and billing cycle. The subscription starts only after your manual payment proof is approved. You can also create your workspace first and subscribe later.</p>
                     <label className="mt-3 block text-sm font-medium">Subscription plan
-                        <select value={form.data.subscription_plan_id} onChange={e => form.setData('subscription_plan_id', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
+                        <select value={form.data.subscription_plan_id} onChange={e => { const plan = subscriptionPlans.find(item => item.id === e.target.value); form.setData('subscription_plan_id', e.target.value); if (plan && !plan.monthly_price && plan.yearly_price) form.setData('billing_cycle', 'yearly'); else if (plan && plan.monthly_price && !plan.yearly_price) form.setData('billing_cycle', 'monthly'); }} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
                             <option value="">I'll choose a plan later</option>
                             {subscriptionPlans.filter(plan => !plan.is_contact_sales).map(plan => <option key={plan.id} value={plan.id}>{plan.name} · {plan.currency}</option>)}
                         </select>
