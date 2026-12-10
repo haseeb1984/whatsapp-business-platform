@@ -7,6 +7,8 @@ use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
 use App\Models\OnboardingPackage;
 use App\Models\Tenant;
+use App\Models\SubscriptionPlan;
+use App\Models\TenantSubscription;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,7 +35,89 @@ class AssistedOnboardingPurchaseController extends Controller
             'methods' => \App\Models\BillingPaymentMethod::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(),
             'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->whereNotIn('id', $purchasedPackageIds)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features']),
             'purchasedPackageIds' => $purchasedPackageIds,
+            'subscriptionPlans' => SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->where('is_contact_sales', false)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features']),
+            'currentSubscription' => TenantSubscription::query()->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'active'])->with('plan:id,name')->latest()->first(),
         ]);
+    }
+
+    public function purchaseSubscription(Request $request): RedirectResponse
+    {
+        $tenantId = app(TenantContext::class)->id();
+        $data = $request->validate([
+            'plan_id' => ['required', 'uuid', 'exists:subscription_plans,id'],
+            'billing_cycle' => ['required', 'in:monthly,yearly'],
+        ]);
+
+        $invoice = DB::transaction(function () use ($request, $tenantId, $data): BillingInvoice {
+            Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $existing = TenantSubscription::query()
+                ->where('tenant_id', $tenantId)
+                ->whereIn('status', ['pending', 'active'])
+                ->lockForUpdate()
+                ->first();
+            abort_if($existing, 409, 'This workspace already has an active or pending subscription. Contact support to change plans.');
+
+            $plan = SubscriptionPlan::query()
+                ->whereKey($data['plan_id'])
+                ->where('is_active', true)
+                ->where('is_public', true)
+                ->where('is_contact_sales', false)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $price = $data['billing_cycle'] === 'yearly' ? $plan->yearly_price : $plan->monthly_price;
+            abort_if($price === null, 422, 'The selected plan is not available for this billing cycle.');
+
+            $subscription = TenantSubscription::query()->create([
+                'tenant_id' => $tenantId,
+                'subscription_plan_id' => $plan->id,
+                'billing_cycle' => $data['billing_cycle'],
+                'status' => 'pending',
+                'currency' => strtoupper($plan->currency),
+                'unit_price' => $price,
+                'plan_snapshot' => ['name' => $plan->name, 'features' => $plan->features, 'limits' => $plan->limits],
+            ]);
+            $amount = (float) $price;
+
+            $invoice = BillingInvoice::query()->create([
+                'tenant_id' => $tenantId,
+                'tenant_subscription_id' => $subscription->id,
+                'invoice_number' => 'JWA-'.now()->format('Ym').'-'.Str::upper(Str::random(6)),
+                'status' => 'unpaid',
+                'currency' => strtoupper($plan->currency),
+                'subtotal' => $amount,
+                'discount_total' => 0,
+                'total' => $amount,
+                'line_items' => [[
+                    'type' => 'subscription',
+                    'plan_id' => $plan->id,
+                    'plan_name_snapshot' => $plan->name,
+                    'description' => $plan->name.' subscription ('.$data['billing_cycle'].')',
+                    'billing_cycle' => $data['billing_cycle'],
+                    'quantity' => 1,
+                    'unit_price' => $amount,
+                    'total' => $amount,
+                ]],
+                'issued_at' => today(),
+                'due_at' => today()->addDays(7),
+                'notes' => 'Subscription activation is pending manual payment verification.',
+            ]);
+
+            AuditEvent::query()->create([
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                'event' => 'tenant.subscription.invoice_created',
+                'subject_type' => 'billing_invoice',
+                'subject_id' => $invoice->id,
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                'metadata' => ['subscription_id' => $subscription->id, 'plan_id' => $plan->id, 'billing_cycle' => $data['billing_cycle'], 'amount' => $amount, 'currency' => strtoupper($plan->currency)],
+                'created_at' => now(),
+            ]);
+
+            return $invoice;
+        });
+
+        return redirect()->route('business.billing.index')->with('success', 'Subscription invoice '.$invoice->invoice_number.' created. Submit payment proof; the subscription activates after manual verification.');
     }
 
     public function purchase(Request $request): RedirectResponse
