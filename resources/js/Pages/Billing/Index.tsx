@@ -4,7 +4,9 @@ type PaymentMethod = { id: string; name: string; type: string; currency: string;
 type Payment = { id: string; status: string; transaction_reference: string; created_at: string };
 type Invoice = { id: string; invoice_number: string; status: string; currency: string; total: string; issued_at: string; due_at: string | null; line_items: { type: string; description: string; quantity: number; unit_price: number; total: number }[]; payments: Payment[] };
 type OnboardingPackage = { id: string; name: string; description: string | null; price: string; currency: string; features: string[] };
-type Props = { invoices: Invoice[]; methods: PaymentMethod[]; onboardingPackages: OnboardingPackage[]; purchasedPackageIds: string[] };
+type SubscriptionPlan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[] };
+type CurrentSubscription = { id: string; status: string; billing_cycle: string; ends_at: string | null; plan: { id: string; name: string } | null } | null;
+type Props = { invoices: Invoice[]; methods: PaymentMethod[]; onboardingPackages: OnboardingPackage[]; purchasedPackageIds: string[]; subscriptionPlans: SubscriptionPlan[]; currentSubscription: CurrentSubscription };
 
 function PaymentSubmission({ invoice, methods }: { invoice: Invoice; methods: PaymentMethod[] }) {
     const form = useForm<{ billing_payment_method_id: string; transaction_reference: string; receipt: File | null; customer_note: string }>({ billing_payment_method_id: '', transaction_reference: '', receipt: null, customer_note: '' });
@@ -28,6 +30,31 @@ function PaymentSubmission({ invoice, methods }: { invoice: Invoice; methods: Pa
 }
 
 
+function SubscriptionPlanPurchase({ item }: { item: SubscriptionPlan }) {
+    const form = useForm({ plan_id: item.id, billing_cycle: item.monthly_price !== null ? 'monthly' : 'yearly' });
+    const price = form.data.billing_cycle === 'yearly' ? item.yearly_price : item.monthly_price;
+    function submit(event: React.FormEvent) {
+        event.preventDefault();
+        form.post('/business/billing/subscriptions', { onSuccess: () => form.reset() });
+    }
+    return <article className="rounded-xl border border-slate-700 bg-slate-900 p-4">
+        <h3 className="font-semibold">{item.name}</h3>
+        {item.description && <p className="mt-2 text-sm text-slate-400">{item.description}</p>}
+        {item.features?.length > 0 && <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-300">{item.features.map((feature, index) => <li key={index}>{feature}</li>)}</ul>}
+        <form onSubmit={submit} className="mt-4 space-y-3">
+            <label className="block text-sm">Billing cycle
+                <select value={form.data.billing_cycle} onChange={e => form.setData('billing_cycle', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2">
+                    <option value="monthly" disabled={item.monthly_price === null}>Monthly{item.monthly_price !== null ? ` · ${item.currency} ${Number(item.monthly_price).toLocaleString()}` : ' · Not available'}</option>
+                    <option value="yearly" disabled={item.yearly_price === null}>Yearly{item.yearly_price !== null ? ` · ${item.currency} ${Number(item.yearly_price).toLocaleString()}` : ' · Not available'}</option>
+                </select>
+            </label>
+            <p className="text-lg font-bold">{item.currency} {price !== null ? Number(price).toLocaleString() : 'Not available'} / {form.data.billing_cycle === 'yearly' ? 'year' : 'month'}</p>
+            {Object.values(form.errors).length > 0 && <p role="alert" className="text-sm text-rose-300">{Object.values(form.errors).join(' ')}</p>}
+            <button disabled={form.processing || price === null} className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Choose this plan</button>
+        </form>
+    </article>;
+}
+
 function OnboardingPackagePurchase({ item }: { item: OnboardingPackage }) {
     const form = useForm({ package_id: item.id, phone: '', consent_to_contact: false });
     function submit(event: React.FormEvent) {
@@ -50,11 +77,12 @@ function OnboardingPackagePurchase({ item }: { item: OnboardingPackage }) {
 }
 
 export default function BillingIndex() {
-    const { invoices, methods, onboardingPackages } = usePage<Props>().props;
+    const { invoices, methods, onboardingPackages, subscriptionPlans, currentSubscription } = usePage<Props>().props;
     return <main className="min-h-screen bg-slate-950 px-5 py-8 text-slate-100 sm:px-8"><Head title="Billing & invoices" /><div className="mx-auto max-w-5xl">
         <a href="/dashboard" className="text-sm text-emerald-300 hover:underline">← Business dashboard</a>
         <h1 className="mt-4 text-3xl font-bold">Billing & invoices</h1>
         <p className="mt-2 text-sm text-slate-400">View invoices, pay Junction WA subscription or one-time onboarding fees, and submit payment proof. Your third-party provider bills remain separate.</p>
+        {currentSubscription ? <section className="mt-8 rounded-xl border border-slate-700 bg-slate-900 p-4"><h2 className="text-xl font-bold">Current subscription</h2><p className="mt-2 text-sm text-slate-300">{currentSubscription.plan?.name ?? 'Subscription'} · {currentSubscription.billing_cycle} · <span className="uppercase">{currentSubscription.status}</span></p>{currentSubscription.ends_at && <p className="mt-1 text-xs text-slate-400">Current period ends {currentSubscription.ends_at}</p>}<p className="mt-2 text-xs text-slate-400">A second subscription cannot be purchased while this one is active or awaiting payment. Contact Junction Systems for plan changes.</p></section> : subscriptionPlans.length > 0 && <section className="mt-8"><h2 className="text-xl font-bold">Choose a Junction WA subscription</h2><p className="mt-2 text-sm text-slate-400">Select monthly or yearly billing. This creates a subscription invoice; your plan activates only after the payment proof is approved by the platform team.</p><div className="mt-4 grid gap-4 md:grid-cols-2">{subscriptionPlans.map(item => <SubscriptionPlanPurchase key={item.id} item={item} />)}</div></section>}
         {onboardingPackages.length > 0 && <section className="mt-8"><h2 className="text-xl font-bold">Optional assisted onboarding</h2><p className="mt-2 text-sm text-slate-400">Choose a package whenever you need setup help. This creates a separate one-time invoice; it does not change your subscription or its renewal amount.</p><div className="mt-4 grid gap-4 md:grid-cols-2">{onboardingPackages.map(item => <OnboardingPackagePurchase key={item.id} item={item} />)}</div></section>}
         <div className="mt-6 space-y-5">{invoices.map(invoice => <article key={invoice.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{invoice.invoice_number}</h2><p className="mt-1 text-xs text-slate-400">Issued {invoice.issued_at} · Due {invoice.due_at || '—'}</p></div><span className="rounded-full border border-slate-700 px-3 py-1 text-xs uppercase">{invoice.status}</span></div>
