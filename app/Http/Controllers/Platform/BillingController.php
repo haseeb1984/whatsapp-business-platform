@@ -182,12 +182,13 @@ class BillingController extends Controller
                         $start = $continuesPaidPeriod ? $subscription->ends_at->copy() : now();
                         $snapshot = $subscription->plan_snapshot ?? [];
 
-                        // Preserve the original billing anniversary across short months.
-                        // If renewal is paid after expiry, the new paid period starts now
-                        // and its anniversary is reset to this payment date.
-                        if (! $continuesPaidPeriod || empty($snapshot['billing_anchor_day'])) {
-                            $snapshot['billing_anchor_day'] = (int) $start->day;
-                            $snapshot['billing_anchor_month'] = (int) $start->month;
+                        // Preserve the original billing anniversary across short months
+                        // and delayed manual renewals. Legacy subscriptions fall back to
+                        // their original activation date, not the renewal payment date.
+                        if (empty($snapshot['billing_anchor_day'])) {
+                            $anchor = $subscription->starts_at ?? $start;
+                            $snapshot['billing_anchor_day'] = (int) $anchor->day;
+                            $snapshot['billing_anchor_month'] = (int) $anchor->month;
                         }
 
                         $end = $this->nextBillingPeriodEnd($start, $subscription->billing_cycle, $snapshot);
