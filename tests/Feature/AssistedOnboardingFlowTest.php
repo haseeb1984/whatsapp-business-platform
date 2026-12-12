@@ -533,6 +533,100 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertDatabaseCount('billing_invoices', 0);
     }
 
+    public function test_platform_owner_payment_approval_activates_subscription_once_and_records_billing_anchor(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Payment Approval Workspace',
+            'slug' => 'payment-approval-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Approval Plan',
+            'slug' => 'approval-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 3000,
+            'yearly_price' => null,
+            'features' => ['Inbox'],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+        $subscription = TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'pending',
+            'currency' => 'PKR',
+            'unit_price' => 3000,
+            'plan_snapshot' => ['name' => 'Approval Plan'],
+        ]);
+        $invoice = BillingInvoice::query()->create([
+            'tenant_id' => $tenant->id,
+            'tenant_subscription_id' => $subscription->id,
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-APPROVE1',
+            'status' => 'unpaid',
+            'currency' => 'PKR',
+            'subtotal' => 3000,
+            'discount_total' => 0,
+            'total' => 3000,
+            'line_items' => [['type' => 'subscription', 'billing_cycle' => 'monthly', 'total' => 3000]],
+            'issued_at' => today(),
+            'due_at' => today()->addDays(7),
+        ]);
+        $method = BillingPaymentMethod::query()->create([
+            'name' => 'Bank Transfer',
+            'type' => 'bank_transfer',
+            'currency' => 'PKR',
+            'is_active' => true,
+            'is_public' => true,
+            'sort_order' => 1,
+        ]);
+        $payment = BillingPayment::query()->create([
+            'tenant_id' => $tenant->id,
+            'billing_invoice_id' => $invoice->id,
+            'billing_payment_method_id' => $method->id,
+            'submitted_by' => $admin->id,
+            'amount' => 3000,
+            'currency' => 'PKR',
+            'transaction_reference' => 'BANK-APPROVAL-001',
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($admin)
+            ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->post('/platform/billing/payments/'.$payment->id.'/review', [
+                'decision' => 'approve',
+                'review_note' => 'Transfer verified.',
+            ])->assertRedirect();
+
+        $invoice->refresh();
+        $payment->refresh();
+        $subscription->refresh();
+
+        $this->assertSame('paid', $invoice->status);
+        $this->assertSame('approved', $payment->status);
+        $this->assertSame('active', $subscription->status);
+        $this->assertNotNull($subscription->starts_at);
+        $this->assertNotNull($subscription->ends_at);
+        $this->assertSame((int) $subscription->starts_at->day, (int) $subscription->plan_snapshot['billing_anchor_day']);
+        $this->assertSame((int) $subscription->starts_at->month, (int) $subscription->plan_snapshot['billing_anchor_month']);
+
+        $this->actingAs($admin)
+            ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->post('/platform/billing/payments/'.$payment->id.'/review', [
+                'decision' => 'approve',
+            ])->assertStatus(409);
+
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->assertSame('active', $subscription->fresh()->status);
+    }
+
     public function test_subscription_billing_period_keeps_original_monthly_and_yearly_anniversary(): void
     {
         $controller = app(\App\Http\Controllers\Platform\BillingController::class);
