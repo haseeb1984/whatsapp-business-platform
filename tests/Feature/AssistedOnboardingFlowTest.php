@@ -369,6 +369,56 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertDatabaseCount('billing_invoices', 1);
     }
 
+    public function test_subscription_billing_command_creates_only_one_manual_renewal_invoice_after_period_end(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Renewal Workspace',
+            'slug' => 'renewal-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Renewal Plan',
+            'slug' => 'renewal-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 4200,
+            'yearly_price' => 42000,
+            'features' => ['Core'],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+        $endedAt = now()->subDay();
+        $subscription = TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 4200,
+            'starts_at' => now()->subMonth(),
+            'ends_at' => $endedAt,
+            'next_billing_at' => $endedAt,
+            'plan_snapshot' => ['name' => 'Renewal Plan'],
+        ]);
+
+        $this->artisan('billing:process-subscriptions')->assertExitCode(0);
+        $subscription->refresh();
+        $this->assertSame('past_due', $subscription->status);
+        $this->assertSame(1, BillingInvoice::query()->where('tenant_subscription_id', $subscription->id)->count());
+        $invoice = BillingInvoice::query()->where('tenant_subscription_id', $subscription->id)->firstOrFail();
+        $this->assertSame('unpaid', $invoice->status);
+        $this->assertSame('4200.00', $invoice->total);
+        $this->assertSame('subscription_renewal', $invoice->line_items[0]['type']);
+        $this->assertSame($subscription->id, $invoice->line_items[0]['subscription_id']);
+
+        $this->artisan('billing:process-subscriptions')->assertExitCode(0);
+        $this->assertSame(1, BillingInvoice::query()->where('tenant_subscription_id', $subscription->id)->count());
+    }
+
     private function package(string $slug = 'standard'): OnboardingPackage
     {
         return OnboardingPackage::query()->create([
