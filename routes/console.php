@@ -602,6 +602,11 @@ Artisan::command('billing:process-subscriptions', function (): int {
                         return;
                     }
 
+                    if ($subscription->cancel_at_period_end) {
+                        $subscription->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_at_period_end' => false]);
+                        return;
+                    }
+
                     if ($subscription->status !== 'past_due') {
                         $subscription->update(['status' => 'past_due']);
                         $markedPastDue++;
