@@ -5,7 +5,7 @@ type Payment = { id: string; status: string; transaction_reference: string; crea
 type Invoice = { id: string; invoice_number: string; status: string; currency: string; total: string; issued_at: string; due_at: string | null; line_items: { type: string; description: string; quantity: number; unit_price: number; total: number }[]; payments: Payment[] };
 type OnboardingPackage = { id: string; name: string; description: string | null; price: string; currency: string; features: string[] };
 type SubscriptionPlan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[] };
-type CurrentSubscription = { id: string; status: string; billing_cycle: string; ends_at: string | null; plan: { id: string; name: string } | null } | null;
+type CurrentSubscription = { id: string; status: string; billing_cycle: string; ends_at: string | null; cancel_at_period_end: boolean; plan: { id: string; name: string } | null } | null;
 type Props = { invoices: Invoice[]; methods: PaymentMethod[]; onboardingPackages: OnboardingPackage[]; purchasedPackageIds: string[]; subscriptionPlans: SubscriptionPlan[]; currentSubscription: CurrentSubscription };
 
 function PaymentSubmission({ invoice, methods }: { invoice: Invoice; methods: PaymentMethod[] }) {
@@ -29,6 +29,20 @@ function PaymentSubmission({ invoice, methods }: { invoice: Invoice; methods: Pa
     </form>;
 }
 
+
+function CancelSubscription() {
+    const form = useForm({});
+    function submit(event: React.FormEvent) {
+        event.preventDefault();
+        if (window.confirm('Schedule cancellation at the end of your paid billing period? Your access will continue until that date.')) {
+            form.post('/business/billing/subscriptions/cancel');
+        }
+    }
+    return <form onSubmit={submit} className="mt-4">
+        <button disabled={form.processing} className="rounded-lg border border-rose-700 px-3 py-2 text-sm text-rose-300 disabled:opacity-50">Cancel at period end</button>
+        {Object.values(form.errors).length > 0 && <p role="alert" className="mt-2 text-sm text-rose-300">{Object.values(form.errors).join(' ')}</p>}
+    </form>;
+}
 
 function SubscriptionPlanPurchase({ item }: { item: SubscriptionPlan }) {
     const form = useForm({ plan_id: item.id, billing_cycle: item.monthly_price !== null ? 'monthly' : 'yearly' });
@@ -82,7 +96,7 @@ export default function BillingIndex() {
         <a href="/dashboard" className="text-sm text-emerald-300 hover:underline">← Business dashboard</a>
         <h1 className="mt-4 text-3xl font-bold">Billing & invoices</h1>
         <p className="mt-2 text-sm text-slate-400">View invoices, pay Junction WA subscription or one-time onboarding fees, and submit payment proof. Your third-party provider bills remain separate.</p>
-        {currentSubscription ? <section className="mt-8 rounded-xl border border-slate-700 bg-slate-900 p-4"><h2 className="text-xl font-bold">Current subscription</h2><p className="mt-2 text-sm text-slate-300">{currentSubscription.plan?.name ?? 'Subscription'} · {currentSubscription.billing_cycle} · <span className="uppercase">{currentSubscription.status}</span></p>{currentSubscription.ends_at && <p className="mt-1 text-xs text-slate-400">Current period ends {currentSubscription.ends_at}</p>}<p className="mt-2 text-xs text-slate-400">A second subscription cannot be purchased while this one is active or awaiting payment. Contact Junction Systems for plan changes.</p></section> : subscriptionPlans.length > 0 && <section className="mt-8"><h2 className="text-xl font-bold">Choose a Junction WA subscription</h2><p className="mt-2 text-sm text-slate-400">Select monthly or yearly billing. This creates a subscription invoice; your plan activates only after the payment proof is approved by the platform team.</p><div className="mt-4 grid gap-4 md:grid-cols-2">{subscriptionPlans.map(item => <SubscriptionPlanPurchase key={item.id} item={item} />)}</div></section>}
+        {currentSubscription ? <section className="mt-8 rounded-xl border border-slate-700 bg-slate-900 p-4"><h2 className="text-xl font-bold">Current subscription</h2><p className="mt-2 text-sm text-slate-300">{currentSubscription.plan?.name ?? 'Subscription'} · {currentSubscription.billing_cycle} · <span className="uppercase">{currentSubscription.status}</span></p>{currentSubscription.ends_at && <p className="mt-1 text-xs text-slate-400">Current period ends {currentSubscription.ends_at}</p>}{currentSubscription.cancel_at_period_end ? <p className="mt-3 text-sm text-amber-300">Cancellation is scheduled. Your access remains available until the paid period ends.</p> : currentSubscription.status === 'active' ? <CancelSubscription /> : null}<p className="mt-2 text-xs text-slate-400">A second subscription cannot be purchased while this one is active or awaiting payment. Contact Junction Systems for plan changes.</p></section> : subscriptionPlans.length > 0 && <section className="mt-8"><h2 className="text-xl font-bold">Choose a Junction WA subscription</h2><p className="mt-2 text-sm text-slate-400">Select monthly or yearly billing. This creates a subscription invoice; your plan activates only after the payment proof is approved by the platform team.</p><div className="mt-4 grid gap-4 md:grid-cols-2">{subscriptionPlans.map(item => <SubscriptionPlanPurchase key={item.id} item={item} />)}</div></section>}
         {onboardingPackages.length > 0 && <section className="mt-8"><h2 className="text-xl font-bold">Optional assisted onboarding</h2><p className="mt-2 text-sm text-slate-400">Choose a package whenever you need setup help. This creates a separate one-time invoice; it does not change your subscription or its renewal amount.</p><div className="mt-4 grid gap-4 md:grid-cols-2">{onboardingPackages.map(item => <OnboardingPackagePurchase key={item.id} item={item} />)}</div></section>}
         <div className="mt-6 space-y-5">{invoices.map(invoice => <article key={invoice.id} className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
             <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{invoice.invoice_number}</h2><p className="mt-1 text-xs text-slate-400">Issued {invoice.issued_at} · Due {invoice.due_at || '—'}</p></div><span className="rounded-full border border-slate-700 px-3 py-1 text-xs uppercase">{invoice.status}</span></div>
