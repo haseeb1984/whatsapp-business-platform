@@ -36,8 +36,38 @@ class AssistedOnboardingPurchaseController extends Controller
             'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->whereNotIn('id', $purchasedPackageIds)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features']),
             'purchasedPackageIds' => $purchasedPackageIds,
             'subscriptionPlans' => SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->where('is_contact_sales', false)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features']),
-            'currentSubscription' => TenantSubscription::query()->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'active'])->with('plan:id,name')->latest()->first(),
+            'currentSubscription' => TenantSubscription::query()->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'active', 'past_due'])->with('plan:id,name')->latest()->first(),
         ]);
+    }
+
+    public function cancelSubscription(Request $request): RedirectResponse
+    {
+        $tenantId = app(TenantContext::class)->id();
+        DB::transaction(function () use ($request, $tenantId): void {
+            $subscription = TenantSubscription::query()
+                ->where('tenant_id', $tenantId)
+                ->where('status', 'active')
+                ->lockForUpdate()
+                ->latest()
+                ->firstOrFail();
+            abort_if($subscription->cancel_at_period_end, 409, 'Cancellation is already scheduled for the end of this billing period.');
+            abort_if(! $subscription->ends_at || $subscription->ends_at->isPast(), 409, 'This subscription has no active paid period to cancel at its end.');
+
+            $subscription->update(['cancel_at_period_end' => true]);
+            AuditEvent::query()->create([
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                'event' => 'tenant.subscription.cancellation_scheduled',
+                'subject_type' => 'tenant_subscription',
+                'subject_id' => $subscription->id,
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                'metadata' => ['ends_at' => $subscription->ends_at->toIso8601String(), 'billing_cycle' => $subscription->billing_cycle],
+                'created_at' => now(),
+            ]);
+        });
+
+        return redirect()->route('business.billing.index')->with('success', 'Cancellation scheduled. Your access continues until the end of the paid period.');
     }
 
     public function purchaseSubscription(Request $request): RedirectResponse
