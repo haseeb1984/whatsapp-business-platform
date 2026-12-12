@@ -533,6 +533,26 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertDatabaseCount('billing_invoices', 0);
     }
 
+    public function test_subscription_billing_period_keeps_original_monthly_and_yearly_anniversary(): void
+    {
+        $controller = app(\\App\\Http\\Controllers\\Platform\\BillingController::class);
+        $method = new \\ReflectionMethod($controller, 'nextBillingPeriodEnd');
+        $monthlyAnchor = ['billing_anchor_day' => 31, 'billing_anchor_month' => 1];
+
+        $february = $method->invoke($controller, \\Carbon\\Carbon::parse('2027-01-31 10:00:00'), 'monthly', $monthlyAnchor);
+        $march = $method->invoke($controller, $february, 'monthly', $monthlyAnchor);
+
+        $this->assertSame('2027-02-28 10:00:00', $february->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-03-31 10:00:00', $march->format('Y-m-d H:i:s'));
+
+        $leapAnchor = ['billing_anchor_day' => 29, 'billing_anchor_month' => 2];
+        $nonLeapYear = $method->invoke($controller, \\Carbon\\Carbon::parse('2024-02-29 10:00:00'), 'yearly', $leapAnchor);
+        $nextNonLeapYear = $method->invoke($controller, $nonLeapYear, 'yearly', $leapAnchor);
+
+        $this->assertSame('2025-02-28 10:00:00', $nonLeapYear->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-02-28 10:00:00', $nextNonLeapYear->format('Y-m-d H:i:s'));
+    }
+
     private function package(string $slug = 'standard'): OnboardingPackage
     {
         return OnboardingPackage::query()->create([
