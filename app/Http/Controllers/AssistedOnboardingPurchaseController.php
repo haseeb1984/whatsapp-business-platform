@@ -82,7 +82,7 @@ class AssistedOnboardingPurchaseController extends Controller
             Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
             $existing = TenantSubscription::query()
                 ->where('tenant_id', $tenantId)
-                ->whereIn('status', ['pending', 'active'])
+                ->whereIn('status', ['pending', 'active', 'past_due'])
                 ->lockForUpdate()
                 ->first();
             abort_if($existing, 409, 'This workspace already has an active or pending subscription. Contact support to change plans.');
