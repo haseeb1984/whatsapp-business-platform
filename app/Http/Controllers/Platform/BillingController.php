@@ -177,16 +177,41 @@ class BillingController extends Controller
                     $isRenewal = collect($invoice->line_items ?? [])->contains(fn (array $item): bool => ($item['type'] ?? null) === 'subscription_renewal');
                     if ($isRenewal) {
                         abort_unless(in_array($subscription->status, ['past_due', 'active'], true), 409, 'This subscription cannot be renewed from its current status.');
-                        $start = $subscription->ends_at && $subscription->ends_at->isFuture()
-                            ? $subscription->ends_at->copy()
-                            : now();
-                        $end = $subscription->billing_cycle === 'yearly' ? $start->copy()->addYearNoOverflow() : $start->copy()->addMonthNoOverflow();
-                        $subscription->update(['status' => 'active', 'starts_at' => $subscription->starts_at ?? $start, 'ends_at' => $end, 'next_billing_at' => $end]);
+
+                        $continuesPaidPeriod = $subscription->ends_at && $subscription->ends_at->isFuture();
+                        $start = $continuesPaidPeriod ? $subscription->ends_at->copy() : now();
+                        $snapshot = $subscription->plan_snapshot ?? [];
+
+                        // Preserve the original billing anniversary across short months.
+                        // If renewal is paid after expiry, the new paid period starts now
+                        // and its anniversary is reset to this payment date.
+                        if (! $continuesPaidPeriod || empty($snapshot['billing_anchor_day'])) {
+                            $snapshot['billing_anchor_day'] = (int) $start->day;
+                            $snapshot['billing_anchor_month'] = (int) $start->month;
+                        }
+
+                        $end = $this->nextBillingPeriodEnd($start, $subscription->billing_cycle, $snapshot);
+                        $subscription->update([
+                            'status' => 'active',
+                            'starts_at' => $subscription->starts_at ?? $start,
+                            'ends_at' => $end,
+                            'next_billing_at' => $end,
+                            'plan_snapshot' => $snapshot,
+                        ]);
                     } else {
                         abort_unless($subscription->status === 'pending', 409, 'This initial subscription invoice has already been processed.');
                         $start = now();
-                        $end = $subscription->billing_cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth();
-                        $subscription->update(['status' => 'active', 'starts_at' => $start, 'ends_at' => $end, 'next_billing_at' => $end]);
+                        $snapshot = $subscription->plan_snapshot ?? [];
+                        $snapshot['billing_anchor_day'] = (int) $start->day;
+                        $snapshot['billing_anchor_month'] = (int) $start->month;
+                        $end = $this->nextBillingPeriodEnd($start, $subscription->billing_cycle, $snapshot);
+                        $subscription->update([
+                            'status' => 'active',
+                            'starts_at' => $start,
+                            'ends_at' => $end,
+                            'next_billing_at' => $end,
+                            'plan_snapshot' => $snapshot,
+                        ]);
                     }
                 }
             }
@@ -213,6 +238,23 @@ class BillingController extends Controller
         abort_unless($payment->receipt_path && str_starts_with($payment->receipt_path, 'billing-receipts/'), 404);
         abort_unless(Storage::disk('local')->exists($payment->receipt_path), 404);
         return Storage::disk('local')->download($payment->receipt_path, 'payment-receipt-'.$payment->id.'.'.pathinfo($payment->receipt_path, PATHINFO_EXTENSION));
+    }
+
+    private function nextBillingPeriodEnd(\\Carbon\\Carbon $start, string $cycle, array $snapshot): \\Carbon\\Carbon
+    {
+        $anchorDay = max(1, min(31, (int) ($snapshot['billing_anchor_day'] ?? $start->day)));
+        $target = $cycle === 'yearly'
+            ? $start->copy()->addYearNoOverflow()
+            : $start->copy()->addMonthNoOverflow();
+
+        if ($cycle === 'yearly') {
+            $anchorMonth = max(1, min(12, (int) ($snapshot['billing_anchor_month'] ?? $start->month)));
+            $target->month($anchorMonth);
+        }
+
+        $target->day(min($anchorDay, $target->daysInMonth));
+
+        return $target;
     }
 
     private function audit(Request $request, string $event, object $subject, array $metadata): void
