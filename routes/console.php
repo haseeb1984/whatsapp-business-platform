@@ -4,6 +4,9 @@ use App\Jobs\ProcessMetaWebhookEvent;
 use App\Models\WebhookEvent;
 use Illuminate\Support\Facades\DB;
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Models\BillingInvoice;
+use Illuminate\Support\Str;
 use App\Services\Booking\AppointmentLifecycleService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -571,6 +574,92 @@ Artisan::command('webhooks:replay-failed {event}', function (string $event): int
 
     return self::SUCCESS;
 })->purpose('Manually replay one failed Meta webhook event by ID after operator review');
+
+
+Artisan::command('billing:process-subscriptions', function (): int {
+    $created = 0;
+    $markedPastDue = 0;
+    $markedOverdue = 0;
+
+    BillingInvoice::query()
+        ->whereIn('status', ['unpaid'])
+        ->whereNotNull('due_at')
+        ->whereDate('due_at', '<', today())
+        ->whereHas('subscription')
+        ->update(['status' => 'overdue', 'updated_at' => now()]);
+    $markedOverdue = BillingInvoice::query()
+        ->where('status', 'overdue')
+        ->whereDate('updated_at', today())
+        ->count();
+
+    TenantSubscription::query()
+        ->whereIn('status', ['active', 'past_due'])
+        ->whereNotNull('ends_at')
+        ->where('ends_at', '<=', now())
+        ->orderBy('ends_at')
+        ->chunkById(100, function ($subscriptions) use (&$created, &$markedPastDue): void {
+            foreach ($subscriptions as $candidate) {
+                DB::transaction(function () use ($candidate, &$created, &$markedPastDue): void {
+                    $subscription = TenantSubscription::query()->whereKey($candidate->id)->lockForUpdate()->first();
+                    if (! $subscription || ! in_array($subscription->status, ['active', 'past_due'], true)
+                        || ! $subscription->ends_at || $subscription->ends_at->isFuture()) {
+                        return;
+                    }
+
+                    if ($subscription->status !== 'past_due') {
+                        $subscription->update(['status' => 'past_due']);
+                        $markedPastDue++;
+                    }
+
+                    $openInvoice = BillingInvoice::query()
+                        ->where('tenant_subscription_id', $subscription->id)
+                        ->whereIn('status', ['unpaid', 'overdue'])
+                        ->lockForUpdate()
+                        ->first();
+                    if ($openInvoice) {
+                        return;
+                    }
+
+                    $planName = $subscription->plan_snapshot['name'] ?? 'Junction WA subscription';
+                    $amount = (float) $subscription->unit_price;
+                    $cycle = $subscription->billing_cycle;
+                    $invoice = BillingInvoice::query()->create([
+                        'tenant_id' => $subscription->tenant_id,
+                        'tenant_subscription_id' => $subscription->id,
+                        'invoice_number' => 'JWA-'.now()->format('Ym').'-'.Str::upper(Str::random(6)),
+                        'status' => 'unpaid',
+                        'currency' => strtoupper($subscription->currency),
+                        'subtotal' => $amount,
+                        'discount_total' => 0,
+                        'total' => $amount,
+                        'line_items' => [[
+                            'type' => 'subscription_renewal',
+                            'subscription_id' => $subscription->id,
+                            'plan_name_snapshot' => $planName,
+                            'description' => $planName.' subscription renewal ('.$cycle.')',
+                            'billing_cycle' => $cycle,
+                            'period_start' => $subscription->ends_at->toIso8601String(),
+                            'quantity' => 1,
+                            'unit_price' => $amount,
+                            'total' => $amount,
+                        ]],
+                        'issued_at' => today(),
+                        'due_at' => today()->addDays(7),
+                        'notes' => 'Manual renewal payment required. Subscription access is pending payment verification.',
+                    ]);
+                    $created++;
+                });
+            }
+        });
+
+    $this->info("Created {$created} renewal invoice(s), marked {$markedPastDue} subscription(s) past due, and marked {$markedOverdue} invoice(s) overdue.");
+
+    return self::SUCCESS;
+})->purpose('Create idempotent manual renewal invoices and reconcile expired subscription periods');
+
+Schedule::command('billing:process-subscriptions')
+    ->dailyAt('00:20')
+    ->withoutOverlapping();
 
 Schedule::command('webhooks:reconcile-stale-processing')
     ->everyMinute()
