@@ -173,9 +173,20 @@ class BillingController extends Controller
 
                 if ($invoice->tenant_subscription_id) {
                     $subscription = TenantSubscription::query()->whereKey($invoice->tenant_subscription_id)->lockForUpdate()->firstOrFail();
-                    $start = now();
-                    $end = $subscription->billing_cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth();
-                    $subscription->update(['status' => 'active', 'starts_at' => $start, 'ends_at' => $end, 'next_billing_at' => $end]);
+                    $isRenewal = collect($invoice->line_items ?? [])->contains(fn (array $item): bool => ($item['type'] ?? null) === 'subscription_renewal');
+                    if ($isRenewal) {
+                        abort_unless(in_array($subscription->status, ['past_due', 'active'], true), 409, 'This subscription cannot be renewed from its current status.');
+                        $start = $subscription->ends_at && $subscription->ends_at->isFuture()
+                            ? $subscription->ends_at->copy()
+                            : now();
+                        $end = $subscription->billing_cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth();
+                        $subscription->update(['status' => 'active', 'starts_at' => $subscription->starts_at ?? $start, 'ends_at' => $end, 'next_billing_at' => $end]);
+                    } else {
+                        abort_unless($subscription->status === 'pending', 409, 'This initial subscription invoice has already been processed.');
+                        $start = now();
+                        $end = $subscription->billing_cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth();
+                        $subscription->update(['status' => 'active', 'starts_at' => $start, 'ends_at' => $end, 'next_billing_at' => $end]);
+                    }
                 }
             }
 
