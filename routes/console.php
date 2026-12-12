@@ -585,7 +585,6 @@ Artisan::command('billing:process-subscriptions', function (): int {
         ->where('status', 'unpaid')
         ->whereNotNull('due_at')
         ->whereDate('due_at', '<', today())
-        ->whereHas('subscription')
         ->update(['status' => 'overdue', 'updated_at' => now()]);
 
     TenantSubscription::query()
