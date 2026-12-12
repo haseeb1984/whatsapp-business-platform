@@ -240,9 +240,9 @@ class BillingController extends Controller
         return Storage::disk('local')->download($payment->receipt_path, 'payment-receipt-'.$payment->id.'.'.pathinfo($payment->receipt_path, PATHINFO_EXTENSION));
     }
 
-    private function nextBillingPeriodEnd($start, string $cycle, array $snapshot): \\Carbon\\Carbon
+    private function nextBillingPeriodEnd($start, string $cycle, array $snapshot): \Carbon\Carbon
     {
-        $start = \\Carbon\\Carbon::instance($start->toDateTime());
+        $start = \Carbon\Carbon::instance($start->toDateTime());
         $anchorDay = max(1, min(31, (int) ($snapshot['billing_anchor_day'] ?? $start->day)));
         $target = $cycle === 'yearly'
             ? $start->copy()->addYearNoOverflow()
