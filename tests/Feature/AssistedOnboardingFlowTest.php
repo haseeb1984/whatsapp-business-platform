@@ -405,7 +405,25 @@ class AssistedOnboardingFlowTest extends TestCase
             'plan_snapshot' => ['name' => 'Renewal Plan'],
         ]);
 
+        BillingInvoice::query()->create([
+            'tenant_id' => $tenant->id,
+            'tenant_subscription_id' => null,
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-ONBOARD1',
+            'status' => 'unpaid',
+            'currency' => 'PKR',
+            'subtotal' => 1500,
+            'discount_total' => 0,
+            'total' => 1500,
+            'line_items' => [['type' => 'onboarding', 'description' => 'One-time onboarding', 'quantity' => 1, 'unit_price' => 1500, 'total' => 1500]],
+            'issued_at' => today()->subDays(8),
+            'due_at' => today()->subDay(),
+        ]);
+
         $this->artisan('billing:process-subscriptions')->assertExitCode(0);
+        $this->assertDatabaseHas('billing_invoices', [
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-ONBOARD1',
+            'status' => 'overdue',
+        ]);
         $subscription->refresh();
         $this->assertSame('past_due', $subscription->status);
         $this->assertSame(1, BillingInvoice::query()->where('tenant_subscription_id', $subscription->id)->count());
