@@ -1,20 +1,20 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\BillingInvoice;
-use App\\Models\\BillingPayment;
-use App\\Models\\BillingPaymentMethod;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Database\\QueryException;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Storage;
-use Illuminate\\Validation\\ValidationException;
-use Inertia\\Inertia;
-use Inertia\\Response;
+use App\Http\Controllers\Controller;
+use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
+use App\Models\BillingPaymentMethod;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class BillingPortalController extends Controller
 {
@@ -53,6 +53,7 @@ class BillingPortalController extends Controller
                 $lockedInvoice = BillingInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
                 abort_unless((string) $lockedInvoice->tenant_id === (string) $tenantId, 404);
                 abort_unless(in_array($lockedInvoice->status, ['unpaid', 'overdue'], true), 409, 'This invoice is not awaiting payment.');
+                abort_if(BillingPayment::query()->where('billing_invoice_id', $lockedInvoice->id)->where('status', 'pending')->exists(), 409, 'Payment proof is already awaiting review for this invoice.');
 
                 $duplicate = BillingPayment::query()
                     ->where('transaction_reference', trim($data['transaction_reference']))
@@ -82,7 +83,7 @@ class BillingPortalController extends Controller
                 throw ValidationException::withMessages(['transaction_reference' => 'This transaction reference has already been submitted.']);
             }
             throw $exception;
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($receiptPath) {
                 Storage::disk('local')->delete($receiptPath);
             }
