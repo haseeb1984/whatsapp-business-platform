@@ -581,16 +581,12 @@ Artisan::command('billing:process-subscriptions', function (): int {
     $markedPastDue = 0;
     $markedOverdue = 0;
 
-    BillingInvoice::query()
-        ->whereIn('status', ['unpaid'])
+    $markedOverdue = BillingInvoice::query()
+        ->where('status', 'unpaid')
         ->whereNotNull('due_at')
         ->whereDate('due_at', '<', today())
         ->whereHas('subscription')
         ->update(['status' => 'overdue', 'updated_at' => now()]);
-    $markedOverdue = BillingInvoice::query()
-        ->where('status', 'overdue')
-        ->whereDate('updated_at', today())
-        ->count();
 
     TenantSubscription::query()
         ->whereIn('status', ['active', 'past_due'])
