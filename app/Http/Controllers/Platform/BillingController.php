@@ -180,7 +180,7 @@ class BillingController extends Controller
                         $start = $subscription->ends_at && $subscription->ends_at->isFuture()
                             ? $subscription->ends_at->copy()
                             : now();
-                        $end = $subscription->billing_cycle === 'yearly' ? $start->copy()->addYear() : $start->copy()->addMonth();
+                        $end = $subscription->billing_cycle === 'yearly' ? $start->copy()->addYearNoOverflow() : $start->copy()->addMonthNoOverflow();
                         $subscription->update(['status' => 'active', 'starts_at' => $subscription->starts_at ?? $start, 'ends_at' => $end, 'next_billing_at' => $end]);
                     } else {
                         abort_unless($subscription->status === 'pending', 409, 'This initial subscription invoice has already been processed.');
