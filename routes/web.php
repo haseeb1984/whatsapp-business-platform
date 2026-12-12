@@ -145,6 +145,7 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant'])->gro
         Route::get('/business/billing', [AssistedOnboardingPurchaseController::class, 'index'])->name('business.billing.index');
         Route::post('/business/billing/assisted-onboarding', [AssistedOnboardingPurchaseController::class, 'purchase'])->middleware('throttle:5,60')->name('business.billing.assisted-onboarding.purchase');
         Route::post('/business/billing/subscriptions', [AssistedOnboardingPurchaseController::class, 'purchaseSubscription'])->middleware('throttle:5,60')->name('business.billing.subscriptions.purchase');
+        Route::post('/business/billing/subscriptions/cancel', [AssistedOnboardingPurchaseController::class, 'cancelSubscription'])->middleware('throttle:3,60')->name('business.billing.subscriptions.cancel');
         Route::post('/business/billing/invoices/{invoice}/payments', [BillingPortalController::class, 'submitPayment'])->middleware('throttle:10,60')->name('business.billing.payments.store');
         Route::get('/business/support-access', [SupportAccessController::class, 'tenantIndex'])->name('business.support-access.index');
         Route::post('/business/support-access', [SupportAccessController::class, 'requestAccess'])->middleware('throttle:5,60')->name('business.support-access.request');
