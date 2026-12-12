@@ -1,23 +1,24 @@
 <?php
 
-namespace App\\Http\\Controllers\\Platform;
+namespace App\Http\Controllers\Platform;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Models\\AuditEvent;
-use App\\Models\\BillingInvoice;
-use App\\Models\\BillingPayment;
-use App\\Models\\BillingPaymentMethod;
-use App\\Models\\Tenant;
-use App\\Models\\TenantSubscription;
-use App\\Models\\SubscriptionPlan;
-use Illuminate\\Http\\RedirectResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Storage;
-use Illuminate\\Support\\Str;
-use Inertia\\Inertia;
-use Inertia\\Response;
-use Symfony\\Component\\HttpFoundation\\StreamedResponse;
+use App\Http\Controllers\Controller;
+use App\Models\AssistedOnboardingRequest;
+use App\Models\AuditEvent;
+use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
+use App\Models\BillingPaymentMethod;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Models\SubscriptionPlan;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Inertia\Inertia;
+use Inertia\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BillingController extends Controller
 {
