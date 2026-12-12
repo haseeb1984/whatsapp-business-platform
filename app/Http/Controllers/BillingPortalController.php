@@ -39,21 +39,22 @@ class BillingPortalController extends Controller
             'customer_note' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $method = BillingPaymentMethod::query()
-            ->whereKey($data['billing_payment_method_id'])
-            ->where('is_active', true)
-            ->where('is_public', true)
-            ->firstOrFail();
-        abort_unless(strtoupper($method->currency) === strtoupper($invoice->currency), 422, 'Select a payment method that supports this invoice currency.');
-
         $receiptPath = $request->file('receipt')?->store('billing-receipts', 'local');
 
         try {
-            DB::transaction(function () use ($invoice, $tenantId, $request, $data, $method): void {
+            DB::transaction(function () use ($invoice, $tenantId, $request, $data, $receiptPath): void {
                 $lockedInvoice = BillingInvoice::query()->whereKey($invoice->id)->lockForUpdate()->firstOrFail();
                 abort_unless((string) $lockedInvoice->tenant_id === (string) $tenantId, 404);
                 abort_unless(in_array($lockedInvoice->status, ['unpaid', 'overdue'], true), 409, 'This invoice is not awaiting payment.');
                 abort_if(BillingPayment::query()->where('billing_invoice_id', $lockedInvoice->id)->where('status', 'pending')->exists(), 409, 'Payment proof is already awaiting review for this invoice.');
+
+                $method = BillingPaymentMethod::query()
+                    ->whereKey($data['billing_payment_method_id'])
+                    ->where('is_active', true)
+                    ->where('is_public', true)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                abort_unless(strtoupper($method->currency) === strtoupper($lockedInvoice->currency), 422, 'Select a payment method that supports this invoice currency.');
 
                 $duplicate = BillingPayment::query()
                     ->where('transaction_reference', trim($data['transaction_reference']))
@@ -70,7 +71,7 @@ class BillingPortalController extends Controller
                     'amount' => $lockedInvoice->total,
                     'currency' => strtoupper($lockedInvoice->currency),
                     'transaction_reference' => trim($data['transaction_reference']),
-                    'receipt_path' => null,
+                    'receipt_path' => $receiptPath,
                     'status' => 'pending',
                     'customer_note' => $data['customer_note'] ?? null,
                 ]);
@@ -88,15 +89,6 @@ class BillingPortalController extends Controller
                 Storage::disk('local')->delete($receiptPath);
             }
             throw $exception;
-        }
-
-        if ($receiptPath) {
-            $payment = BillingPayment::query()
-                ->where('tenant_id', $tenantId)
-                ->where('billing_invoice_id', $invoice->id)
-                ->where('transaction_reference', trim($data['transaction_reference']))
-                ->firstOrFail();
-            $payment->update(['receipt_path' => $receiptPath]);
         }
 
         return back()->with('success', 'Payment proof submitted. Your subscription will activate after verification.');
