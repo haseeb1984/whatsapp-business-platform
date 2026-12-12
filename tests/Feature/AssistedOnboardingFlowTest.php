@@ -419,6 +419,102 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame(1, BillingInvoice::query()->where('tenant_subscription_id', $subscription->id)->count());
     }
 
+    public function test_customer_can_schedule_subscription_cancellation_without_losing_paid_period_access(): void
+    {
+        $user = $this->user('cancel-owner@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Cancellation Workspace',
+            'slug' => 'cancellation-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Cancel Plan',
+            'slug' => 'cancel-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 2000,
+            'yearly_price' => null,
+            'features' => [],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+        $subscription = TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 2000,
+            'starts_at' => now()->subDays(10),
+            'ends_at' => now()->addDays(20),
+            'next_billing_at' => now()->addDays(20),
+            'plan_snapshot' => ['name' => 'Cancel Plan'],
+        ]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/subscriptions/cancel')
+            ->assertRedirect(route('business.billing.index'));
+
+        $subscription->refresh();
+        $this->assertSame('active', $subscription->status);
+        $this->assertTrue($subscription->cancel_at_period_end);
+        $this->assertNull($subscription->cancelled_at);
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'event' => 'tenant.subscription.cancellation_scheduled',
+            'subject_id' => $subscription->id,
+        ]);
+    }
+
+    public function test_scheduled_cancellation_finalizes_at_period_end_without_creating_a_renewal_invoice(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Cancelled Workspace',
+            'slug' => 'cancelled-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Ending Plan',
+            'slug' => 'ending-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 2000,
+            'yearly_price' => null,
+            'features' => [],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+        $subscription = TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 2000,
+            'starts_at' => now()->subMonth(),
+            'ends_at' => now()->subMinute(),
+            'next_billing_at' => now()->subMinute(),
+            'cancel_at_period_end' => true,
+            'plan_snapshot' => ['name' => 'Ending Plan'],
+        ]);
+
+        $this->artisan('billing:process-subscriptions')->assertExitCode(0);
+        $subscription->refresh();
+        $this->assertSame('cancelled', $subscription->status);
+        $this->assertNotNull($subscription->cancelled_at);
+        $this->assertFalse($subscription->cancel_at_period_end);
+        $this->assertDatabaseCount('billing_invoices', 0);
+    }
+
     private function package(string $slug = 'standard'): OnboardingPackage
     {
         return OnboardingPackage::query()->create([
