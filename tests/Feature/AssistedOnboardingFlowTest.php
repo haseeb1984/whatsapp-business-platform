@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\AssistedOnboardingRequest;
 use App\Models\AuditEvent;
 use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
+use App\Models\BillingPaymentMethod;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Notification;
 use App\Models\OnboardingPackage;
