@@ -245,16 +245,28 @@ class BillingController extends Controller
     {
         $start = \Carbon\Carbon::instance($start->toDateTime());
         $anchorDay = max(1, min(31, (int) ($snapshot['billing_anchor_day'] ?? $start->day)));
-        $target = $cycle === 'yearly'
-            ? $start->copy()->addYearNoOverflow()
-            : $start->copy()->addMonthNoOverflow();
 
         if ($cycle === 'yearly') {
             $anchorMonth = max(1, min(12, (int) ($snapshot['billing_anchor_month'] ?? $start->month)));
-            $target->month($anchorMonth);
+            $target = $start->copy()->startOfYear()->month($anchorMonth);
+            $target->day(min($anchorDay, $target->daysInMonth));
+
+            if ($target->lessThanOrEqualTo($start)) {
+                $target->addYearNoOverflow();
+                $target->month($anchorMonth);
+                $target->day(min($anchorDay, $target->daysInMonth));
+            }
+
+            return $target;
         }
 
+        $target = $start->copy()->startOfMonth();
         $target->day(min($anchorDay, $target->daysInMonth));
+
+        if ($target->lessThanOrEqualTo($start)) {
+            $target = $start->copy()->addMonthNoOverflow()->startOfMonth();
+            $target->day(min($anchorDay, $target->daysInMonth));
+        }
 
         return $target;
     }
