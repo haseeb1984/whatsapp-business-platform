@@ -248,23 +248,22 @@ class BillingController extends Controller
 
         if ($cycle === 'yearly') {
             $anchorMonth = max(1, min(12, (int) ($snapshot['billing_anchor_month'] ?? $start->month)));
-            $target = $start->copy()->startOfYear()->month($anchorMonth);
+            $target = $start->copy()->day(1)->month(1)->month($anchorMonth);
             $target->day(min($anchorDay, $target->daysInMonth));
 
             if ($target->lessThanOrEqualTo($start)) {
-                $target->addYearNoOverflow();
-                $target->month($anchorMonth);
+                $target = $start->copy()->addYearNoOverflow()->day(1)->month(1)->month($anchorMonth);
                 $target->day(min($anchorDay, $target->daysInMonth));
             }
 
             return $target;
         }
 
-        $target = $start->copy()->startOfMonth();
+        $target = $start->copy()->day(1);
         $target->day(min($anchorDay, $target->daysInMonth));
 
         if ($target->lessThanOrEqualTo($start)) {
-            $target = $start->copy()->addMonthNoOverflow()->startOfMonth();
+            $target = $start->copy()->addMonthNoOverflow()->day(1);
             $target->day(min($anchorDay, $target->daysInMonth));
         }
 
