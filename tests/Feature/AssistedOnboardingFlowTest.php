@@ -643,7 +643,7 @@ class AssistedOnboardingFlowTest extends TestCase
 
         // A delayed payment after the February period ended should still renew
         // to the next original anniversary rather than adding a full month.
-        $lateMonthlyRenewal = $method->invoke($controller, \\Carbon\\Carbon::parse('2027-03-05 10:00:00'), 'monthly', $monthlyAnchor);
+        $lateMonthlyRenewal = $method->invoke($controller, \Carbon\Carbon::parse('2027-03-05 10:00:00'), 'monthly', $monthlyAnchor);
         $this->assertSame('2027-03-31 10:00:00', $lateMonthlyRenewal->format('Y-m-d H:i:s'));
 
         $leapAnchor = ['billing_anchor_day' => 29, 'billing_anchor_month' => 2];
