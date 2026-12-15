@@ -141,7 +141,7 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified'])->group(functio
     Route::post('/invitations/{token}/accept', [TenantInvitationController::class, 'accept'])->middleware('throttle:10,1')->name('invitations.accept');
 });
 
-Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant'])->group(function (): void {
+Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subscription.access'])->group(function (): void {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::middleware(['tenant.role:business_admin', 'audit'])->group(function (): void {
         Route::get('/business/billing', [AssistedOnboardingPurchaseController::class, 'index'])->name('business.billing.index');
