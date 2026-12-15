@@ -111,7 +111,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertDatabaseCount('assisted_onboarding_requests', 0);
     }
 
-    public function test_only_platform_owner_can_manage_assisted_request_status_and_manual_payment_record(): void
+    public function test_only_platform_owner_can_manage_assisted_request_status_without_changing_payment_record(): void
     {
         $package = $this->package();
         $request = AssistedOnboardingRequest::query()->create([
@@ -133,15 +133,14 @@ class AssistedOnboardingFlowTest extends TestCase
         $admin = $this->user('platform-admin@example.test');
         $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->put('/platform/assisted-onboarding/'.$request->id, [
             'status' => 'reviewing',
-            'payment_status' => 'paid',
-            'internal_notes' => 'Payment recorded manually after confirmation.',
+            'internal_notes' => 'Awaiting invoice payment review.',
             'scheduled_at' => null,
         ])->assertRedirect();
 
         $request->refresh();
         $this->assertSame('reviewing', $request->status);
-        $this->assertSame('paid', $request->payment_status);
-        $this->assertSame('Payment recorded manually after confirmation.', $request->internal_notes);
+        $this->assertSame('pending', $request->payment_status);
+        $this->assertSame('Awaiting invoice payment review.', $request->internal_notes);
         $this->assertNull($request->completed_at);
 
         $audit = AuditEvent::query()->where('event', 'platform.assisted_onboarding.updated')->firstOrFail();
@@ -150,7 +149,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('requested', $audit->metadata['previous_status']);
         $this->assertSame('reviewing', $audit->metadata['new_status']);
         $this->assertSame('pending', $audit->metadata['previous_payment_status']);
-        $this->assertSame('paid', $audit->metadata['new_payment_status']);
+        $this->assertSame('pending', $audit->metadata['new_payment_status']);
         $this->assertTrue($audit->metadata['internal_notes_changed']);
         $this->assertArrayNotHasKey('email', $audit->metadata);
         $this->assertArrayNotHasKey('phone', $audit->metadata);
