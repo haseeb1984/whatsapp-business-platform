@@ -3,7 +3,7 @@ name: Refresh PHP security patches
 on:
   push:
     branches:
-      - release/core-checkout-completion
+      - 'release/**'
     paths:
       - .github/workflows/refresh-symfony-security.yml
   workflow_dispatch:
