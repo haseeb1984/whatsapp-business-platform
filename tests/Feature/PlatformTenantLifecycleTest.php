@@ -23,12 +23,20 @@ class PlatformTenantLifecycleTest extends TestCase
             'status' => 'active',
         ]);
 
+        $businessOwner = $this->user('lifecycle-owner@example.test');
+        $tenant->users()->attach($businessOwner->id, ['role' => 'business_admin', 'status' => 'active']);
+
         $this->actingAs($admin)
             ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
             ->post('/platform/tenants/'.$tenant->id.'/suspend', ['reason' => 'Terms breach review'])
             ->assertRedirect();
 
         $this->assertSame('suspended', $tenant->fresh()->status);
+
+        $this->actingAs($businessOwner)
+            ->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/dashboard')
+            ->assertForbidden();
         $suspension = AuditEvent::query()
             ->where('event', 'platform.tenant.suspended')
             ->where('subject_id', (string) $tenant->id)
@@ -44,6 +52,11 @@ class PlatformTenantLifecycleTest extends TestCase
             ->assertRedirect();
 
         $this->assertSame('active', $tenant->fresh()->status);
+
+        $this->actingAs($businessOwner)
+            ->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/dashboard')
+            ->assertOk();
         $reactivation = AuditEvent::query()
             ->where('event', 'platform.tenant.reactivated')
             ->where('subject_id', (string) $tenant->id)
