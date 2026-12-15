@@ -1,12 +1,12 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\AuditEvent;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Models\AuditEvent;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class PlatformTenantLifecycleTest extends TestCase
 {
@@ -125,7 +125,7 @@ class PlatformTenantLifecycleTest extends TestCase
         ]);
         $user->forceFill([
             'email_verified_at' => now(),
-            'platform_mfa_secret' => app(\\App\\Support\\Security\\Totp::class)->generateSecret(),
+            'platform_mfa_secret' => app(\App\Support\Security\Totp::class)->generateSecret(),
             'platform_mfa_enabled_at' => now(),
         ])->save();
 
