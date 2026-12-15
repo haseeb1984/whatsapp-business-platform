@@ -3,13 +3,13 @@ import Brand from '../../Components/Brand';
 
 type OnboardingPackage = { id: string; name: string; price: string; currency: string };
 type SubscriptionPlan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; is_contact_sales: boolean };
-type Props = { onboardingPackages: OnboardingPackage[]; subscriptionPlans: SubscriptionPlan[] };
+type Props = { onboardingPackages: OnboardingPackage[]; subscriptionPlans: SubscriptionPlan[]; selectedPlanId: string | null };
 
 export default function Register() {
-    const { onboardingPackages, subscriptionPlans } = usePage<Props>().props;
+    const { onboardingPackages, subscriptionPlans, selectedPlanId } = usePage<Props>().props;
     const form = useForm({
         name: '', email: '', business_name: '', business_type: '', timezone: 'Asia/Karachi',
-        password: '', password_confirmation: '', subscription_plan_id: '', billing_cycle: 'monthly',
+        password: '', password_confirmation: '', subscription_plan_id: selectedPlanId || '', billing_cycle: 'monthly',
         onboarding_package_id: '', phone: '', consent_to_contact: false,
     });
     const selectedPlan = subscriptionPlans.find(plan => plan.id === form.data.subscription_plan_id);
