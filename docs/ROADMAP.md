@@ -11,6 +11,21 @@ This roadmap distinguishes planned work from implemented work.
 
 **Status:** Documentation foundation committed.
 
+## First-party Junction Systems workspace
+
+- [x] Specify Junction Systems as a first-party business workspace using the same tenant-isolated product workflows.
+- [x] Add `tenants.is_internal` marker with a default of false and expose it on the Tenant model.
+- [x] Add Platform Owner-only provisioning route and screen; assign an existing account as explicit business admin, while public registration cannot set the internal flag.
+- [x] Add automated regression coverage for owner-only provisioning, duplicate provisioning, workspace membership visibility, internal billing predicate, and ordinary lifecycle protection.
+- [x] Run the internal workspace regression tests in CI; add explicit audit-event assertions as follow-up coverage.
+- [x] Add safe workspace switching through the existing active-membership-validated workspace selector; label the Junction Systems workspace distinctly.
+- [ ] Wire the internal-tenant billing exemption into an actual subscription/invoice workflow when that workflow exists; the Tenant model now exposes `isBillableCustomer()` as the canonical predicate.
+- [x] Protect the internal workspace against ordinary suspension, internal-marker removal and Eloquent deletion.
+- [x] Exclude internal workspace from customer tenant counts and show it separately in Platform Operations; retain shared infrastructure/usage health metrics.
+- [x] Run tenant isolation, role boundaries and lifecycle protection regression tests; verify migration rollback/replay and full CI. Billing workflow wiring remains pending.
+
+**Status:** Requirement and architecture are documented; the internal marker migration/model cast and owner-only provisioning screen/controller are committed. Provisioning is not yet executed. Workspace switching uses the existing membership-validated selector and labels the internal workspace distinctly. Platform Operations excludes it from customer tenant counts/listing. Tenant model guards prevent ordinary suspension, conversion and Eloquent deletion. The billing predicate exists but no subscription/invoice workflow is yet wired to it. Provisioning is not yet executed; Internal workspace regression tests, migration rollback/replay and full CI passed in run [46259798567](https://github.com/actions/runs/46259798567). Explicit audit-event assertions remain a follow-up.
+
 ## Milestone 1 — Laravel application bootstrap
 - [x] Add Laravel 13 project manifest and application entry points.
 - [x] Add React + TypeScript + Inertia application shell and Vite build configuration.
@@ -21,7 +36,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Run migrations and the feature suite against a disposable PostgreSQL 16 CI database.
 - [x] Obtain a passing CI run for PHP tests and frontend production build.
 
-**Status:** Source scaffold committed; CI validates Composer, runs 199 feature tests (840 assertions) on SQLite and PostgreSQL 16, audits production dependencies, verifies full migration rollback/replay on both databases, and builds the frontend. Database-level cross-tenant relational-integrity tests cover customer/conversation, staff/service, message/conversation and message-reply references; queued FAQ-job, appointment-reminder and booking-reply isolation are also tested. A separate connection/migration rehearsal against the actual Neon project remains pending.
+**Status:** Source scaffold committed; CI validates Composer, runs the feature suite on SQLite and PostgreSQL 16, audits production dependencies, verifies full migration rollback/replay on both databases, and builds the frontend. Latest feature CI run [46260391698](https://github.com/actions/runs/46260391698) passed: SQLite 326 passed / 5 skipped (1,842 assertions); PostgreSQL 330 passed / 1 skipped (1,875 assertions); both migration rollback/replay checks, 33 lazy-loaded Inertia chunks, frontend production build, npm audit and Composer audit passed. Database-level cross-tenant relational-integrity tests cover customer/conversation, staff/service, message/conversation and message-reply references; queued FAQ-job, appointment-reminder and booking-reply isolation are also tested. A separate connection/migration rehearsal against the actual Neon project remains pending.
 
 ## Milestone 2 — Identity, tenancy, and authorization
 - [x] Implement email/password registration, login and logout with session regeneration/invalidation.
@@ -629,3 +644,91 @@ This roadmap distinguishes planned work from implemented work.
 - PR #63 documentation changes passed full PR-head CI [run 45759112244](https://github.com/actions/runs/45759112244) and were squash-merged as `cf1b0ef5e2619aebc2cb1cd13051584ffee0a8a5`. A separate workflow run on the squash-merge commit has not been confirmed; do not label the PR-head run as post-merge CI.
 - `main` and `work` were fast-forward synchronized at `cf1b0ef5e2619aebc2cb1cd13051584ffee0a8a5` and verified identical.
 - This is documentation/release-evidence maintenance only. Live Neon/Hostinger/Meta/Google/SMTP, staging load/recovery, backup/restore and deployment acceptance remain outstanding.
+
+
+## Client-owned integrations and assisted onboarding — feature branch
+
+- [x] Record permanent BYOP commercial requirements for per-tenant Groq, SMTP, Google Calendar and WhatsApp Business accounts.
+- [x] Record central Meta Developer App vs client-owned WABA ownership and client-side Meta billing requirement.
+- [x] Record free self-service and one-time assisted onboarding packages (PKR 2,000 / 3,500 / 5,000) with Platform Owner-managed catalog requirement.
+- [x] Implement tenant-scoped encrypted Groq credential storage, settings UI, test-connection flow and tenant-specific provider routing.
+- [x] Scope Groq rate-limit cooldown cache keys per tenant so one business cannot throttle another business.
+- [x] Add regression tests for encrypted provider credentials, browser secret non-disclosure, credential removal and cross-tenant Groq cooldown isolation.
+- [x] Implement tenant-scoped encrypted SMTP settings, self-service settings UI, and a rate-limited test-email flow to the signed-in user.
+- [x] Route tenant staff invitations and conversation assignment/handover notifications through each tenant's own SMTP transport; missing tenant SMTP fails closed instead of using Junction Systems mail.
+- [x] Add regression tests for SMTP credential encryption, browser secret non-disclosure, credential removal, tenant mail routing and fail-closed behavior.
+- [ ] Route all tenant-originated transactional/queued email through tenant-specific transports and add queue tenant-context isolation tests.
+- [x] Implement database-backed onboarding package defaults, Platform Owner editing screen, and public one-time onboarding pricing page.
+- [x] Connect package selection to a public assisted onboarding request form and immutable one-time fee/currency/package snapshots; payment collection remains disabled.
+- [x] Implement Platform Owner request management for review, scheduling, status, internal notes and manual fee status; routes use platform-admin authorization and audit middleware.
+- [x] Add automated validation, authorization, no-payment-collection and immutable fee-snapshot regression tests for assisted onboarding.
+- [x] Add Platform Owner package-catalog update authorization and inactive-package public visibility tests.
+- [ ] Add abuse-limit and audit-event assertions for public assisted onboarding and Platform Owner updates.
+- [x] Support up to eight weekly business-hour intervals per weekday, including split shifts and overnight close times; appointment and restaurant availability carry previous-day overnight windows into the selected date.
+- [x] Support up to eight weekly staff working intervals per weekday, including split shifts and overnight carry-over; appointment availability intersects all staff intervals with business opening windows.
+- [x] Add tenant-configurable default restaurant seating duration (30–360 minutes, default 90) to booking policy; restaurant slot suggestions and new reservation end times use it, while existing reservation intervals remain unchanged.
+- [x] Add tenant-consented temporary support-access requests with a fixed scope allowlist, 1–4 hour expiry, platform-owner approval/rejection, tenant/platform revocation, and audit events.
+- [x] Add platform-owner-only, read-only diagnostics limited to approved scopes and aggregate configuration/integration status; deny expired/revoked grants and audit each diagnostics view.
+- [ ] Expand diagnostics to reviewed, field-level operational checks only where explicitly approved; do not expose customer content, personal records, secrets, tokens, or impersonation.
+- [ ] Implement Meta Embedded Signup and verify WABA billing/payment ownership before live traffic.
+- [ ] Implement business-type-specific retail/e-commerce catalog, inventory and order workflows, plus restaurant menu/order workflows. Current app models and routes remain primarily service/staff/appointment oriented; accepting a business type on the assisted-onboarding form does not mean those workflows are implemented.
+- [ ] Add cross-tenant secret isolation, provider routing, setup-fee and billing-state regression tests.
+- [ ] Refresh `composer.lock` to patched Symfony releases and require `composer audit --locked` to pass. CI currently stops before PHP tests because the lockfile contains vulnerable `symfony/http-kernel v7.4.23`, `symfony/mailer v7.4.22` and `symfony/routing v7.4.23` (5 advisories reported on 2026-11-29). Suggested maintainer command: `composer update symfony/http-kernel symfony/mailer symfony/routing --with-all-dependencies`, then rerun the full CI pipeline.
+- [x] Run full CI on the feature branch: [run 46259798567](https://github.com/actions/runs/46259798567) passed SQLite (324 passed, 5 skipped), PostgreSQL 16 (328 passed, 1 skipped), migration rollback/replay on both databases, frontend production build, 33 lazy-loaded Inertia page chunks, npm production audit and Composer audit.
+- [ ] Complete production-safe acceptance checks; do not enable payment gateway, paid provider usage or live WhatsApp traffic without approval.
+
+**Status:** Requirements/commercial documentation, tenant Groq settings, tenant SMTP settings/test-email flow, editable onboarding package catalog, public assisted onboarding request form, immutable fee snapshots and Platform Owner request management are committed on branch `feature/client-owned-integrations-onboarding-pricing`. Groq cooldown isolation and tenant provider credential regression tests are committed. Full CI has been enabled for feature branches. Latest run [46258128649](https://github.com/actions/runs/46258128649) failed at `composer audit --locked` before PHP tests, due to five advisories in three locked Symfony packages; PHP/SQLite, PostgreSQL, migrations and frontend build therefore remain unverified for this branch. Tenant SMTP routing is now implemented for the current tenant-originated invitation and conversation notification channels; automated verification is pending. Platform account verification/reset and platform operational alerts remain on platform mail configuration. The assisted onboarding migration, routes and React pages still require CI and production execution. Existing per-tenant Google Calendar OAuth and manual WABA connection are already present; Embedded Signup and WABA billing ownership verification are not yet implemented.
+
+
+## Incremental implementation checkpoint — 2026-11-30
+
+- [x] Correct over-escaped regular-expression word boundaries in the deterministic business intent router for retail product/catalogue questions and today/tomorrow hours detection. This restores the intended English keyword matching; existing router regression coverage includes product catalogue/pricing and date-specific hours.
+- [x] Retail catalogue and order-management foundations are implemented: tenant-scoped product CRUD, inventory fields, order listing/status transitions, and grounded read-only AI product search/pricing. This is not end-to-end WhatsApp commerce.
+- [ ] WhatsApp customer order-intake conversation, order confirmation/idempotency, inventory reservation/decrement/restock, and delivery/pickup workflow remain unimplemented. Restaurant ordering/modifiers/reservations also remain unimplemented.
+- [x] Latest verified full CI before this checkpoint: run [46260391698](https://github.com/actions/runs/46260391698) — SQLite 326 passed/5 skipped; PostgreSQL 16 330 passed/1 skipped; migration rollback/replay, frontend build, 33 lazy-loaded Inertia chunks, Composer audit and npm production audit passed.
+- [ ] The current regex correction was committed after that CI run; require a fresh branch CI run before treating it as verified.
+- [ ] Production acceptance remains outstanding: Neon/Hostinger migration and smoke checks, live Meta/Google/SMTP integration tests, backup/restore, security acceptance, Embedded Signup and WABA billing ownership verification. No payment gateway or live WhatsApp traffic is enabled by this change.
+
+
+## Retail WhatsApp order-intake first slice — 2026-11-30
+
+- [x] Add a tenant-scoped commerce conversation state machine for retail businesses: product list, single product selection, quantity, delivery address, order summary and explicit customer confirmation.
+- [x] Route inbound retail messages through the commerce handler before appointment booking and FAQ/AI fallback. Non-retail business types continue through their existing workflows.
+- [x] Persist per-conversation order state with tenant-scoped foreign keys, expiry and encrypted delivery address/reply snapshots.
+- [x] Make repeated inbound job delivery idempotent using the inbound provider message ID and cached response; order creation and stock changes share one database transaction.
+- [x] Re-check stock under a product row lock at final confirmation; deduct tracked stock only after explicit YES/HAAN confirmation. Untracked products do not change stock.
+- [x] Snapshot whether each order item actually deducted inventory. On business cancellation, restore only those quantities, once, even if the product's tracking setting has since changed.
+- [x] Encrypt order delivery address, customer name and phone at rest.
+- [x] Support English and common Roman Urdu/Urdu order-start and confirmation phrases.
+- [x] Add regression tests for single-item retail ordering, duplicate confirmation/job retry, oversell prevention, non-retail isolation, Roman Urdu order intent, and idempotent stock restoration.
+- [x] Full CI passed on commit 28aacb1b66aba1949697d6cb0b47916f1f3d3d1c: https://github.com/actions/runs/46322531840. SQLite: 331 passed, 5 skipped, 1,868 assertions. PostgreSQL 16: 335 passed, 1 skipped, 1,901 assertions. Both migration rollback/replay checks, frontend build, 33 lazy-loaded Inertia chunks, npm production audit and Composer audit passed.
+- [ ] Remaining commerce scope: multi-item cart, customer order changes/cancellation after placement, business order notifications, delivery fee and pickup/delivery configuration, payment integration (disabled pending approval), restaurant menu/modifier/reservation flows, and operational stock adjustment/return workflows.
+- [ ] Production acceptance remains separate: live Neon/Hostinger migration and smoke tests, Meta webhook/send/receive, Google Calendar and tenant SMTP end-to-end checks, backup/restore and security acceptance. No deployment, payment activation or live WhatsApp traffic was performed.
+
+**Scope note:** This is a first usable retail order-intake slice, not a claim that all e-commerce or restaurant workflows are complete. Each customer order currently contains one product line and records a pending order without collecting payment.
+
+
+## Feature-branch audit checkpoint — 2026-12-06
+
+- [x] Add transactional audit events for public assisted-onboarding request creation. Audit metadata records the package, business type and initial statuses, but deliberately excludes contact email, phone and other submitted contact details.
+- [x] Lock and re-read the active onboarding package inside the request transaction before taking the immutable fee/currency/package snapshot.
+- [x] Add regression coverage for audit subject linkage, null tenant/actor behavior for public requests, PII exclusion from audit metadata, and the public request rate limit.
+- [x] Full CI passed on feature-branch commit `ed0d85308aae371d3b432a81eac1813fc236faae`: [run #2026](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47695202670). SQLite 456 passed / 5 skipped (2,673 assertions); PostgreSQL 16 460 passed / 1 skipped (2,706 assertions); migration rollback/replay on both databases, npm audit, Composer audit, Vite build and 36 lazy-loaded page chunks passed.
+- [ ] The feature branch remains unmerged and has diverged from `main`; reconcile the branch history before preparing a release PR. Do not merge automatically.
+- [ ] Release blockers remain: live Neon/Hostinger validation, real Meta/Google/SMTP integration acceptance, Meta Tech Provider/Embedded Signup approval, backup/restore drill, staging load/abuse tests, browser accessibility/performance review, legal review of public Terms/Privacy, and reproducible Hostinger ZIP from the reviewed release commit.
+- [ ] Product gaps remain explicitly tracked in the business-vertical matrix: multi-item retail cart and order-change flows, complete restaurant menu/order operations, multiple same-day staff availability exception intervals, broader AI locale/intent coverage, expanded field-level support diagnostics, and remaining vertical-specific security/privacy acceptance.
+
+**Scope note:** This checkpoint verifies the feature branch's automated CI and the assisted-onboarding audit improvement only. It does not claim production readiness, live integration success, merge, or deployment.
+
+
+## Platform onboarding administration audit hardening — 2026-12-07
+
+- [x] Record Platform Owner onboarding-package edits in a domain-specific audit event, including changed field names and previous/current price, currency and active state.
+- [x] Record assisted-onboarding request status/payment-state changes and whether scheduling/internal notes changed; do not store contact email, phone or internal-note content in audit metadata.
+- [x] Perform both administrative updates and their audit writes in one database transaction; re-read and lock the target row to serialize concurrent edits.
+- [x] Add regression assertions for actor/subject linkage, before/after status and price metadata, PII/note-content exclusion, and rejection of unauthorized changes.
+- [x] Full CI passed on commit `a5dee86b41676d06c5b9799d215ba6ac7fc71089`: [run #2028](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47696285656). SQLite 456 passed / 5 skipped (2,691 assertions); PostgreSQL 16 460 passed / 1 skipped (2,724 assertions); migration rollback/replay on both databases, npm audit, Composer audit, Vite build and 36 lazy-loaded Inertia chunks passed.
+- [ ] Continue audit coverage for remaining Platform Owner mutations and implement auditable, time-limited assisted-access grants/revocation before any support impersonation workflow.
+- [ ] Feature branch remains unmerged and diverged from `main`; branch-history reconciliation, live Neon/Hostinger/Meta/Google/SMTP acceptance, backup/restore, load/abuse, browser accessibility/performance, legal review and reviewed-commit Hostinger packaging remain release gates.
+
+**Scope note:** CI verifies automated behavior only. No assisted-access impersonation, live provider traffic, payment collection, merge or deployment was enabled by this change.

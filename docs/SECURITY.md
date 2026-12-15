@@ -18,6 +18,15 @@
 - Add automated tests proving cross-tenant access is denied. The tenant-owned model contract now has tests for read/update/delete isolation, tenant ID assignment/tampering, and missing-context failure. Request middleware now restores/clears the tenant context in `finally`, and workspace selection/login exclude suspended tenants. A `TenantContext::runForTenant()` helper now provides explicit tenant scoping for background work and restores the previous context; tests cover restoration and suspended-tenant rejection. ResolveTenant also redirects unverified users before tenant resolution and runs before tenant-scoped route model binding. All 22 current business-owned models are covered by the inventory regression test; queued-job isolation now covers FAQ replies, booking replies, reminders, Calendar sync, reschedule reconciliation and Meta webhook processing, including previous-context restoration. PR #19 expanded staff-role denial coverage across weekly hours, holidays, services, staff CRUD and working-hours routes, FAQ read/update/delete, WhatsApp connection update/verify/template-sync/delete and Calendar disconnect. This matrix passed full CI [run 45299514301](https://github.com/actions/runs/45299514301) and post-merge main CI [run 45299692443](https://github.com/actions/runs/45299692443). Earlier foreign-ID tests separately cover FAQ, inbox, appointments, staff, availability exceptions, services, holidays, WhatsApp connections and Calendar staff mapping. Continue adding equivalent role-denial and foreign-ID tests for future routes; these are distinct authorization/isolation guarantees. Denied inbox mutations are audited under the active tenant without creating audit records against the foreign tenant. Profile, weekly-hours, holiday, service, staff, staff-working-hours and FAQ feature tests cover tenant separation, cross-tenant service assignment rejection and staff denial, and the merged tenant-isolation regression suite is included in [CI run 45240511706](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/45240511706), which passed on SQLite and PostgreSQL 16 with full migration rollback/replay, Composer/npm production dependency audits and Vite production build. Subsequent merged coverage extends this to foreign booking IDs, cross-workspace Google OAuth callback rejection, Calendar disconnect/list credential isolation, and CSV formula neutralization. CI actions are pinned to immutable commit SHAs, the PostgreSQL service image is digest-pinned, and workflow token permissions are read-only. Database-negative tests cover cross-tenant customer/conversation, staff/service, message/conversation and message-reply references. Queued-job regression tests cover FAQ replies, appointment reminders, booking conversation replies, Calendar sync, reschedule reconciliation and Meta webhooks: a job carrying Tenant B's ID cannot read or process Tenant A's records, and tenant context is restored/cleared after processing. Actual Neon connection/migration rehearsal remains pending. The PostgreSQL CI service verifies engine compatibility; an actual Neon connection/migration rehearsal remains pending.
 - Audit platform staff cross-tenant access.
 
+
+## Temporary assisted support access
+
+- Tenant business administrators may request a time-limited support window with a required purpose, a fixed allowlist of scopes, and a duration of 1–4 hours. A platform owner must approve or reject; the requester must still be an active business administrator and the tenant must still be active at approval time.
+- Tenant administrators and platform owners can revoke an approved grant. Approval is not impersonation and does not grant unrestricted tenant access.
+- The current platform-owner diagnostics page is read-only and returns only the fields/aggregate counts for explicitly approved scopes. It must never return customer messages, customer personal records, credentials, access/refresh tokens, or permit data mutation.
+- Every request, decision, revocation and diagnostics view is audited. Diagnostics requests fail closed when the grant is expired, revoked, not approved, or the tenant is inactive. Keep this as a separate, narrow capability; do not use the support grant as a bypass around normal tenant RBAC.
+- Regression tests must cover unauthorized roles, cross-tenant grant IDs, expiry, revocation, scope minimization, audit events and secret/PII non-disclosure. Any future diagnostic field requires a documented purpose and an explicit scope/test before release.
+
 ## 3. Secrets and encryption
 
 - Keep `.env`, Meta tokens, Meta app secret, Groq keys, Google OAuth secrets, and refresh tokens out of Git. WhatsApp and Google Calendar access/refresh tokens use Laravel encrypted casts and are never included in Inertia props. Google OAuth uses state + PKCE bound to the current tenant, user and short expiry window; callback validates verified account identity and granted scopes, rejects mismatches/replay, and disconnect attempts server-side token revocation.
@@ -26,6 +35,14 @@
 - Never return secret values to the browser.
 - Redact Authorization headers, tokens, phone numbers where possible, and message content from logs.
 - Use separate credentials for development, staging, and production.
+
+## 3A. Tenant-owned provider credentials
+- Groq API keys and SMTP credentials are tenant-owned secrets. Store them encrypted at rest, scope every read/write to the active tenant, and never include raw values in Inertia props, logs, audit payloads, exports, or platform-admin screens.
+- Use a masked credential-presence/status response; allow replacement without revealing the stored secret. A failed validation must not overwrite a previously working credential.
+- Build SMTP transports per tenant at send time. Never mutate the process-wide default mailer with tenant-controlled values; prevent tenant A credentials from being reused by tenant B in long-lived requests/jobs.
+- AI provider selection must resolve credentials from the verified tenant context; fail closed when no tenant key is configured and do not silently fall back to a Junction Systems key.
+- Assisted onboarding staff must use least-privilege, time-bounded access and must not retain plaintext credentials after configuration.
+- Add cross-tenant tests for secret retrieval, provider routing, queued email, and AI jobs; add log-redaction tests.
 
 ## 4. Webhook security
 
@@ -97,3 +114,14 @@ The PostgreSQL 16 CI run [45243247660](https://github.com/haseeb1984/whatsapp-bu
 ## Dependency lockfile security checkpoint (2026-11-23)
 
 The manual lockfile workflow [45244631505](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/45244631505) passed Composer validation/audit, npm production audit, clean installs and the Vite build. The workflow could not create the PR because the repository does not allow `GITHUB_TOKEN` to create pull requests; the lockfile branch push succeeded and [PR #6](https://github.com/haseeb1984/whatsapp-business-platform/pull/6) was opened separately. Its regular CI passed in [run 45245038911](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/45245038911). Keep the production reproducibility gate open until PR #6 is merged and locked installs are enabled.
+
+## PHP dependency security baseline (2026-12-15)
+
+The release candidate lockfile was refreshed within the existing Composer constraints. The verified package versions are:
+
+- `laravel/framework` v13.47.0
+- `guzzlehttp/guzzle` 8.8.0
+- `league/commonmark` 2.10.12
+- `nesbot/carbon` 3.15.2
+
+The dependency refresh workflow completed successfully and `composer audit --locked` reported no known security vulnerability advisories. This is dependency-audit evidence for this lockfile only; it does not replace application security review, penetration/abuse testing, or live deployment verification. Keep the lockfile committed and use `composer install` for reproducible builds.

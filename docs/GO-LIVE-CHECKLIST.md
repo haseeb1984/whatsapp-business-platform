@@ -94,6 +94,8 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 ## 7. Application security and privacy
 
 - [ ] Confirm platform admin allowlist contains only verified intended accounts.
+- [ ] Verify every allowlisted platform administrator has completed TOTP enrollment; test that unverified sessions are challenged on all authenticated web routes.
+- [ ] Verify authenticator code replay is rejected, recovery codes are one-time, recovery codes are stored securely, and `APP_KEY` backup/restore preserves encrypted MFA secrets.
 - [ ] Verify tenant isolation for business admin and staff roles; include cross-tenant foreign-ID read/update/delete attempts.
 - [ ] Verify CSRF/session protections, rate limits, security headers and webhook signature validation.
 - [ ] Confirm audit logs do not store access tokens, message bodies unnecessarily, secrets, or full provider payloads.
@@ -143,3 +145,35 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 - Calendar OAuth errors and calendar-list loading failures are surfaced safely in the settings UI. Staff notification preferences cover database notifications and configurable email channels.
 - Actual Neon connectivity/TLS, Hostinger plan/runtime/cron, live Meta and Google acceptance, production-like load/abuse testing, browser profiling, backup/restore drill and production deployment have **not** been verified by this checklist. PR #57's k6 staging smoke and throttle scripts are committed but have not been run against a supplied staging environment. Dashboard alerts are indicators only; operator paging/escalation and automatic recovery remain unimplemented.
 - No production deployment is authorized by this document.
+
+
+## Current branch checkpoint (2026-12-07)
+
+- Active implementation branch: `feature/client-owned-integrations-onboarding-pricing`.
+- Latest verified feature-branch commit: `a5dee86b41676d06c5b9799d215ba6ac7fc71089`; full CI [run #2028](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47696285656) passed.
+- SQLite: 456 passed / 5 skipped (2,691 assertions). PostgreSQL 16: 460 passed / 1 skipped (2,724 assertions).
+- Both database migration rollback/replay checks passed. npm audit reported 0 vulnerabilities; Composer audit reported no advisories; Vite production build passed; 36 lazy-loaded Inertia page chunks were verified.
+- Public assisted-onboarding creation, Platform Owner package-catalog edits and Platform Owner assisted-request updates now write transactional domain audit events. Metadata excludes contact email, phone and internal-note content; admin changes include before/after status or price metadata.
+- This is feature-branch CI evidence only. The feature branch remains unmerged; repository comparison reports it has diverged from and is behind `main`. Reconcile branch history before a release PR; no merge or production deployment is authorized or performed.
+- Junction Systems internal tenant has not been provisioned. Provisioning requires explicit owner confirmation and deliberate Platform Owner action.
+- Live Neon/Hostinger checks, cron/queue rehearsal, Meta Tech Provider/Embedded Signup approval and real-account acceptance, Google OAuth live acceptance, backup/restore drill, load/abuse testing, browser accessibility/performance review, legal review of Terms/Privacy, and a Hostinger ZIP built from the reviewed release commit remain outstanding.
+
+## Business vertical acceptance (mandatory)
+
+Review `docs/BUSINESS-VERTICAL-SCENARIO-MATRIX.md` before any release. A service-provider happy path is not sufficient evidence for a multi-business platform.
+
+- [ ] Registration explicitly requires one supported business type: retail, salon/beauty, restaurant/food, professional services, or clinic/healthcare.
+- [ ] Verify each vertical's dashboard/navigation and server-side route access; irrelevant workflows must be unavailable, not merely hidden.
+- [ ] Execute the vertical's primary customer journey and its invalid-input, cancellation, idempotency, concurrency, tenant-isolation, provider-failure and human-handover cases.
+- [ ] Verify business-local opening hours, one-time closures, annual recurring holidays, multiple same-date holiday records and special-hours precedence.
+- [ ] Verify business and staff weekly schedules support split intervals and overnight carry-over, reject same-day/cross-day overlaps, and appointment slots intersect every business/staff window plus date-specific exceptions.
+- [ ] Verify retail and restaurant commerce independently; test configured delivery zones, most-specific keyword matching, ambiguous/out-of-area rejection, minimum-order rules, delivery fee snapshots, stale-quote refusal and the manual-confirmation path when no zones are configured. Keyword matching is not geocoding or postal-code validation.
+- [ ] Verify an unconfigured delivery fee is visibly flagged on the order dashboard; authorized staff can confirm it once only for eligible orders, total is recomputed from subtotal plus fee, and the customer receives the updated amount when a WhatsApp service window is available.
+- [ ] Verify retail product variant creation/editing, WhatsApp variant selection, variant price snapshots, inactive/repriced variant refusal and order dashboard snapshots. Explicitly disclose shared parent-product stock and the one-variant-per-product cart-line limitation.
+- [ ] Verify restaurant flat add-on selection, invalid option rejection, modifier/base-price snapshot totals, stale-price refusal, pickup versus delivery, order-history snapshots, allergen notes and staff escalation for allergy questions. Verify tenant-configured default seating duration (30–360 minutes) is used by slot suggestions and saved reservation end times. Verify restaurant menu prep estimates (1–1440 minutes) are snapshotted on order items, produce a tenant-timezone estimated ready time based on the longest configured item, and are clearly labelled as estimates rather than guarantees. Explicitly disclose unsupported sizes/variants, grouped modifier rules, per-modifier stock, structured dietary filters, verified cross-contact controls, table capacity, kitchen integration and automated refunds.
+- [ ] Verify salon and professional-services booking independently; do not treat generic appointment tests as proof of quotations, resources/chairs, deposits or walk-ins.
+- [ ] Verify clinic staff can only access assigned patient conversations, appointments and patient-picker entries; managers/admins have documented supervisory access.
+- [ ] Clinic remains disabled for production onboarding until sensitive-data minimization, privacy-specific role access/retention and clinical safety boundaries are independently reviewed and accepted.
+- [ ] Record a separate readiness decision for every vertical. Any unimplemented mandatory workflow or missing evidence keeps that vertical NOT READY.
+- Evidence: vertical matrix, per-vertical test report, route authorization tests, provider sandbox evidence and security/privacy review.
+

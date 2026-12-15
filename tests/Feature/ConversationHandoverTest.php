@@ -241,6 +241,34 @@ class ConversationHandoverTest extends TestCase
         $this->get('/conversations/'.$foreignConversation->id)->assertNotFound();
     }
 
+    public function test_internal_junction_workspace_can_use_the_ordinary_conversation_inbox_and_handover_flow(): void
+    {
+        [$user, $tenant] = $this->workspace('junction-internal-inbox@example.test', 'business_admin');
+        $tenant->forceFill([
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+            'name' => 'Junction Systems',
+        ])->save();
+        $conversation = $this->conversation($tenant, 'WAITING_FOR_STAFF');
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/conversations')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Business/Conversations/Index')
+                ->has('conversations', 1)
+                ->where('conversations.0.id', $conversation->id));
+
+        $this->post('/conversations/'.$conversation->id.'/take')->assertRedirect();
+
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'HUMAN_ACTIVE',
+            'assigned_user_id' => $user->id,
+        ]);
+    }
+
     private function conversation(Tenant $tenant, string $state, ?string $phoneNumberId = null): Conversation
     {
         return TenantContext::runForTenant($tenant->id, function () use ($state, $phoneNumberId): Conversation {

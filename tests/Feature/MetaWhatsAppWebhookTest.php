@@ -101,6 +101,49 @@ class MetaWhatsAppWebhookTest extends TestCase
         Queue::assertPushed(ProcessMetaWebhookEvent::class);
     }
 
+    public function test_account_update_webhook_is_routed_by_waba_id(): void
+    {
+        Queue::fake();
+        config(['services.meta.app_secret' => 'test-meta-app-secret']);
+        $tenant = Tenant::query()->create([
+            'name' => 'Account Update Workspace',
+            'slug' => 'account-update-workspace',
+        ]);
+        TenantContext::runForTenant($tenant->id, function (): void {
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012355',
+                'waba_id' => '987654321098755',
+                'access_token' => 'long-lived-account-update-token',
+                'status' => 'active',
+            ]);
+        });
+
+        $raw = json_encode([
+            'object' => 'whatsapp_business_account',
+            'entry' => [[
+                'id' => '987654321098755',
+                'changes' => [[
+                    'field' => 'account_update',
+                    'value' => ['event' => 'APPROVED', 'ban_info' => ['waba_ban_state' => 'OK']],
+                ]],
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $signature = 'sha256='.hash_hmac('sha256', $raw, 'test-meta-app-secret');
+
+        $this->call('POST', '/api/webhooks/meta/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $signature,
+        ], $raw)->assertOk();
+
+        $this->assertDatabaseHas('webhook_events', [
+            'tenant_id' => $tenant->id,
+            'waba_id' => '987654321098755',
+            'event_type' => 'account_update',
+            'status' => 'pending',
+        ]);
+        Queue::assertPushed(ProcessMetaWebhookEvent::class);
+    }
+
     public function test_duplicate_worker_execution_processes_an_inbound_provider_message_once(): void
     {
         Queue::fake();

@@ -38,6 +38,96 @@ class WhatsAppConnectionTest extends TestCase
             ->assertSee('123456789012345');
     }
 
+    public function test_embedded_signup_exchanges_code_subscribes_and_registers_phone_before_activation(): void
+    {
+        config([
+            'services.meta.app_id' => '123456789',
+            'services.meta.app_secret' => 'meta-app-secret-for-tests',
+            'services.meta.graph_api_version' => 'v24.0',
+            'services.meta.embedded_signup_config_id' => '987654321',
+        ]);
+        Http::fake([
+            'https://graph.facebook.com/v24.0/oauth/access_token*' => Http::response([
+                'access_token' => 'embedded-signup-business-token',
+                'token_type' => 'bearer',
+                'expires_in' => 5183944,
+            ], 200),
+            'https://graph.facebook.com/v24.0/123456789012399/register' => Http::response(['success' => true], 200),
+            'https://graph.facebook.com/v24.0/123456789012399*' => Http::response([
+                'id' => '123456789012399',
+                'display_phone_number' => '+1 555 0199',
+                'verified_name' => 'Embedded Signup Business',
+            ], 200),
+            'https://graph.facebook.com/v24.0/987654321098799/phone_numbers*' => Http::response([
+                'data' => [['id' => '123456789012399']],
+            ], 200),
+            'https://graph.facebook.com/v24.0/987654321098799/subscribed_apps' => Http::response(['success' => true], 200),
+        ]);
+
+        [$user, $tenant] = $this->workspace('wa-embedded-signup@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/whatsapp/embedded-signup', [
+            'code' => 'temporary-meta-exchange-code-123456789',
+            'phone_number_id' => '123456789012399',
+            'waba_id' => '987654321098799',
+            'pin' => '604219',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $connection = TenantContext::runForTenant($tenant->id, fn () => WhatsAppConnection::query()->firstOrFail());
+        $this->assertSame('active', $connection->status);
+        $this->assertSame('embedded-signup-business-token', $connection->access_token);
+        $this->assertNotSame('embedded-signup-business-token', $connection->getRawOriginal('access_token'));
+        $this->assertSame('Embedded Signup Business', $connection->verified_name);
+        $this->assertTrue($connection->access_token_expires_at->greaterThan(now()->addDays(59)));
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/123456789012399/register')
+            && $request['messaging_product'] === 'whatsapp'
+            && $request['pin'] === '604219');
+    }
+
+    public function test_embedded_signup_uses_configured_expiry_when_meta_omits_expires_in(): void
+    {
+        config([
+            'services.meta.app_id' => '123456789',
+            'services.meta.app_secret' => 'meta-app-secret-for-tests',
+            'services.meta.graph_api_version' => 'v24.0',
+            'services.meta.embedded_signup_config_id' => '987654321',
+            'services.meta.embedded_signup_token_lifetime_days' => 60,
+        ]);
+        Http::fake([
+            'https://graph.facebook.com/v24.0/oauth/access_token*' => Http::response([
+                'access_token' => 'token-with-configured-lifetime',
+                'token_type' => 'bearer',
+            ], 200),
+            'https://graph.facebook.com/v24.0/123456789012397/register' => Http::response(['success' => true], 200),
+            'https://graph.facebook.com/v24.0/123456789012397*' => Http::response([
+                'id' => '123456789012397',
+                'display_phone_number' => '+1 555 0197',
+                'verified_name' => 'Configured Lifetime Business',
+            ], 200),
+            'https://graph.facebook.com/v24.0/987654321098797/phone_numbers*' => Http::response([
+                'data' => [['id' => '123456789012397']],
+            ], 200),
+            'https://graph.facebook.com/v24.0/987654321098797/subscribed_apps' => Http::response(['success' => true], 200),
+        ]);
+
+        [$user, $tenant] = $this->workspace('wa-expiry-configured@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/whatsapp/embedded-signup', [
+            'code' => 'temporary-meta-exchange-code-123456789',
+            'phone_number_id' => '123456789012397',
+            'waba_id' => '987654321098797',
+            'pin' => '604219',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $connection = TenantContext::runForTenant($tenant->id, fn () => WhatsAppConnection::query()->firstOrFail());
+        $this->assertSame('active', $connection->status);
+        $this->assertSame('token-with-configured-lifetime', $connection->access_token);
+        $this->assertTrue($connection->access_token_expires_at->greaterThan(now()->addDays(59)));
+    }
+
     public function test_meta_verification_activates_a_connection_only_after_matching_phone_id(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
@@ -49,6 +139,9 @@ class WhatsAppConnectionTest extends TestCase
             ], 200),
             'https://graph.facebook.com/v24.0/987654321098765/phone_numbers*' => Http::response([
                 'data' => [['id' => '123456789012345']],
+            ], 200),
+            'https://graph.facebook.com/v24.0/987654321098765/subscribed_apps' => Http::response([
+                'success' => true,
             ], 200),
         ]);
 

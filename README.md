@@ -16,7 +16,7 @@ A reusable multi-tenant WhatsApp Business automation platform using the official
 
 **Production acceptance still pending:** Actual Neon connection/TLS and migration rehearsal, Hostinger plan/runtime and cron validation, live Meta and Google account validation, penetration/abuse and load testing, browser performance profiling, deployment rehearsal, backup/restore drill and Meta production onboarding. Composer and npm lockfiles are committed, and CI uses reproducible locked installs; this does not replace live infrastructure validation.
 
-**Current CI:** The latest verified merge is PR #60, commit `aedfa2aab934649c86d9db96c45e77cdd1dd5aac`. Post-merge GitHub Actions [run 45754748966](https://github.com/actions/runs/45754748966) passed the full pipeline: SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both databases, Composer and frontend production dependency audits, lockfile-exact frontend install, Vite production build and route-level page-chunk verification. Recent PostgreSQL concurrency coverage includes two independent workers competing for one outbox dispatch lease (PR #56), two customers competing for one appointment slot (PR #58), and distinct first-contact webhook events for the same new sender (PR #59). PR #60 also aligned the README, roadmap and go-live evidence checkpoint. These are CI regressions, not live-provider or production-load evidence.
+**Current CI (feature branch):** Full GitHub Actions [run #2026](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47695202670) passed on commit `ed0d85308aae371d3b432a81eac1813fc236faae`. SQLite: 456 passed / 5 skipped (2,673 assertions); PostgreSQL 16: 460 passed / 1 skipped (2,706 assertions). Both migration rollback/replay checks, npm and Composer security audits, Vite production build, and all 36 lazy-loaded Inertia page chunks passed. This run includes transactional audit logging and rate-limit regression coverage for public assisted-onboarding requests. It is feature-branch CI evidence only; the branch is not merged and does not establish live Neon, Hostinger, Meta, Google, SMTP, backup/restore, load or browser-accessibility acceptance.
 
 ## Approved stack
 
@@ -32,6 +32,10 @@ A reusable multi-tenant WhatsApp Business automation platform using the official
 
 Redis, Docker, WebSockets and always-running queue workers are not assumed to be available on Hostinger Business shared hosting.
 
+## Commercial model
+
+Each tenant brings its own Groq key, SMTP account, Google Calendar account and WhatsApp Business Account. Junction Systems owns the central Meta Developer App, while applicable WhatsApp message charges remain payable through the client's own WABA billing arrangement. Self-service setup is free; assisted onboarding is a one-time fee with launch defaults of PKR 2,000 / 3,500 / 5,000, configurable by the Platform Owner. See [Commercial Model](docs/COMMERCIAL-MODEL.md). No payment gateway, paid plan or live WhatsApp traffic is activated without explicit approval.
+
 ## Product goal
 
 One application and one codebase serve multiple independent businesses. Each tenant configures its own WhatsApp connection, business profile, FAQs, services, staff, calendars, hours, policies and users. Onboarding is configuration-driven; separate bot codebases or deployments are not required.
@@ -41,6 +45,7 @@ One application and one codebase serve multiple independent businesses. Each ten
 | Document | Purpose |
 |---|---|
 | [Requirements](docs/REQUIREMENTS.md) | Product scope and acceptance requirements |
+| [Commercial model](docs/COMMERCIAL-MODEL.md) | Client-owned providers, billing separation and onboarding packages |
 | [Architecture](docs/ARCHITECTURE.md) | Components, deployment topology and runtime constraints |
 | [Database](docs/DATABASE.md) | Tenant model, entities, constraints and indexes |
 | [WhatsApp](docs/WHATSAPP.md) | Meta webhooks, signatures, idempotency and messaging |
@@ -102,7 +107,7 @@ GitHub Actions is the source of truth for the full verification pipeline:
 - Vite production build and lazy-loaded Inertia page-chunk manifest guard
 - Scheduler regression coverage for minute cadence and overlap protection
 
-The latest full CI verification is [run 45754748966](https://github.com/actions/runs/45754748966) for PR #60 merge commit `aedfa2a`. It passed all pipeline steps, including SQLite and PostgreSQL 16 tests, migration rollback/replay, dependency audits, frontend build and route-level page-chunk verification. The PostgreSQL multi-worker concurrency regressions cover outbox dispatch (PR #56), appointment-slot contention (PR #58), and distinct first-contact webhook events for the same sender (PR #59).
+The latest full feature-branch CI verification is [run #2028](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47696285656) on commit `a5dee86b41676d06c5b9799d215ba6ac7fc71089`. SQLite: 456 passed / 5 skipped (2,691 assertions); PostgreSQL 16: 460 passed / 1 skipped (2,724 assertions). Migration rollback/replay passed on both databases, npm audit found 0 vulnerabilities, Composer audit found no advisories, the Vite build passed, and 36 lazy-loaded Inertia page chunks were verified. This run includes transactional audit events for Platform Owner onboarding-package edits and assisted-onboarding request updates; audit metadata excludes contact details and internal-note content.
 
 Run the checks locally with `composer validate`, `php artisan test`, and `npm run build`. The CI PostgreSQL service is a compatibility gate; it does not replace a connection and migration rehearsal against the actual Neon project.
 

@@ -4,12 +4,14 @@ namespace Tests\Feature;
 
 use App\Contracts\AiProviderInterface;
 use App\Models\BookingPolicy;
+use App\Models\Product;
 use App\Models\BusinessHour;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\StaffService;
 use App\Models\StaffWorkingHour;
 use App\Models\Tenant;
+use App\Models\RestaurantTable;
 use App\Services\AI\BusinessToolAssistant;
 use App\Services\AI\BusinessToolRegistry;
 use App\Support\Tenancy\TenantContext;
@@ -202,6 +204,42 @@ class BusinessToolAssistantTest extends TestCase
         $this->assertStringContainsString('Google Calendar is not connected', $result->answer);
     }
 
+    public function test_ai_can_check_restaurant_table_availability_without_creating_a_reservation(): void
+    {
+        $tenant = $this->tenant('business-tools-restaurant-tables');
+        $tenant->forceFill(['business_type' => 'restaurant'])->save();
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-05 06:00:00 UTC'));
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            BusinessHour::query()->create([
+                'weekday' => 3,
+                'is_closed' => false,
+                'opens_at' => '10:00',
+                'closes_at' => '23:00',
+            ]);
+            RestaurantTable::query()->create(['name' => 'Window Table', 'capacity' => 4, 'active' => true]);
+            RestaurantTable::query()->create(['name' => 'Large Table', 'capacity' => 8, 'active' => true]);
+        });
+
+        $assistant = $this->assistant([
+            'decision' => 'tool',
+            'tool' => 'list_available_tables',
+            'arguments' => ['local_datetime' => '2026-12-10 19:00', 'party_size' => 4],
+        ]);
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => $assistant->answer(
+            'Do you have a table for 4 on 2026-12-10 at 19:00?',
+            'en',
+        ));
+
+        CarbonImmutable::setTestNow();
+        $this->assertSame('answered', $result->status);
+        $this->assertSame('table_availability', $result->intent);
+        $this->assertStringContainsString('Window Table — 4 seats', $result->answer);
+        $this->assertStringContainsString('availability check only, not a reservation', $result->answer);
+        TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('restaurant_reservations', 0));
+    }
+
     public function test_malformed_provider_output_fails_closed(): void
     {
         $tenant = $this->tenant('business-tools-malformed');
@@ -219,6 +257,43 @@ class BusinessToolAssistantTest extends TestCase
 
         $this->assertSame('not_handled', $result->status);
         $this->assertNull($result->answer);
+    }
+
+
+    public function test_ai_product_search_is_allowlisted_active_and_tenant_scoped(): void
+    {
+        $tenantA = $this->tenant('business-tools-products-a');
+        $tenantB = $this->tenant('business-tools-products-b');
+        $tenantA->forceFill(['business_type' => 'retail'])->save();
+        $tenantB->forceFill(['business_type' => 'retail'])->save();
+
+        TenantContext::runForTenant($tenantA->id, function (): void {
+            Product::query()->create([
+                'name' => 'Black Sneakers', 'sku' => 'SHOE-01', 'category' => 'Footwear',
+                'price_amount' => '4500.00', 'currency' => 'PKR', 'track_inventory' => true,
+                'stock_quantity' => 4, 'active' => true,
+            ]);
+            Product::query()->create([
+                'name' => 'Archived Sneakers', 'price_amount' => '1.00', 'currency' => 'PKR', 'active' => false,
+            ]);
+        });
+        TenantContext::runForTenant($tenantB->id, fn () => Product::query()->create([
+            'name' => 'Black Sneakers private tenant', 'price_amount' => '99999.00', 'currency' => 'PKR', 'active' => true,
+        ]));
+
+        $assistant = $this->assistant([
+            'decision' => 'tool',
+            'tool' => 'search_products',
+            'arguments' => ['query' => 'SHOE-01'],
+        ]);
+        $result = TenantContext::runForTenant($tenantA->id, fn () => $assistant->answer('Do you have SHOE-01?', 'en'));
+
+        $this->assertSame('answered', $result->status);
+        $this->assertSame('product_search', $result->intent);
+        $this->assertStringContainsString('Black Sneakers — 4500.00 PKR', $result->answer);
+        $this->assertStringContainsString('4 in stock', $result->answer);
+        $this->assertStringNotContainsString('Archived Sneakers', $result->answer);
+        $this->assertStringNotContainsString('private tenant', $result->answer);
     }
 
     private function assistant(array $decision): BusinessToolAssistant

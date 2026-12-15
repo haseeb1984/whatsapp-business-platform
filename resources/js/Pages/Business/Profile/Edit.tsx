@@ -12,11 +12,13 @@ type Profile = {
     timezone: string;
     locale: string;
 };
-type Props = { profile: Profile | null; timezones: string[] };
+type DeliveryZone = { name: string; match_terms: string; fee_amount: string; minimum_order_amount: string; active: boolean };
+type Props = { profile: Profile | null; timezones: string[]; businessType: string; deliveryZones: { name: string; match_terms: string[]; fee_amount: string; minimum_order_amount: string; active: boolean }[] };
 
 export default function EditBusinessProfile() {
-    const { profile, timezones } = usePage<Props>().props;
-    const { data, setData, put, processing, errors } = useForm({
+    const { profile, timezones, businessType, deliveryZones } = usePage<Props>().props;
+    const { data, setData, put, transform, processing, errors } = useForm({
+        business_type: businessType ?? 'professional_services',
         display_name: profile?.display_name ?? '',
         description: profile?.description ?? '',
         email: profile?.email ?? '',
@@ -25,11 +27,12 @@ export default function EditBusinessProfile() {
         address: profile?.address ?? '',
         timezone: profile?.timezone ?? 'UTC',
         locale: profile?.locale ?? 'en',
+        delivery_zones: (deliveryZones ?? []).map(zone => ({ ...zone, match_terms: zone.match_terms.join(', ') })),
     });
 
     function submit(event: FormEvent) {
         event.preventDefault();
-        put('/business/profile');
+        transform(form => ({ ...form, delivery_zones: form.delivery_zones.map(zone => ({ ...zone, match_terms: zone.match_terms.split(',').map(term => term.trim()).filter(Boolean) })) })).put('/business/profile');
     }
 
     const fieldClass = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900 shadow-sm focus:border-blue-500 focus:outline-none';
@@ -42,6 +45,7 @@ export default function EditBusinessProfile() {
                 <p className="mt-2 text-slate-600">Configure the business identity and regional settings used by the virtual receptionist.</p>
                 <form onSubmit={submit} className="mt-8 space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                     <FormErrorSummary errors={errors} />
+                    <Field label="Business type" error={errors.business_type}><select className={fieldClass} value={data.business_type} onChange={e => setData('business_type', e.target.value)}><option value="retail">Retail / E-commerce</option><option value="salon_beauty">Salon / Beauty</option><option value="restaurant">Restaurant / Food</option><option value="professional_services">Professional services</option><option value="clinic">Clinic / Healthcare</option></select></Field>
                     <Field label="Business display name" error={errors.display_name}><input className={fieldClass} value={data.display_name} onChange={e => setData('display_name', e.target.value)} required maxLength={160} /></Field>
                     <Field label="Description" error={errors.description}><textarea className={fieldClass} rows={4} value={data.description} onChange={e => setData('description', e.target.value)} maxLength={5000} /></Field>
                     <div className="grid gap-5 sm:grid-cols-2">
@@ -56,6 +60,15 @@ export default function EditBusinessProfile() {
                             {timezones.map(timezone => <option key={timezone} value={timezone}>{timezone}</option>)}
                         </select>
                     </Field>
+                    {(data.business_type === 'retail' || data.business_type === 'restaurant') && <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4"><legend className="px-1 font-semibold text-slate-900">Delivery areas and fees</legend><p className="text-sm text-slate-600">Add area names or address keywords separated by commas. An address must match an active area before the system quotes its fee. If no areas are configured, delivery remains subject to manual business confirmation.</p>
+                        {data.delivery_zones.map((zone, index) => <div key={index} className="space-y-3 rounded-lg bg-slate-50 p-4">
+                            <div className="grid gap-3 sm:grid-cols-2"><Field label="Zone name"><input className={fieldClass} value={zone.name} maxLength={120} onChange={e => setData('delivery_zones', data.delivery_zones.map((z,i) => i===index ? {...z,name:e.target.value} : z))} /></Field><Field label="Address match terms"><input className={fieldClass} value={zone.match_terms} placeholder="e.g. North Nazimabad, Buffer Zone" onChange={e => setData('delivery_zones', data.delivery_zones.map((z,i) => i===index ? {...z,match_terms:e.target.value} : z))} /><span className="text-xs font-normal text-slate-500">Comma-separated; use distinct, recognizable area names.</span></Field>
+                            <Field label="Delivery fee"><input type="number" min="0" step="0.01" className={fieldClass} value={zone.fee_amount} onChange={e => setData('delivery_zones', data.delivery_zones.map((z,i) => i===index ? {...z,fee_amount:e.target.value} : z))} /></Field><Field label="Minimum order"><input type="number" min="0" step="0.01" className={fieldClass} value={zone.minimum_order_amount} onChange={e => setData('delivery_zones', data.delivery_zones.map((z,i) => i===index ? {...z,minimum_order_amount:e.target.value} : z))} /></Field></div>
+                            <div className="flex items-center justify-between"><label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={zone.active} onChange={e => setData('delivery_zones', data.delivery_zones.map((z,i) => i===index ? {...z,active:e.target.checked} : z))} /> Active</label><button type="button" className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-700" onClick={() => setData('delivery_zones', data.delivery_zones.filter((_,i) => i!==index))}>Remove zone</button></div>
+                        </div>)}
+                        {data.delivery_zones.length < 30 && <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={() => setData('delivery_zones', [...data.delivery_zones, {name:'',match_terms:'',fee_amount:'0.00',minimum_order_amount:'0.00',active:true}])}>Add delivery zone</button>}
+                        {(errors as Record<string, string>)['delivery_zones'] && <p className="text-sm text-red-600">{(errors as Record<string, string>)['delivery_zones']}</p>}
+                    </fieldset>}
                     <div className="flex items-center justify-between border-t border-slate-100 pt-5">
                         <p className="text-xs text-slate-500">Saved separately for each business workspace.</p>
                         <button disabled={processing} className="rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50">{processing ? 'Saving…' : 'Save profile'}</button>

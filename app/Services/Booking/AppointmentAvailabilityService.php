@@ -8,6 +8,7 @@ use App\Models\BookingPolicy;
 use App\Models\BusinessHoliday;
 use App\Models\GoogleCalendarConnection;
 use App\Models\BusinessHour;
+use App\Services\BusinessHours\BusinessHoursCalendar;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\StaffAvailabilityException;
@@ -37,113 +38,92 @@ class AppointmentAvailabilityService
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         $date = $this->parseLocalDate($localDate, $timezone);
         $today = CarbonImmutable::now($timezone)->startOfDay();
-        if ($date->lt($today) || $date->gt($today->addDays($policy?->booking_horizon_days ?? 60))) {
-            return [];
-        }
+        if ($date->lt($today) || $date->gt($today->addDays($policy?->booking_horizon_days ?? 60))) return [];
         $earliestStart = CarbonImmutable::now($timezone)->addMinutes($policy?->minimum_notice_minutes ?? 60);
 
         $service = Service::query()->where('active', true)->find($serviceId);
-        if (! $service) {
-            throw ValidationException::withMessages(['service_id' => 'The selected service is unavailable.']);
+        if (! $service) throw ValidationException::withMessages(['service_id' => 'The selected service is unavailable.']);
+
+        $holidays = BusinessHoliday::query()->where(function ($query) use ($date): void {
+            $query->whereDate('date', $date->toDateString())
+                ->orWhere(fn ($recurring) => $recurring->where('recurs_annually', true)->whereMonth('date', $date->month)->whereDay('date', $date->day));
+        })->orderBy('created_at')->orderBy('id')->get();
+        if ($holidays->isNotEmpty()) {
+            $businessWindows = $holidays->contains(fn (BusinessHoliday $entry): bool => $entry->is_closed)
+                ? []
+                : $holidays->filter(fn (BusinessHoliday $entry): bool => $entry->opens_at && $entry->closes_at)
+                    ->map(fn (BusinessHoliday $entry): array => app(BusinessHoursCalendar::class)->window($date, (string) $entry->opens_at, (string) $entry->closes_at))
+                    ->values()->all();
+        } else {
+            $businessWindows = app(BusinessHoursCalendar::class)->windowsForDate($date);
         }
+        if ($businessWindows === []) return [];
 
-        $businessWindow = $this->businessWindow($date);
-        if ($businessWindow === null) {
-            return [];
-        }
-
-        $staffQuery = Staff::query()->where('active', true)->whereHas('serviceAssignments', function ($query) use ($service): void {
-            $query->where('service_id', $service->id);
-        });
-
-        if ($staffId !== null) {
-            $staffQuery->whereKey($staffId);
-        }
-
+        $staffQuery = Staff::query()->where('active', true)->whereHas('serviceAssignments', fn ($query) => $query->where('service_id', $service->id));
+        if ($staffId !== null) $staffQuery->whereKey($staffId);
         $staffMembers = $staffQuery->orderBy('name')->get();
         $calendarConnection = $checkExternalCalendar ? GoogleCalendarConnection::query()->where('status', 'connected')->first() : null;
         $calendarService = app(GoogleCalendarService::class);
-        $externalBusyByCalendar = [];
-        $slots = [];
+        $externalBusyByRange = [];
+        $slotsByStart = [];
+        $dateFloor = $date->startOfDay();
 
         foreach ($staffMembers as $staff) {
-            $staffWindow = $this->staffWindow($staff, $date);
-            if ($staffWindow === null) {
-                continue;
-            }
+            $staffWindows = $this->staffWindows($staff, $date);
+            foreach ($businessWindows as $businessWindow) {
+                foreach ($staffWindows as $staffWindow) {
+                    $opensAt = $businessWindow['opens_at']->greaterThan($staffWindow['opens_at']) ? $businessWindow['opens_at'] : $staffWindow['opens_at'];
+                    $closesAt = $businessWindow['closes_at']->lessThan($staffWindow['closes_at']) ? $businessWindow['closes_at'] : $staffWindow['closes_at'];
+                    if ($opensAt->greaterThanOrEqualTo($closesAt)) continue;
 
-            $opensAt = $businessWindow['opens_at']->greaterThan($staffWindow['opens_at'])
-                ? $businessWindow['opens_at']
-                : $staffWindow['opens_at'];
-            $closesAt = $businessWindow['closes_at']->lessThan($staffWindow['closes_at'])
-                ? $businessWindow['closes_at']
-                : $staffWindow['closes_at'];
-
-            $externalBusy = [];
-            if ($calendarConnection) {
-                $calendarId = $staff->google_calendar_id ?: $calendarConnection->default_calendar_id;
-                if (! array_key_exists($calendarId, $externalBusyByCalendar)) {
-                    try {
-                        $calendarData = $calendarService->freeBusy(
-                            [$calendarId],
-                            $businessWindow['opens_at']->utc()->toIso8601String(),
-                            $businessWindow['closes_at']->utc()->toIso8601String(),
-                        );
-                    } catch (Throwable $exception) {
-                        throw ValidationException::withMessages(['calendar' => 'Google Calendar availability could not be verified. Please retry or reconnect the calendar.']);
+                    $externalBusy = [];
+                    if ($calendarConnection) {
+                        $calendarId = $staff->google_calendar_id ?: $calendarConnection->default_calendar_id;
+                        $rangeKey = $calendarId.'|'.$opensAt->getTimestamp().'|'.$closesAt->getTimestamp();
+                        if (! array_key_exists($rangeKey, $externalBusyByRange)) {
+                            try {
+                                $calendarData = $calendarService->freeBusy([$calendarId], $opensAt->utc()->toIso8601String(), $closesAt->utc()->toIso8601String());
+                            } catch (Throwable $exception) {
+                                throw ValidationException::withMessages(['calendar' => 'Google Calendar availability could not be verified. Please retry or reconnect the calendar.']);
+                            }
+                            if (! is_array($calendarData[$calendarId] ?? null) || isset($calendarData[$calendarId]['errors'])) {
+                                throw ValidationException::withMessages(['calendar' => 'The assigned Google Calendar is not accessible. Check the staff calendar mapping.']);
+                            }
+                            $externalBusyByRange[$rangeKey] = $calendarData[$calendarId]['busy'] ?? [];
+                        }
+                        $externalBusy = $externalBusyByRange[$rangeKey];
                     }
 
-                    if (! is_array($calendarData[$calendarId] ?? null) || isset($calendarData[$calendarId]['errors'])) {
-                        throw ValidationException::withMessages(['calendar' => 'The assigned Google Calendar is not accessible. Check the staff calendar mapping.']);
+                    $firstStart = $opensAt->greaterThan($dateFloor) ? $opensAt : $dateFloor;
+                    $firstStart = $firstStart->addMinutes((int) $service->buffer_before_minutes);
+                    if ($earliestStart->greaterThan($firstStart)) {
+                        $steps = (int) ceil(($earliestStart->getTimestamp() - $firstStart->getTimestamp()) / ($intervalMinutes * 60));
+                        $firstStart = $firstStart->addMinutes($steps * $intervalMinutes);
                     }
+                    $lastStart = $closesAt->subMinutes((int) $service->duration_minutes + (int) $service->buffer_after_minutes);
+                    if ($firstStart->greaterThan($lastStart)) continue;
 
-                    $externalBusyByCalendar[$calendarId] = $calendarData[$calendarId]['busy'] ?? [];
+                    for ($start = $firstStart; $start->lessThanOrEqualTo($lastStart); $start = $start->addMinutes($intervalMinutes)) {
+                        if ($start->lessThanOrEqualTo(CarbonImmutable::now($timezone))) continue;
+                        $end = $start->addMinutes((int) $service->duration_minutes);
+                        $reservedStart = $start->subMinutes((int) $service->buffer_before_minutes);
+                        $reservedEnd = $end->addMinutes((int) $service->buffer_after_minutes);
+                        if ($this->isBusy($staff->id, $reservedStart, $reservedEnd) || $this->isExternallyBusy($externalBusy, $reservedStart, $reservedEnd)) continue;
+
+                        $slotsByStart[$start->getTimestamp().'|'.$staff->id] = [
+                            'staff_id' => $staff->id, 'staff_name' => $staff->name,
+                            'starts_at' => $start->utc()->toIso8601String(), 'ends_at' => $end->utc()->toIso8601String(),
+                            'local_start' => $start->format('H:i'), 'local_end' => $end->format('H:i'),
+                            'utc_offset' => $start->format('P'), 'timezone' => $timezone,
+                            'calendar_checked' => $calendarConnection !== null,
+                        ];
+                    }
                 }
-
-                $externalBusy = $externalBusyByCalendar[$calendarId];
-            }
-
-            $firstStart = $opensAt->addMinutes((int) $service->buffer_before_minutes);
-            if ($earliestStart->greaterThan($firstStart)) {
-                $secondsUntilNotice = $earliestStart->getTimestamp() - $firstStart->getTimestamp();
-                $steps = (int) ceil($secondsUntilNotice / ($intervalMinutes * 60));
-                $firstStart = $firstStart->addMinutes($steps * $intervalMinutes);
-            }
-            $lastStart = $closesAt->subMinutes((int) $service->duration_minutes + (int) $service->buffer_after_minutes);
-            if ($firstStart->greaterThan($lastStart)) {
-                continue;
-            }
-
-            for ($start = $firstStart; $start->lessThanOrEqualTo($lastStart); $start = $start->addMinutes($intervalMinutes)) {
-                if ($start->lessThanOrEqualTo(CarbonImmutable::now($timezone))) {
-                    continue;
-                }
-
-                $end = $start->addMinutes((int) $service->duration_minutes);
-                $reservedStart = $start->subMinutes((int) $service->buffer_before_minutes);
-                $reservedEnd = $end->addMinutes((int) $service->buffer_after_minutes);
-
-                if ($this->isBusy($staff->id, $reservedStart, $reservedEnd)
-                    || $this->isExternallyBusy($externalBusy, $reservedStart, $reservedEnd)) {
-                    continue;
-                }
-
-                $slots[] = [
-                    'staff_id' => $staff->id,
-                    'staff_name' => $staff->name,
-                    'starts_at' => $start->utc()->toIso8601String(),
-                    'ends_at' => $end->utc()->toIso8601String(),
-                    'local_start' => $start->format('H:i'),
-                    'local_end' => $end->format('H:i'),
-                    'utc_offset' => $start->format('P'),
-                    'timezone' => $timezone,
-                    'calendar_checked' => $calendarConnection !== null,
-                ];
             }
         }
 
+        $slots = array_values($slotsByStart);
         usort($slots, static fn (array $left, array $right): int => [$left['starts_at'], $left['staff_name']] <=> [$right['starts_at'], $right['staff_name']]);
-
         return $slots;
     }
 
@@ -181,52 +161,59 @@ class AppointmentAvailabilityService
         return false;
     }
 
-    private function businessWindow(CarbonImmutable $date): ?array
+    private function staffWindows(Staff $staff, CarbonImmutable $date): array
     {
-        $holiday = BusinessHoliday::query()->whereDate('date', $date->toDateString())->first();
-        if ($holiday) {
-            if ($holiday->is_closed || ! $holiday->opens_at || ! $holiday->closes_at) {
-                return null;
+        $windows = [];
+        $currentExceptions = StaffAvailabilityException::query()
+            ->where('staff_id', $staff->id)->whereDate('date', $date->toDateString())
+            ->orderBy('interval_index')->get();
+
+        if ($currentExceptions->isNotEmpty()) {
+            if ($currentExceptions->contains(fn (StaffAvailabilityException $item): bool => $item->is_closed)) return [];
+            foreach ($currentExceptions as $exception) {
+                if (! $exception->opens_at || ! $exception->closes_at) continue;
+                $window = $this->window($date, (string) $exception->opens_at, (string) $exception->closes_at);
+                if ($window) $windows[] = $window;
             }
-
-            return $this->window($date, (string) $holiday->opens_at, (string) $holiday->closes_at);
-        }
-
-        $weekday = $date->dayOfWeekIso - 1;
-        $hours = BusinessHour::query()->where('weekday', $weekday)->first();
-        if (! $hours || $hours->is_closed || ! $hours->opens_at || ! $hours->closes_at) {
-            return null;
-        }
-
-        return $this->window($date, (string) $hours->opens_at, (string) $hours->closes_at);
-    }
-
-    private function staffWindow(Staff $staff, CarbonImmutable $date): ?array
-    {
-        $exception = StaffAvailabilityException::query()
-            ->where('staff_id', $staff->id)
-            ->whereDate('date', $date->toDateString())
-            ->first();
-
-        if ($exception) {
-            if ($exception->is_closed || ! $exception->opens_at || ! $exception->closes_at) {
-                return null;
+        } else {
+            $weekday = $date->dayOfWeekIso - 1;
+            $hours = StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', $weekday)
+                ->where('is_closed', false)->orderBy('interval_index')->get();
+            foreach ($hours as $hour) {
+                if (! $hour->opens_at || ! $hour->closes_at) continue;
+                $window = $this->window($date, (string) $hour->opens_at, (string) $hour->closes_at);
+                if ($window) $windows[] = $window;
             }
-
-            return $this->window($date, (string) $exception->opens_at, (string) $exception->closes_at);
         }
 
-        $weekday = $date->dayOfWeekIso - 1;
-        $hours = StaffWorkingHour::query()
-            ->where('staff_id', $staff->id)
-            ->where('weekday', $weekday)
-            ->first();
+        $previousDate = $date->subDay();
+        $previousExceptions = StaffAvailabilityException::query()
+            ->where('staff_id', $staff->id)->whereDate('date', $previousDate->toDateString())
+            ->orderBy('interval_index')->get();
 
-        if (! $hours || $hours->is_closed || ! $hours->opens_at || ! $hours->closes_at) {
-            return null;
+        if ($previousExceptions->isNotEmpty()) {
+            $previousHours = $previousExceptions->contains(fn (StaffAvailabilityException $item): bool => $item->is_closed)
+                ? collect()
+                : $previousExceptions->filter(fn (StaffAvailabilityException $item): bool => ! $item->is_closed);
+            foreach ($previousHours as $hour) {
+                if (! $hour->opens_at || ! $hour->closes_at
+                    || substr((string) $hour->closes_at, 0, 5) > substr((string) $hour->opens_at, 0, 5)) continue;
+                $window = $this->window($previousDate, (string) $hour->opens_at, (string) $hour->closes_at);
+                if ($window) $windows[] = $window;
+            }
+        } else {
+            $previousHours = StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', $previousDate->dayOfWeekIso - 1)
+                ->where('is_closed', false)->orderBy('interval_index')->get();
+            foreach ($previousHours as $hour) {
+                if (! $hour->opens_at || ! $hour->closes_at
+                    || substr((string) $hour->closes_at, 0, 5) > substr((string) $hour->opens_at, 0, 5)) continue;
+                $window = $this->window($previousDate, (string) $hour->opens_at, (string) $hour->closes_at);
+                if ($window) $windows[] = $window;
+            }
         }
 
-        return $this->window($date, (string) $hours->opens_at, (string) $hours->closes_at);
+        usort($windows, static fn (array $a, array $b): int => $a['opens_at']->getTimestamp() <=> $b['opens_at']->getTimestamp());
+        return $windows;
     }
 
     private function window(CarbonImmutable $date, string $opensAt, string $closesAt): ?array
@@ -236,14 +223,11 @@ class AppointmentAvailabilityService
         $closeTime = substr($closesAt, 0, 5);
         $open = CarbonImmutable::createFromFormat('!Y-m-d H:i', $date->toDateString().' '.$openTime, $timezone);
         $close = CarbonImmutable::createFromFormat('!Y-m-d H:i', $date->toDateString().' '.$closeTime, $timezone);
-
         if (! $open || ! $close
             || $open->format('Y-m-d H:i') !== $date->toDateString().' '.$openTime
             || $close->format('Y-m-d H:i') !== $date->toDateString().' '.$closeTime
-            || $open->greaterThanOrEqualTo($close)) {
-            return null;
-        }
-
+            || $openTime === $closeTime) return null;
+        if ($closeTime <= $openTime) $close = $close->addDay();
         return ['opens_at' => $open, 'closes_at' => $close];
     }
 

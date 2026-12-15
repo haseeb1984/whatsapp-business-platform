@@ -1,0 +1,267 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\OrderStatusNotification;
+use App\Models\Product;
+use App\Support\Tenancy\TenantContext;
+use App\Services\Commerce\OrderActivityNotificationService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class OrderController extends Controller
+{
+    public function index(): Response
+    {
+        return $this->renderOrders(false);
+    }
+
+    public function kitchenQueue(): Response
+    {
+        return $this->renderOrders(true);
+    }
+
+    private function renderOrders(bool $kitchenQueue): Response
+    {
+        $tenant = app(TenantContext::class)->tenant();
+        $timezone = $tenant->timezone ?: 'UTC';
+        return Inertia::render('Business/Orders/Index', [
+            'isKitchenQueue' => $kitchenQueue,
+            'isRestaurant' => $tenant->business_type === 'restaurant',
+            'orders' => Order::query()->with(['items', 'statusNotifications' => fn ($query) => $query->orderByDesc('created_at')])->when($kitchenQueue, fn ($query) => $query->whereIn('status', ['confirmed', 'processing'])->orderByRaw("CASE WHEN status = 'processing' THEN 0 ELSE 1 END"))->orderByDesc('placed_at')->orderByDesc('created_at')
+                ->limit(200)->get()->map(fn (Order $order): array => [
+                    'id' => $order->id,
+                    'order_number' => $order->order_number,
+                    'status' => $order->status,
+                    'subtotal_amount' => $order->subtotal_amount,
+                    'shipping_amount' => $order->shipping_amount,
+                    'total_amount' => $order->total_amount,
+                    'currency' => $order->currency,
+                    'customer_name' => $order->customer_name,
+                    'customer_phone' => $order->customer_phone,
+                    'shipping_address' => $order->shipping_address,
+                    'fulfillment_type' => $order->fulfillment_type,
+                    'delivery_zone_name' => $order->delivery_zone_name,
+                    'delivery_fee_pending' => $order->delivery_fee_pending,
+                    'customer_note' => $order->customer_note,
+                    'placed_at' => $order->placed_at?->toIso8601String(),
+                    'estimated_ready_at' => $order->estimated_ready_at?->toIso8601String(),
+                    'estimated_ready_at_label' => $order->estimated_ready_at?->setTimezone($timezone)->format('D, d M H:i'),
+                    'notifications' => $order->statusNotifications->map(fn (OrderStatusNotification $notification): array => [
+                        'event' => $notification->event,
+                        'status' => $notification->status,
+                        'failure_reason' => $notification->failure_reason,
+                        'updated_at' => $notification->updated_at?->toIso8601String(),
+                    ])->all(),
+                    'items' => $order->items->map(fn ($item) => [
+                        'id' => $item->id,
+                        'product_name' => $item->product_name,
+                        'sku' => $item->sku,
+                        'quantity' => $item->quantity,
+                        'unit_price' => $item->unit_price,
+                        'line_total' => $item->line_total,
+                        'base_unit_price' => $item->base_unit_price,
+                        'modifiers_snapshot' => $item->modifiers_snapshot ?? [],
+                        'variant_snapshot' => $item->variant_snapshot ?? [],
+                        'preparation_minutes_snapshot' => $item->preparation_minutes_snapshot,
+                        'kitchen_status' => $item->kitchen_status ?? 'queued',
+                        'kitchen_started_at' => $item->kitchen_started_at?->toIso8601String(),
+                        'kitchen_ready_at' => $item->kitchen_ready_at?->toIso8601String(),
+                    ])->all(),
+                ])->all(),
+        ]);
+    }
+
+    public function updateDeliveryFee(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'shipping_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
+        ]);
+
+        $updatedOrder = DB::transaction(function () use ($order, $validated): Order {
+            $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
+            if ($lockedOrder->fulfillment_type !== 'delivery'
+                || ! $lockedOrder->delivery_fee_pending
+                || ! in_array($lockedOrder->status, ['pending', 'confirmed'], true)) {
+                throw ValidationException::withMessages([
+                    'shipping_amount' => 'This order is not eligible for manual delivery fee confirmation.',
+                ]);
+            }
+
+            $shippingAmount = number_format((float) $validated['shipping_amount'], 2, '.', '');
+            $totalAmount = number_format((float) $lockedOrder->subtotal_amount + (float) $shippingAmount, 2, '.', '');
+            $lockedOrder->forceFill([
+                'shipping_amount' => $shippingAmount,
+                'total_amount' => $totalAmount,
+                'delivery_fee_pending' => false,
+            ])->save();
+
+            app(\App\Services\Commerce\OrderStatusNotificationOutbox::class)->record($lockedOrder, 'delivery_fee_confirmed');
+
+            return $lockedOrder->fresh();
+        });
+
+        app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
+
+        return back()->with('success', 'Delivery fee confirmed and order total updated.');
+    }
+
+    public function updateKitchenItemStatus(Request $request, Order $order, OrderItem $item): RedirectResponse
+    {
+        $validated = $request->validate([
+            'kitchen_status' => ['required', Rule::in(['queued', 'preparing', 'ready'])],
+        ]);
+
+        abort_unless($order->items()->whereKey($item->id)->exists(), 404);
+
+        $statusChanged = false;
+        $orderStatusChanged = false;
+        DB::transaction(function () use ($order, $item, $validated, &$statusChanged, &$orderStatusChanged): void {
+            $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+            $lockedItem = $lockedOrder->items()->lockForUpdate()->findOrFail($item->id);
+            if (! in_array($lockedOrder->status, ['confirmed', 'processing'], true)) {
+                throw ValidationException::withMessages(['kitchen_status' => 'Kitchen work can start only after the order is confirmed.']);
+            }
+
+            $transitions = ['queued' => ['preparing'], 'preparing' => ['ready'], 'ready' => []];
+            $next = $validated['kitchen_status'];
+            if ($next !== $lockedItem->kitchen_status
+                && ! in_array($next, $transitions[$lockedItem->kitchen_status] ?? [], true)) {
+                throw ValidationException::withMessages(['kitchen_status' => 'This kitchen item transition is not allowed.']);
+            }
+
+            if ($next !== $lockedItem->kitchen_status) {
+                $lockedItem->forceFill([
+                    'kitchen_status' => $next,
+                    'kitchen_started_at' => $next === 'preparing' ? ($lockedItem->kitchen_started_at ?? now()) : $lockedItem->kitchen_started_at,
+                    'kitchen_ready_at' => $next === 'ready' ? ($lockedItem->kitchen_ready_at ?? now()) : null,
+                ])->save();
+                $statusChanged = true;
+            }
+
+            if ($lockedOrder->status === 'confirmed' && $next === 'preparing') {
+                $lockedOrder->forceFill(['status' => 'processing'])->save();
+                $orderStatusChanged = true;
+            }
+
+            if ($lockedOrder->status === 'processing'
+                && $lockedOrder->items->isNotEmpty()
+                && $lockedOrder->items->every(fn (OrderItem $row): bool => $row->id === $lockedItem->id
+                    ? $next === 'ready'
+                    : $row->kitchen_status === 'ready')) {
+                $lockedOrder->forceFill(['status' => 'ready'])->save();
+                $orderStatusChanged = true;
+            }
+
+            if ($orderStatusChanged) {
+                app(\App\Services\Commerce\OrderStatusNotificationOutbox::class)->record($lockedOrder, $lockedOrder->status);
+            }
+        });
+
+        if ($orderStatusChanged) {
+            $updatedOrder = Order::query()->findOrFail($order->id);
+            app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
+        }
+
+        return back()->with('success', $statusChanged ? 'Kitchen item status updated.' : 'Kitchen item status is unchanged.');
+    }
+
+    public function updateStatus(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'status' => ['required', Rule::in(['pending', 'confirmed', 'processing', 'ready', 'shipped', 'fulfilled', 'cancelled'])],
+        ]);
+        $statusChanged = false;
+
+        DB::transaction(function () use ($order, $validated, &$statusChanged): void {
+            $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+            if ($validated['status'] === 'ready'
+                && app(TenantContext::class)->tenant()->business_type === 'restaurant'
+                && $lockedOrder->items->isNotEmpty()
+                && $lockedOrder->items->contains(fn (OrderItem $item): bool => ($item->kitchen_status ?? 'queued') !== 'ready')) {
+                throw ValidationException::withMessages([
+                    'status' => 'Mark every kitchen item as ready before completing the restaurant kitchen stage.',
+                ]);
+            }
+
+            if ($validated['status'] === 'confirmed' && $lockedOrder->delivery_fee_pending) {
+                throw ValidationException::withMessages([
+                    'status' => 'Confirm the delivery fee before confirming this delivery order.',
+                ]);
+            }
+
+            $transitions = [
+                'pending' => ['confirmed', 'cancelled'],
+                'confirmed' => ['processing', 'cancelled'],
+                'processing' => ['ready', 'shipped', 'fulfilled', 'cancelled'],
+                'ready' => ['fulfilled', 'cancelled'],
+                'shipped' => ['fulfilled', 'cancelled'],
+                'fulfilled' => [],
+                'cancelled' => [],
+            ];
+
+            if ($validated['status'] !== $lockedOrder->status
+                && ! in_array($validated['status'], $transitions[$lockedOrder->status] ?? [], true)) {
+                throw ValidationException::withMessages(['status' => 'This order status transition is not allowed.']);
+            }
+
+            if ($validated['status'] === 'cancelled' && $lockedOrder->stock_released_at === null) {
+                foreach ($lockedOrder->items as $item) {
+                    if (! $item->product_id || ! $item->inventory_deducted) {
+                        continue;
+                    }
+
+                    $product = Product::query()->lockForUpdate()->find($item->product_id);
+                    if ($product) {
+                        $variantSnapshot = $item->variant_snapshot ?? [];
+                        if (! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false)) {
+                            $variants = collect($product->variants ?? [])->map(function (array $variant) use ($variantSnapshot, $item): array {
+                                if (($variant['id'] ?? null) === $variantSnapshot['id']) {
+                                    $variant['stock_quantity'] = (int) ($variant['stock_quantity'] ?? 0) + (int) $item->quantity;
+                                }
+                                return $variant;
+                            })->values()->all();
+                            $product->forceFill(['variants' => $variants])->save();
+                        } else {
+                            $product->forceFill([
+                                'stock_quantity' => (int) ($product->stock_quantity ?? 0) + (int) $item->quantity,
+                            ])->save();
+                        }
+                    }
+                }
+                $lockedOrder->stock_released_at = now();
+            }
+
+            if ($validated['status'] === 'cancelled'
+                && app(TenantContext::class)->tenant()->business_type === 'restaurant') {
+                $lockedOrder->items()->whereIn('kitchen_status', ['queued', 'preparing', 'ready'])
+                    ->update(['kitchen_status' => 'cancelled', 'updated_at' => now()]);
+            }
+
+            $statusChanged = $validated['status'] !== $lockedOrder->status;
+            $lockedOrder->forceFill([
+                'status' => $validated['status'],
+                'fulfilled_at' => $validated['status'] === 'fulfilled' ? ($lockedOrder->fulfilled_at ?? now()) : null,
+                'delivery_fee_pending' => $validated['status'] === 'cancelled' ? false : $lockedOrder->delivery_fee_pending,
+            ])->save();
+
+            if ($statusChanged) {
+                app(\App\Services\Commerce\OrderStatusNotificationOutbox::class)->record($lockedOrder, $validated['status']);
+            }
+        });
+
+        if ($statusChanged) {
+            $updatedOrder = Order::query()->findOrFail($order->id);
+            app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
+        }
+
+        return back()->with('success', 'Order status updated.');
+    }
+}

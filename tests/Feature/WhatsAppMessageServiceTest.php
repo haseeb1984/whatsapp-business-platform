@@ -63,6 +63,30 @@ class WhatsAppMessageServiceTest extends TestCase
             && $request['text']['body'] === 'Thanks for contacting us.');
     }
 
+    public function test_recent_inbound_without_sent_at_uses_created_at_for_customer_service_window(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Queue::fake();
+        Http::fake();
+
+        $tenant = $this->workspace('send-text-missing-sent-at');
+        $conversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subMinutes(5));
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('direction', 'inbound')
+                ->update(['sent_at' => null, 'created_at' => now()->subMinutes(5)]);
+        });
+
+        $message = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendText($conversation, 'Legacy inbound timestamp fallback'));
+
+        $this->assertSame('pending', $message->delivery_status);
+        Queue::assertPushed(DeliverWhatsAppMessage::class, fn (DeliverWhatsAppMessage $job): bool => $job->tenantId === $tenant->id && $job->messageId === $message->id);
+        Http::assertNothingSent();
+    }
+
     public function test_free_form_text_is_blocked_after_the_24_hour_window(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
@@ -74,6 +98,33 @@ class WhatsAppMessageServiceTest extends TestCase
         try {
             TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)->sendText($conversation, 'Late reply'));
             $this->fail('An expired customer service window must require an approved template.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('message', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('messages', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_old_inbound_without_sent_at_still_requires_approved_template(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Http::fake();
+
+        $tenant = $this->workspace('send-text-old-missing-sent-at');
+        $conversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subHours(25));
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('direction', 'inbound')
+                ->update(['sent_at' => null, 'created_at' => now()->subHours(25)]);
+        });
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+                ->sendText($conversation, 'Expired legacy inbound timestamp'));
+            $this->fail('An old inbound created_at must not reopen the 24-hour service window.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('message', $exception->errors());
         }

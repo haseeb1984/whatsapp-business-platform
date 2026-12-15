@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,7 +20,16 @@ class TenantInvitationController extends Controller
 {
     public function store(Request $request): RedirectResponse
     {
-        $tenantId = app(TenantContext::class)->id();
+        $tenant = app(TenantContext::class)->tenant();
+        $tenantId = $tenant->id;
+        $settings = is_array($tenant->settings) ? $tenant->settings : [];
+        $smtp = is_array($settings['smtp'] ?? null) ? $settings['smtp'] : [];
+        if (! is_string($smtp['password_encrypted'] ?? null) || $smtp['password_encrypted'] === ''
+            || ! is_string($smtp['host'] ?? null) || $smtp['host'] === '') {
+            throw ValidationException::withMessages([
+                'email' => 'Configure and verify this workspace’s own SMTP account before sending staff invitations.',
+            ]);
+        }
         $validated = $request->validate([
             'email' => ['required', 'email', 'max:254'],
             'role' => ['required', Rule::in(['staff', 'manager'])],
@@ -57,8 +67,8 @@ class TenantInvitationController extends Controller
             ]);
         });
 
-        $tenant = $invitation->tenant()->firstOrFail();
         Notification::route('mail', $email)->notify(new TenantStaffInvitation(
+            $tenant->id,
             $tenant->name,
             $request->user()->name,
             $invitation->role,

@@ -8,6 +8,33 @@ use LogicException;
 
 class TenantOwnedBuilder extends Builder
 {
+    private bool $tenantConstraintApplied = false;
+
+    public function toBase()
+    {
+        $this->applyCurrentTenantConstraint();
+
+        return parent::toBase();
+    }
+
+    public function withoutGlobalScope($scope)
+    {
+        if ($scope === 'tenant') {
+            throw new LogicException('The tenant ownership scope cannot be removed from tenant-owned queries.');
+        }
+
+        return parent::withoutGlobalScope($scope);
+    }
+
+    public function withoutGlobalScopes(?array $scopes = null)
+    {
+        if ($scopes === null || in_array('tenant', $scopes, true)) {
+            throw new LogicException('The tenant ownership scope cannot be removed from tenant-owned queries.');
+        }
+
+        return parent::withoutGlobalScopes($scopes);
+    }
+
     /**
      * Bulk Eloquent updates bypass model events, so block tenant reassignment here too.
      */
@@ -17,7 +44,16 @@ class TenantOwnedBuilder extends Builder
             throw new LogicException('Bulk updates cannot change a tenant-owned record tenant_id.');
         }
 
+        $this->applyCurrentTenantConstraint();
+
         return parent::update($values);
+    }
+
+    public function delete()
+    {
+        $this->applyCurrentTenantConstraint();
+
+        return parent::delete();
     }
 
     /**
@@ -99,6 +135,23 @@ class TenantOwnedBuilder extends Builder
         }
 
         return $this->withTenantId($values, $tenantId);
+    }
+
+    private function applyCurrentTenantConstraint(): void
+    {
+        if ($this->tenantConstraintApplied) {
+            return;
+        }
+
+        if (! app()->bound(TenantContext::class)) {
+            throw new LogicException('Tenant-owned bulk mutations require an explicit tenant context.');
+        }
+
+        $this->where(
+            $this->getModel()->qualifyColumn('tenant_id'),
+            app(TenantContext::class)->id(),
+        );
+        $this->tenantConstraintApplied = true;
     }
 
     private function withTenantId(array $row, string $tenantId): array

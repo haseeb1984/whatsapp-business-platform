@@ -51,9 +51,31 @@ class BusinessHolidayTest extends TestCase
         $this->assertDatabaseMissing('business_holidays', ['id' => $holiday->id]);
     }
 
-    public function test_holiday_rejects_invalid_special_hours_and_duplicate_dates(): void
+    public function test_business_admin_can_save_an_annual_recurring_holiday(): void
     {
-        [$user] = $this->workspace('holiday-validation@example.test');
+        [$user, $tenant] = $this->workspace('holiday-annual@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/holidays', [
+            'date' => '2025-12-25',
+            'name' => 'Christmas Day',
+            'recurs_annually' => true,
+            'is_closed' => true,
+            'opens_at' => null,
+            'closes_at' => null,
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('business_holidays', [
+            'tenant_id' => $tenant->id,
+            'date' => '2025-12-25',
+            'name' => 'Christmas Day',
+            'recurs_annually' => true,
+        ]);
+    }
+
+    public function test_holiday_rejects_invalid_special_hours_and_allows_multiple_entries_on_same_date(): void
+    {
+        [$user, $tenant] = $this->workspace('holiday-validation@example.test');
         $this->actingAs($user);
 
         $payload = [
@@ -71,8 +93,10 @@ class BusinessHolidayTest extends TestCase
         $payload['opens_at'] = null;
         $payload['closes_at'] = null;
         $this->post('/business/holidays', $payload)->assertRedirect();
-        $this->post('/business/holidays', $payload)->assertSessionHasErrors('date');
-        $this->assertDatabaseCount('business_holidays', 1);
+        $this->post('/business/holidays', [...$payload, 'name' => 'Second holiday on the same date'])->assertRedirect();
+        $this->assertDatabaseCount('business_holidays', 2);
+        $this->assertDatabaseHas('business_holidays', ['tenant_id' => $tenant->id, 'date' => '2026-12-31', 'name' => 'New Year Eve']);
+        $this->assertDatabaseHas('business_holidays', ['tenant_id' => $tenant->id, 'date' => '2026-12-31', 'name' => 'Second holiday on the same date']);
     }
 
     public function test_holidays_are_isolated_between_tenants(): void

@@ -8,6 +8,8 @@ use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\GoogleCalendarConnection;
 use App\Models\Service;
+use App\Models\Product;
+use App\Models\Order;
 use App\Models\Staff;
 use App\Models\WhatsAppConnection;
 use App\Support\Tenancy\TenantContext;
@@ -86,7 +88,7 @@ class DashboardController extends Controller
             ])->all();
 
         return Inertia::render('Dashboard', [
-            'tenant' => ['id' => $tenant->id, 'name' => $tenant->name, 'timezone' => $timezone],
+            'tenant' => ['id' => $tenant->id, 'name' => $tenant->name, 'timezone' => $timezone, 'business_type' => $tenant->business_type],
             'current_user_role' => $context->role(),
             'ai_usage' => $aiUsage,
             'metrics' => [
@@ -96,6 +98,8 @@ class DashboardController extends Controller
                 'upcoming_appointments' => Appointment::query()->where('status', 'confirmed')->where('calendar_sync_status', 'synced')->where('starts_at', '>=', now())->count(),
                 'calendar_attention' => Appointment::query()->whereIn('status', ['calendar_pending', 'confirmed'])->whereIn('calendar_sync_status', ['pending', 'unknown', 'failed'])->count(),
                 'active_services' => Service::query()->where('active', true)->count(),
+                'active_products' => Product::query()->where('active', true)->count(),
+                'orders' => Order::query()->count(),
                 'active_staff' => Staff::query()->where('active', true)->count(),
                 'pending_reminders' => AppointmentReminder::query()->whereIn('status', ['pending', 'queued', 'processing', 'blocked_template_required'])->where('scheduled_at', '>=', now())->count(),
             ],

@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Exceptions\AiProviderException;
 use App\Services\AI\GroqProvider;
+use App\Models\Tenant;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Carbon;
@@ -20,8 +23,14 @@ class GroqProviderTelemetryTest extends TestCase
     {
         parent::setUp();
 
+        $tenant = Tenant::query()->create([
+            'name' => 'Groq Test Workspace',
+            'slug' => 'groq-test-workspace',
+            'settings' => ['groq_api_key_encrypted' => Crypt::encryptString('test-groq-secret')],
+        ]);
+        app()->instance(TenantContext::class, new TenantContext($tenant, 'business_admin'));
+
         config([
-            'services.groq.api_key' => 'test-groq-secret',
             'services.groq.model' => 'test-model',
             'services.groq.base_url' => 'https://api.groq.com/openai/v1',
             'services.groq.timeout' => 5,
@@ -190,7 +199,39 @@ class GroqProviderTelemetryTest extends TestCase
         }
 
         Http::assertSentCount(1);
-        $this->assertTrue(Cache::get('groq:rate_limit_cooldown'));
+        $this->assertTrue(Cache::get('groq:rate_limit_cooldown:tenant:'.app(TenantContext::class)->id()));
+    }
+
+    public function test_one_tenants_rate_limit_cooldown_does_not_block_another_tenant(): void
+    {
+        Http::fake([
+            'api.groq.com/openai/v1/chat/completions' => Http::sequence()
+                ->push(['error' => ['message' => 'rate limited']], 429)
+                ->push([
+                    'choices' => [['message' => ['content' => 'Tenant B answer']]],
+                    'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5, 'total_tokens' => 15],
+                ], 200),
+        ]);
+
+        $provider = app(GroqProvider::class);
+        try {
+            $provider->generate([['role' => 'user', 'content' => 'tenant A question']]);
+            $this->fail('Tenant A should be rate limited.');
+        } catch (AiProviderException $exception) {
+            $this->assertTrue($exception->retryable);
+        }
+
+        $tenantB = Tenant::query()->create([
+            'name' => 'Second Groq Workspace',
+            'slug' => 'second-groq-workspace',
+            'settings' => ['groq_api_key_encrypted' => Crypt::encryptString('tenant-b-groq-secret')],
+        ]);
+        app()->instance(TenantContext::class, new TenantContext($tenantB, 'business_admin'));
+
+        $this->assertSame('Tenant B answer', $provider->generate([
+            ['role' => 'user', 'content' => 'tenant B question'],
+        ]));
+        Http::assertSentCount(2);
     }
 
 }

@@ -4,6 +4,8 @@ namespace App\Services\AI;
 
 use App\Models\BookingPolicy;
 use App\Models\Service;
+use App\Models\Product;
+use App\Support\Tenancy\TenantContext;
 use App\Models\Staff;
 use App\Services\Booking\AppointmentAvailabilityService;
 use Throwable;
@@ -29,6 +31,10 @@ class BusinessToolRegistry
         }
 
         return match ($tool) {
+            'list_products' => $arguments === [] && in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
+                ? $this->intents->route('products', $locale)
+                : $this->notHandled('unsupported_business_catalog'),
+            'search_products' => $this->searchProducts($arguments, $locale),
             'list_services' => $arguments === []
                 ? $this->intents->route('services', $locale)
                 : $this->notHandled('invalid_tool_arguments'),
@@ -40,6 +46,7 @@ class BusinessToolRegistry
             'get_booking_policy' => $arguments === []
                 ? $this->bookingPolicy($locale)
                 : $this->notHandled('invalid_tool_arguments'),
+            'list_available_tables' => $this->availableRestaurantTables($arguments, $locale),
             'list_available_slots' => $this->availableSlots($arguments, $locale),
             default => $this->notHandled('unknown_tool'),
         };
@@ -48,6 +55,58 @@ class BusinessToolRegistry
     /**
      * @param  array<string, mixed>  $arguments
      */
+    /**
+     * @param  array<string, mixed>  $arguments
+     */
+    private function searchProducts(array $arguments, string $locale): BusinessIntentResult
+    {
+        if (! in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)) {
+            return $this->notHandled('unsupported_business_catalog');
+        }
+
+        if (array_keys($arguments) !== ['query']
+            || ! is_string($arguments['query'])
+            || mb_strlen(trim($arguments['query'])) < 2
+            || mb_strlen(trim($arguments['query'])) > 100) {
+            return $this->notHandled('invalid_tool_arguments');
+        }
+
+        $term = mb_strtolower(trim($arguments['query']));
+        $escaped = addcslashes($term, '%_\\');
+        $products = Product::query()->where('active', true)
+            ->where(function ($query) use ($escaped): void {
+                $pattern = '%'.$escaped.'%';
+                $query->whereRaw('LOWER(name) LIKE ?', [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(sku, '')) LIKE ?", [$pattern])
+                    ->orWhereRaw("LOWER(COALESCE(category, '')) LIKE ?", [$pattern]);
+            })
+            ->orderBy('name')->limit(5)->get();
+
+        if ($products->isEmpty()) {
+            return $this->notHandled('product_not_found');
+        }
+
+        $language = str_starts_with(mb_strtolower(str_replace('_', '-', $locale)), 'ur-latn')
+            ? 'roman'
+            : (str_starts_with(mb_strtolower($locale), 'ur') ? 'ur' : 'en');
+        $heading = match ($language) {
+            'ur' => 'متعلقہ مصنوعات:',
+            'roman' => 'Milti julti products:',
+            default => 'Matching products:',
+        };
+        $lines = [$heading];
+        foreach ($products as $product) {
+            $line = $product->name.' — '.$product->price_amount.' '.$product->currency;
+            if ($product->track_inventory && $product->stock_quantity !== null) {
+                $stock = (int) $product->stock_quantity;
+                $line .= $stock > 0 ? ' · '.$stock.' in stock' : ' · out of stock';
+            }
+            $lines[] = $line;
+        }
+
+        return new BusinessIntentResult('answered', implode("\n", $lines), 'product_search');
+    }
+
     private function searchServices(array $arguments, string $locale): BusinessIntentResult
     {
         if (array_keys($arguments) !== ['query']
@@ -234,6 +293,68 @@ class BusinessToolRegistry
         }
 
         return new BusinessIntentResult('answered', implode("\n", $lines), 'available_slots');
+    }
+
+    /**
+     * @param array<string, mixed> $arguments
+     */
+    private function availableRestaurantTables(array $arguments, string $locale): BusinessIntentResult
+    {
+        if (app(TenantContext::class)->tenant()->business_type !== 'restaurant') {
+            return $this->notHandled('unsupported_restaurant_availability');
+        }
+
+        $keys = array_keys($arguments);
+        sort($keys);
+        if ($keys !== ['local_datetime', 'party_size']
+            || ! is_string($arguments['local_datetime'] ?? null)
+            || preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/D', $arguments['local_datetime']) !== 1
+            || ! is_int($arguments['party_size'] ?? null)
+            || $arguments['party_size'] < 1
+            || $arguments['party_size'] > 50) {
+            return $this->notHandled('invalid_restaurant_availability_arguments');
+        }
+
+        try {
+            $tables = app(\App\Services\Restaurant\RestaurantReservationService::class)
+                ->availableTables($arguments['local_datetime'], $arguments['party_size']);
+        } catch (\Illuminate\Validation\ValidationException) {
+            return new BusinessIntentResult(
+                'answered',
+                'I cannot verify table availability for that date and time right now. The restaurant team can check it for you.',
+                'table_availability_unverified',
+            );
+        }
+
+        $language = str_starts_with(mb_strtolower(str_replace('_', '-', $locale)), 'ur-latn')
+            ? 'roman'
+            : (str_starts_with(mb_strtolower($locale), 'ur') ? 'ur' : 'en');
+
+        if ($tables === []) {
+            $answer = match ($language) {
+                'ur' => 'اس وقت اس تعداد کے مہمانوں کے لیے کوئی مناسب میز دستیاب نہیں۔ براہِ کرم دوسرا وقت آزمائیں یا ٹیم سے رابطہ کریں۔',
+                'roman' => 'Is waqt itnay guests ke liye koi munasib table available nahi. Doosra time try karein ya team se rabta karein.',
+                default => 'No suitable table is currently available for that party size and time. Please try another time or contact the team.',
+            };
+
+            return new BusinessIntentResult('answered', $answer, 'table_availability');
+        }
+
+        $lines = [match ($language) {
+            'ur' => 'اس وقت دستیاب میزیں:',
+            'roman' => 'Is waqt available tables:',
+            default => 'Tables currently available:',
+        }];
+        foreach ($tables as $table) {
+            $lines[] = $table['name'].' — '.$table['capacity'].' seats';
+        }
+        $lines[] = match ($language) {
+            'ur' => 'یہ صرف دستیابی کی جانچ ہے، بکنگ نہیں۔ درخواست کے لیے “book a table” بھیجیں۔',
+            'roman' => 'Yeh sirf availability check hai, booking nahi. Request ke liye “book a table” bhejein.',
+            default => 'This is an availability check only, not a reservation. Send “book a table” to request one.',
+        };
+
+        return new BusinessIntentResult('answered', implode("\n", $lines), 'table_availability');
     }
 
     private function notHandled(string $reason): BusinessIntentResult

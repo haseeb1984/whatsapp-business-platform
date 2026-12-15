@@ -97,6 +97,46 @@ Each tenant can configure business name, contact details, timezone, locale, addr
 - Track AI usage, messages, bookings, and tenant-level quotas.
 - Make reminder scheduling idempotent and cancellation-aware.
 
+### FR-12 Client-owned provider accounts (BYOP)
+- Each tenant must be able to configure and use its own Groq API key; AI requests and provider usage must be attributed to that tenant's key/account.
+- Each tenant must be able to configure its own SMTP provider credentials and sender identity; outbound tenant email must use that tenant's mail transport rather than a shared platform SMTP account.
+- Each tenant connects its own Google account through the platform's central OAuth client; OAuth tokens and calendar selection remain tenant-scoped.
+- Junction Systems owns the central Meta Developer App used for onboarding, while every tenant connects its own WhatsApp Business Account (WABA) and phone number.
+- Applicable WhatsApp messaging charges must be billed through the client's own WABA/payment arrangement. Central Meta App ownership must not silently make Junction Systems the payer.
+- Platform-level views may show connection status and safe usage metadata, but must never reveal tenant secrets or mix tenant provider expenses with Junction WA subscription revenue.
+- Self-service configuration is optional: a client may request Junction Systems assisted setup. The client remains the owner/payer of all external provider accounts and usage.
+
+### FR-15 Business-type-aware workflows and retail catalogue
+
+- A tenant selects its business type: retail/e-commerce, salon/beauty, restaurant/food, professional services, or clinic/healthcare.
+- Workspace navigation and operational metrics must reflect the selected business type; retail businesses must not be forced to configure appointment staff/hours as a prerequisite to using product workflows.
+- Retail tenants can manage a tenant-isolated product catalogue with SKU, category, approved descriptions, price/currency, active state, and optional inventory quantity/low-stock threshold.
+- Retail tenants can review tenant-isolated customer orders and update order fulfilment status. Order items retain product name, SKU and unit-price snapshots so historical orders remain understandable after catalogue edits.
+- Product availability, stock and pricing presented by AI must come only from the active tenant catalogue and inventory data; never invent stock, price or delivery promises.
+- WhatsApp order intake, inventory reservation/decrement, cancellation/restock and restaurant menu/modifier/reservation workflows require separate implementation and automated concurrency/security tests before being represented as live capabilities.
+
+### FR-14 First-party internal workspace (Junction Systems)
+
+- Junction Systems must be able to operate Junction WA as a normal business customer using a dedicated first-party workspace in the same application and deployment.
+- The internal workspace uses the same business features, workflows, integrations, tenant-scoped storage and authorization paths as external customer workspaces; avoid privileged bypasses or hard-coded business behavior.
+- The workspace is explicitly marked as platform-owned/internal (`is_internal`) and is provisioned/managed only by authorized Platform Owners. Public registration must never be able to set or modify this flag.
+- Internal workspace membership is explicit and least-privilege. Platform Owner status alone must not silently grant access to internal conversations or business records; authorized users must switch into the workspace through normal membership checks.
+- Internal workspace data remains strictly isolated from every external tenant. Platform operations views may show safe aggregate metadata, but business content remains available only through authorized workspace membership and audited support access.
+- Internal workspace is exempt from customer subscription and assisted-onboarding fees; do not create customer invoices or suspend it through ordinary subscription delinquency workflows.
+- It owns and configures its own Groq key, SMTP account, Google Calendar connection and WABA/phone number, and bears the associated provider usage costs. Junction Systems still pays central hosting/database costs.
+- Protect the internal workspace from accidental deletion, suspension or conversion into an ordinary customer tenant. Any exceptional lifecycle change must require an explicit, audited Platform Owner action.
+- Support workspace switching between Platform Operations and Junction Systems Business Workspace without weakening role boundaries or tenant context validation.
+- Internal workspace usage must be distinguishable in analytics and excluded from external customer revenue/tenant counts where appropriate, while remaining included in infrastructure and operational cost reporting.
+
+### FR-13 Onboarding and setup fees
+- Self-service registration and configuration remain available without an assisted-setup fee.
+- Offer a one-time **Onboarding & Setup Fee**, separate from recurring subscription charges.
+- Initial suggested packages: Basic PKR 2,000; Standard PKR 3,500; Complete PKR 5,000. Platform Owner must be able to edit package names, scope, prices, currency, and availability without a code deployment.
+- The setup fee is charged once per onboarding/package purchase, not monthly or annually. Do not silently re-charge existing tenants.
+- Third-party provider usage, Meta messaging charges, hosting and subscription fees must be itemized separately.
+- No payment gateway, paid provider plan, paid API usage, or live WhatsApp traffic may be activated without the relevant explicit owner/client approval.
+- Assisted setup must support a secure handover process: collect credentials through protected forms/OAuth where possible, never ask clients to send secrets in plain chat/email, test connections, and remove temporary staff access when no longer needed.
+
 ## 4. Non-functional requirements
 
 - **Security:** encrypted secrets, least privilege, CSRF protection, secure sessions, signature verification, rate limiting, audit logging, and data minimization.
@@ -114,7 +154,7 @@ Each tenant can configure business name, contact details, timezone, locale, addr
 - Separate codebases or deployments per business.
 - Autonomous AI actions outside explicitly allowlisted workflows.
 - Guaranteed instant background processing on shared hosting.
-- Voice calling, payment collection, ecommerce order fulfillment, and arbitrary third-party CRM integrations unless separately approved and specified.
+- Voice calling, payment collection, automated ecommerce order fulfillment/dispatch, and arbitrary third-party CRM integrations unless separately approved and specified. Basic product catalogue and order review/status management are in scope; autonomous fulfilment is not.
 - White-label/reseller licensing unless separately defined.
 
 ## 6. Acceptance principles

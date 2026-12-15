@@ -8,6 +8,7 @@ use App\Services\AI\GroundedFaqAssistant;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Crypt;
 use Tests\TestCase;
 
 class GroundedFaqAssistantTest extends TestCase
@@ -174,7 +175,11 @@ class GroundedFaqAssistantTest extends TestCase
 
     private function tenant(string $slug): Tenant
     {
-        return Tenant::query()->create(['name' => 'FAQ AI Workspace', 'slug' => $slug]);
+        return Tenant::query()->create([
+            'name' => 'FAQ AI Workspace',
+            'slug' => $slug,
+            'settings' => ['groq_api_key_encrypted' => Crypt::encryptString('test-groq-key')],
+        ]);
     }
 
     private function faq(string $tenantId, string $question, string $answer, string $status = 'published'): Faq

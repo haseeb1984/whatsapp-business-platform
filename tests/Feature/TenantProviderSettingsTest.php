@@ -1,0 +1,95 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class TenantProviderSettingsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_groq_credential_is_encrypted_and_not_exposed_to_browser(): void
+    {
+        [$user, $tenant] = $this->workspace('groq-settings@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $credential = 'test-groq-credential-value';
+
+        $this->put('/business/integrations/ai/groq', ['api_key' => $credential])->assertRedirect();
+        $settings = $this->settings($tenant);
+        $encrypted = $settings['groq_api_key_encrypted'] ?? null;
+        $this->assertIsString($encrypted);
+        $this->assertNotSame($credential, $encrypted);
+        $this->assertSame($credential, Crypt::decryptString($encrypted));
+
+        $this->get('/business/integrations/ai')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Business/Integrations/AiProvider')
+            ->where('groq.configured', true)
+            ->missing('groq.api_key')
+            ->missing('groq_api_key_encrypted'));
+
+        $this->delete('/business/integrations/ai/groq')->assertRedirect();
+        $this->assertArrayNotHasKey('groq_api_key_encrypted', $this->settings($tenant));
+    }
+
+    public function test_smtp_credential_is_encrypted_and_not_exposed_to_browser(): void
+    {
+        [$user, $tenant] = $this->workspace('smtp-settings@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $credential = 'test-smtp-credential-value';
+
+        $this->put('/business/integrations/email/smtp', [
+            'host' => 'smtp.example.test',
+            'port' => 587,
+            'encryption' => 'tls',
+            'username' => 'mailbox@example.test',
+            'password' => $credential,
+            'from_address' => 'mailbox@example.test',
+            'from_name' => 'Example Workspace',
+        ])->assertRedirect();
+
+        $smtp = $this->settings($tenant)['smtp'];
+        $encrypted = $smtp['password_encrypted'] ?? null;
+        $this->assertIsString($encrypted);
+        $this->assertNotSame($credential, $encrypted);
+        $this->assertSame($credential, Crypt::decryptString($encrypted));
+
+        $this->get('/business/integrations/email')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->component('Business/Integrations/Smtp')
+            ->where('smtp.configured', true)
+            ->where('smtp.password_configured', true)
+            ->missing('smtp.password')
+            ->missing('smtp.password_encrypted'));
+
+        $this->delete('/business/integrations/email/smtp')->assertRedirect();
+        $this->assertArrayNotHasKey('smtp', $this->settings($tenant));
+    }
+
+    private function settings(Tenant $tenant): array
+    {
+        $raw = DB::table('tenants')->where('id', $tenant->id)->value('settings');
+        $settings = is_string($raw) ? json_decode($raw, true) : $raw;
+        return is_array($settings) ? $settings : [];
+    }
+
+    private function workspace(string $email): array
+    {
+        $user = User::query()->create([
+            'name' => 'Provider Settings User',
+            'email' => $email,
+            'password' => 'StrongPassword123',
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $tenant = Tenant::query()->create([
+            'name' => 'Provider Settings Workspace',
+            'slug' => str_replace(['@', '.'], '-', $email),
+        ]);
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        return [$user, $tenant];
+    }
+}

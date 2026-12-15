@@ -27,6 +27,8 @@ class PlatformPreflightCommandTest extends TestCase
             'services.meta.app_id' => 'meta-app-id',
             'services.meta.app_secret' => 'meta-app-secret',
             'services.meta.webhook_verify_token' => 'meta-webhook-token',
+            'services.meta.embedded_signup_config_id' => 'meta-embedded-signup-config',
+            'services.meta.embedded_signup_token_lifetime_days' => 60,
             'mail.default' => 'smtp',
             'mail.mailers.smtp.host' => 'smtp.example.test',
             'mail.from.address' => 'no-reply@example.test',

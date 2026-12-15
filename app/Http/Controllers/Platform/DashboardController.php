@@ -118,6 +118,7 @@ class DashboardController extends Controller
             : round((float) $aiProviderHealth->avg_latency_ms, 1);
 
         $tenantQuery = Tenant::query()
+            ->where('is_internal', false)
             ->withCount('users')
             ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(function ($search) use ($term): void {
                 $search->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%'])
@@ -132,6 +133,7 @@ class DashboardController extends Controller
             'name' => $tenant->name,
             'slug' => $tenant->slug,
             'status' => $tenant->status,
+            'is_internal' => (bool) $tenant->is_internal,
             'timezone' => $tenant->timezone,
             'users' => $tenant->users_count,
             'whatsapp_connections' => (int) ($whatsappCounts[$tenant->id] ?? 0),
@@ -270,9 +272,10 @@ class DashboardController extends Controller
 
         return Inertia::render('Platform/Dashboard', [
             'metrics' => [
-                'tenants_total' => Tenant::query()->count(),
-                'tenants_active' => Tenant::query()->where('status', 'active')->count(),
-                'tenants_suspended' => Tenant::query()->where('status', 'suspended')->count(),
+                'tenants_total' => Tenant::query()->where('is_internal', false)->count(),
+                'internal_workspaces' => Tenant::query()->where('is_internal', true)->count(),
+                'tenants_active' => Tenant::query()->where('is_internal', false)->where('status', 'active')->count(),
+                'tenants_suspended' => Tenant::query()->where('is_internal', false)->where('status', 'suspended')->count(),
                 'users_total' => User::query()->count(),
                 'whatsapp_connections' => (int) $whatsappCounts->sum(),
                 'whatsapp_pending' => (int) ($whatsappStatusCounts['pending'] ?? 0),
@@ -320,6 +323,7 @@ class DashboardController extends Controller
         ]);
 
         $query = Tenant::query()
+            ->where('is_internal', false)
             ->withCount('users')
             ->when($filters['q'] ?? null, fn ($builder, $term) => $builder->where(function ($search) use ($term): void {
                 $search->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%'])

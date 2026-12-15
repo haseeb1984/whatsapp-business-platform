@@ -80,6 +80,8 @@ The committed `.env.example` contains placeholder-only values. Configure real va
 - DB_CONNECTION=pgsql, DB_URL, DB_SSLMODE=require
 - QUEUE_CONNECTION=database, SESSION_DRIVER=file, CACHE_STORE=file, SESSION_SECURE_COOKIE=true
 - PLATFORM_ADMIN_EMAILS (comma-separated verified email addresses; only these accounts can access `/platform`)
+
+Platform administrators must enroll in authenticator-based MFA before accessing any authenticated application route. The TOTP secret is encrypted with `APP_KEY`; recovery codes are displayed once and stored only as keyed hashes. During the first verified admin login, complete enrollment, store recovery codes in an approved secure location, and test a recovery code before go-live. Back up `APP_KEY` securely and never rotate it casually: losing it makes encrypted MFA and tenant integration secrets unreadable. MFA enrollment and challenge routes are rate-limited; no third-party MFA service or paid dependency is required.
 - META_APP_ID, META_APP_SECRET, META_WEBHOOK_VERIFY_TOKEN, META_GRAPH_API_VERSION, META_APPOINTMENT_REMINDER_TEMPLATE, META_APPOINTMENT_REMINDER_LANGUAGE
 - MAIL_MAILER, MAIL_HOST, MAIL_PORT, MAIL_USERNAME, MAIL_PASSWORD, MAIL_FROM_ADDRESS, MAIL_FROM_NAME (configure a working SMTP transport before enabling password recovery in production)
 - GROQ_API_KEY, GROQ_MODEL

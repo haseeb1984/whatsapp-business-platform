@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Channels\TenantMailChannel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -21,6 +22,7 @@ class TenantStaffInvitation extends Notification implements ShouldQueue
     }
 
     public function __construct(
+        public readonly string $tenantId,
         public readonly string $tenantName,
         public readonly string $inviterName,
         public readonly string $role,
@@ -30,7 +32,7 @@ class TenantStaffInvitation extends Notification implements ShouldQueue
 
     public function via(object $notifiable): array
     {
-        return ['mail'];
+        return [TenantMailChannel::class];
     }
 
     public function toMail(object $notifiable): MailMessage

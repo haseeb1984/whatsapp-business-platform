@@ -11,6 +11,8 @@ class GoogleCalendarConnection extends Model
     use HasUuids;
     use BelongsToTenant;
 
+    protected $hidden = ['access_token', 'refresh_token'];
+
     protected $fillable = [
         'connected_by_user_id',
         'google_account_email',

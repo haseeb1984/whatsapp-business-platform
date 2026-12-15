@@ -123,7 +123,65 @@ class BookingConversationHandlerTest extends TestCase
         TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('conversation_booking_sessions', 0));
     }
 
-    private function conversation(string $slug): array
+    public function test_internal_junction_workspace_can_start_its_own_whatsapp_booking_flow(): void
+    {
+        [$tenant, $conversation, $serviceId] = $this->conversation('junction-internal-booking');
+        $tenant->forceFill([
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+            'name' => 'Junction Systems',
+        ])->save();
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+            $conversation,
+            'I want to book an appointment',
+            'wamid.junction-internal-booking',
+        ));
+
+        $this->assertStringContainsString('which service would you like to book', strtolower($reply));
+        $session = TenantContext::runForTenant($tenant->id, fn () => ConversationBookingSession::query()->firstOrFail());
+        $this->assertSame('awaiting_service', $session->state);
+        $this->assertSame($serviceId, $session->offered_services[0]);
+        $this->assertSame($tenant->id, $session->tenant_id);
+    }
+
+    public function test_all_appointment_led_verticals_can_start_their_booking_workflow(): void
+    {
+        foreach (['salon_beauty', 'professional_services', 'clinic'] as $businessType) {
+            [$tenant, $conversation] = $this->conversation('booking-supported-'.$businessType, $businessType);
+
+            $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+                $conversation,
+                'I want to book an appointment',
+                'wamid-booking-supported-'.$businessType,
+            ));
+
+            $this->assertStringContainsString('which service would you like to book', strtolower($reply));
+            TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseHas('conversation_booking_sessions', [
+                'tenant_id' => $tenant->id,
+                'conversation_id' => $conversation->id,
+                'state' => 'awaiting_service',
+            ]));
+        }
+    }
+
+    public function test_retail_and_restaurant_messages_do_not_enter_staff_appointment_booking_flow(): void
+    {
+        foreach (['retail', 'restaurant'] as $businessType) {
+            [$tenant, $conversation] = $this->conversation('booking-not-applicable-'.$businessType, $businessType);
+
+            $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+                $conversation,
+                'I want to book an appointment',
+                'wamid-booking-not-applicable-'.$businessType,
+            ));
+
+            $this->assertNull($reply);
+            TenantContext::runForTenant($tenant->id, fn () => $this->assertDatabaseCount('conversation_booking_sessions', 0));
+        }
+    }
+
+    private function conversation(string $slug, string $businessType = 'professional_services'): array
     {
         $user = User::query()->create([
             'name' => 'Booking Test Admin',
@@ -133,6 +191,7 @@ class BookingConversationHandlerTest extends TestCase
         $tenant = Tenant::query()->create([
             'name' => 'Booking Test Workspace',
             'slug' => $slug,
+            'business_type' => $businessType,
             'timezone' => 'Asia/Karachi',
         ]);
         $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
