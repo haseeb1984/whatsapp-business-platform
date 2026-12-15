@@ -181,8 +181,11 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Read-only platform-admin tenant, integration and queue overview, restricted by a verified-email allowlist.
 - [x] Basic per-tenant message/conversation/appointment usage metrics, append-only admin mutation audit history and WhatsApp/Calendar connection health counts.
 - [x] Tenant search, status filtering, pagination and CSV export with spreadsheet-formula injection protection.
+- [x] Platform owners can suspend/reactivate customer workspaces with a required reason, row locking, audit events and internal-workspace protection.
+- [ ] Enforce plan-snapshot usage limits for the selected subscription (supported quota dimensions and exhaustion behavior require product policy confirmation).
+- [ ] Define and implement retention/export/deletion controls for business messages, webhook payloads and audit history; AI usage event pruning is already scheduled with bounded retention.
 
-**Status:** Business and platform dashboards are implemented and CI-tested. The global console provides tenant search/status filtering, pagination, CSV export, per-tenant usage counts, queue health and recent admin mutation audit events. It also reports aggregate WhatsApp verification states and Google Calendar reauthorization, expired-token and missing-refresh-token counts without exposing credentials. Access is restricted to verified emails in `PLATFORM_ADMIN_EMAILS`. Live provider permission validation, usage controls, retention controls and tenant-management actions remain pending.
+**Status:** Business and platform dashboards are implemented and CI-tested. The global console provides tenant search/status filtering, pagination, CSV export, per-tenant usage counts, queue health, integration health and recent admin mutation audit events. Tenant suspension/reactivation is now implemented with reason capture and audit logging; suspended workspaces are rejected by tenant middleware, while the Junction Systems internal workspace remains protected. AI usage pruning is scheduled, but general business-data retention controls and plan-snapshot entitlement enforcement remain open. Live provider permission validation remains an external acceptance gate.
 
 
 ## Milestone 10 — Production hardening and deployment
