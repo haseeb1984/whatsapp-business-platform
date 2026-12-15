@@ -1,7 +1,8 @@
 import { Head, Link } from '@inertiajs/react';
 
 type Page = 'home' | 'about' | 'pricing' | 'contact' | 'terms' | 'privacy';
-type PublicPlan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; is_contact_sales: boolean };\ntype Props = { page: Page; plans?: PublicPlan[] };
+type PublicPlan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; is_contact_sales: boolean };
+type Props = { page: Page; plans?: PublicPlan[] };
 
 const pageTitles: Record<Page, string> = {
     home: 'WhatsApp Business Automation',
