@@ -25,7 +25,7 @@ class AssistedOnboardingAdminController extends Controller
     {
         $validated = $request->validate([
             'status' => ['required', Rule::in(['requested', 'reviewing', 'scheduled', 'in_progress', 'completed', 'cancelled'])],
-            'payment_status' => ['required', Rule::in(['pending', 'paid', 'waived'])],
+            'payment_status' => ['prohibited'],
             'internal_notes' => ['nullable', 'string', 'max:5000'],
             'scheduled_at' => ['nullable', 'date'],
         ]);
@@ -66,6 +66,6 @@ class AssistedOnboardingAdminController extends Controller
             ]);
         });
 
-        return back()->with('success', 'Assisted onboarding request updated. Payment status is an administrative record only; no payment was processed.');
+        return back()->with('success', 'Assisted onboarding request updated. Payment status can only change through invoice payment review.');
     }
 }
