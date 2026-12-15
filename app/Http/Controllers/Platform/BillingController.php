@@ -53,6 +53,13 @@ class BillingController extends Controller
             $subscription = null;
 
             if (!empty($data['plan_id'])) {
+                Tenant::query()->whereKey($tenant->id)->lockForUpdate()->firstOrFail();
+                abort_if(
+                    TenantSubscription::query()->where('tenant_id', $tenant->id)->whereIn('status', ['pending', 'active', 'past_due'])->exists(),
+                    409,
+                    'This tenant already has a pending or current subscription. Resolve it before issuing another subscription invoice.'
+                );
+
                 $plan = SubscriptionPlan::query()->whereKey($data['plan_id'])->where('is_active', true)->firstOrFail();
                 $cycle = $data['billing_cycle'] ?? 'monthly';
                 $price = $cycle === 'yearly' ? $plan->yearly_price : $plan->monthly_price;
