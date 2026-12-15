@@ -152,8 +152,21 @@ class BillingController extends Controller
         DB::transaction(function () use ($request, $payment, $data): void {
             $locked = BillingPayment::query()->whereKey($payment->id)->lockForUpdate()->firstOrFail();
             abort_unless($locked->status === 'pending', 409, 'This payment has already been reviewed.');
+
+            // Match the subscription -> invoice lock order used by the renewal
+            // scheduler so simultaneous approval and renewal reconciliation cannot
+            // deadlock by acquiring these two rows in opposite order.
+            $invoiceReference = BillingInvoice::query()->findOrFail($locked->billing_invoice_id);
+            $subscription = $invoiceReference->tenant_subscription_id
+                ? TenantSubscription::query()->whereKey($invoiceReference->tenant_subscription_id)->lockForUpdate()->firstOrFail()
+                : null;
             $invoice = BillingInvoice::query()->whereKey($locked->billing_invoice_id)->lockForUpdate()->firstOrFail();
             abort_unless((string) $locked->tenant_id === (string) $invoice->tenant_id, 409, 'Payment and invoice tenant mismatch.');
+            abort_unless(
+                ! $subscription || (string) $subscription->tenant_id === (string) $invoice->tenant_id,
+                409,
+                'Subscription and invoice tenant mismatch.'
+            );
 
             if ($data['decision'] === 'approve') {
                 abort_unless(in_array($invoice->status, ['unpaid', 'overdue'], true), 409, 'This invoice is no longer payable.');
@@ -180,7 +193,7 @@ class BillingController extends Controller
                 }
 
                 if ($invoice->tenant_subscription_id) {
-                    $subscription = TenantSubscription::query()->whereKey($invoice->tenant_subscription_id)->lockForUpdate()->firstOrFail();
+                    abort_unless($subscription, 409, 'The invoice subscription could not be loaded.');
                     $isRenewal = collect($invoice->line_items ?? [])->contains(fn (array $item): bool => ($item['type'] ?? null) === 'subscription_renewal');
                     if ($isRenewal) {
                         abort_unless(in_array($subscription->status, ['past_due', 'active'], true), 409, 'This subscription cannot be renewed from its current status.');
