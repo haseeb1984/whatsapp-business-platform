@@ -19,6 +19,8 @@
 - If any validation or persistence step fails, no partial account, subscription, onboarding request or invoice may remain.
 - If both subscription and onboarding are selected, the initial invoice contains separate recurring-subscription and one-time-onboarding line items. Each line retains its own description, amount and currency.
 
+The public assisted-onboarding enquiry form is a contact/request workflow only; it does not collect payment, issue an invoice or mark a fee paid. A customer purchase must be created through registration checkout or the authenticated Billing page.
+
 ## 3. Buying onboarding later
 
 - A tenant that initially chooses self-service can independently purchase an active onboarding package later from Billing.
