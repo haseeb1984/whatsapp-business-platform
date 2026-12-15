@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentReminder;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\TenantSubscription;
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppTemplate;
 use App\Services\Meta\MetaWhatsAppGraphApi;
@@ -67,6 +68,26 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 $message = Message::query()->lockForUpdate()->find($this->messageId);
                 if (! $message || $message->delivery_status !== 'pending') {
                     return null;
+                }
+
+                $tenant = app(TenantContext::class)->tenant();
+                if ($tenant->isBillableCustomer()) {
+                    $hasPaidAccess = TenantSubscription::query()
+                        ->where('tenant_id', $this->tenantId)
+                        ->whereIn('status', ['active', 'past_due', 'cancelled'])
+                        ->where(function ($query): void {
+                            $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
+                        })
+                        ->exists();
+
+                    if (! $hasPaidAccess) {
+                        $this->failBeforeSend($message, 'subscription_inactive');
+                        if ($reminder && $reminder->status === 'processing') {
+                            $reminder->forceFill(['status' => 'failed', 'last_error' => 'subscription_inactive'])->save();
+                        }
+
+                        return null;
+                    }
                 }
 
                 if ($message->reminder_id !== null
