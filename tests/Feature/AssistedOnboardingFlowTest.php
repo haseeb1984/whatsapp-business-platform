@@ -634,6 +634,49 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('pending', BillingPayment::query()->where('billing_invoice_id', $invoice->id)->firstOrFail()->status);
     }
 
+    public function test_customer_cannot_submit_payment_using_an_inactive_method(): void
+    {
+        $customer = $this->user('inactive-method@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Inactive Method Workspace',
+            'slug' => 'inactive-method-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->users()->attach($customer->id, ['role' => 'business_admin', 'status' => 'active']);
+        $invoice = BillingInvoice::query()->create([
+            'tenant_id' => $tenant->id,
+            'tenant_subscription_id' => null,
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-INACTIVE1',
+            'status' => 'unpaid',
+            'currency' => 'PKR',
+            'subtotal' => 1000,
+            'discount_total' => 0,
+            'total' => 1000,
+            'line_items' => [['type' => 'onboarding', 'description' => 'One-time onboarding', 'quantity' => 1, 'unit_price' => 1000, 'total' => 1000]],
+            'issued_at' => today(),
+            'due_at' => today()->addDays(7),
+        ]);
+        $method = BillingPaymentMethod::query()->create([
+            'name' => 'Disabled Bank Transfer',
+            'type' => 'bank_transfer',
+            'currency' => 'PKR',
+            'is_active' => false,
+            'is_public' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($customer)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/invoices/'.$invoice->id.'/payments', [
+                'billing_payment_method_id' => $method->id,
+                'transaction_reference' => 'INACTIVE-METHOD-001',
+            ])->assertNotFound();
+
+        $this->assertDatabaseCount('billing_payments', 0);
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+    }
+
     public function test_rejected_payment_keeps_invoice_unpaid_and_allows_customer_to_retry(): void
     {
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
