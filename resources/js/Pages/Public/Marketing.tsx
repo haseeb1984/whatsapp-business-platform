@@ -66,7 +66,7 @@ function ContentPage({ page, plans = [] }: Props) {
                         <div className="rounded-xl bg-slate-50 p-3"><p className="text-xs text-slate-500">Yearly</p><p className="mt-1 text-lg font-bold text-slate-950">{plan.yearly_price === null ? '—' : plan.currency + ' ' + Number(plan.yearly_price).toLocaleString()}</p></div>
                     </div>}
                     {plan.features.length > 0 && <ul className="mt-5 flex-1 list-disc space-y-2 pl-5 text-sm text-slate-600">{plan.features.map((feature, index) => <li key={index}>{feature}</li>)}</ul>}
-                    <Link href={plan.is_contact_sales ? '/contact' : '/register'} className="mt-6 inline-flex justify-center rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800">{plan.is_contact_sales ? 'Contact sales' : 'Choose plan'}</Link>
+                    <Link href={plan.is_contact_sales ? '/contact' : '/register?plan=' + encodeURIComponent(plan.id)} className="mt-6 inline-flex justify-center rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800">{plan.is_contact_sales ? 'Contact sales' : 'Choose plan'}</Link>
                 </article>)}
             </div>}
         </section>}
