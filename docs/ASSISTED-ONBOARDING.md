@@ -35,6 +35,7 @@
 - Reject duplicate transaction references and a second pending proof for the same invoice.
 - Recheck invoice ownership, invoice state and payment-method availability inside the transaction that records proof.
 - Platform billing staff approve or reject submitted payment proofs and can record an auditable review note.
+- The assisted-onboarding operations screen may update delivery status, schedule and internal notes only. It cannot mark a fee paid or waived; payment status is read-only there and changes only through the linked invoice's payment review.
 - Rejected payments leave the invoice unpaid and allow the customer to retry with a new transaction reference.
 - Approving an initial subscription invoice activates its pending subscription. Approving a renewal invoice extends the existing subscription period using its original billing anniversary.
 - Approving an onboarding invoice updates only its linked onboarding request/payment state; it must not activate or renew a subscription.
