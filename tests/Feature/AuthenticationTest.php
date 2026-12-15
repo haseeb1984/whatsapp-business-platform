@@ -12,6 +12,30 @@ class AuthenticationTest extends TestCase
 {
     use RefreshDatabase;
 
+
+    public function test_register_page_preselects_a_valid_public_plan_from_pricing_cta(): void
+    {
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Pricing CTA Plan',
+            'slug' => 'pricing-cta-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 2500,
+            'yearly_price' => 25000,
+            'features' => ['Shared inbox'],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        $this->get('/register?plan='.$plan->id)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Auth/Register')
+                ->where('selectedPlanId', $plan->id));
+    }
+
     public function test_registration_creates_a_user_and_an_isolated_business_workspace(): void
     {
         $response = $this->post('/register', [
