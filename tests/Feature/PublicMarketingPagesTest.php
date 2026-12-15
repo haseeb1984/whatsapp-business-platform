@@ -3,10 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\SubscriptionPlan;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class PublicMarketingPagesTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_guest_landing_page_renders_public_marketing_home(): void
     {
         $this->get('/')
