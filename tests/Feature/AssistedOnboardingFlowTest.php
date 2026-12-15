@@ -843,6 +843,89 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('active', $subscription->fresh()->status);
     }
 
+    public function test_payment_approval_rejects_invoice_linked_to_another_tenants_subscription(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $invoiceTenant = Tenant::query()->create([
+            'name' => 'Invoice Owner Workspace',
+            'slug' => 'invoice-owner-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $subscriptionTenant = Tenant::query()->create([
+            'name' => 'Different Subscription Workspace',
+            'slug' => 'different-subscription-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Tenant Isolation Plan',
+            'slug' => 'tenant-isolation-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 2500,
+            'yearly_price' => null,
+            'features' => [],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+        $subscription = TenantSubscription::query()->create([
+            'tenant_id' => $subscriptionTenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'pending',
+            'currency' => 'PKR',
+            'unit_price' => 2500,
+            'plan_snapshot' => ['name' => 'Tenant Isolation Plan'],
+        ]);
+        $invoice = BillingInvoice::query()->create([
+            'tenant_id' => $invoiceTenant->id,
+            'tenant_subscription_id' => $subscription->id,
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-TENANT1',
+            'status' => 'unpaid',
+            'currency' => 'PKR',
+            'subtotal' => 2500,
+            'discount_total' => 0,
+            'total' => 2500,
+            'line_items' => [['type' => 'subscription', 'billing_cycle' => 'monthly', 'total' => 2500]],
+            'issued_at' => today(),
+            'due_at' => today()->addDays(7),
+        ]);
+        $method = BillingPaymentMethod::query()->create([
+            'name' => 'Tenant Isolation Bank',
+            'type' => 'bank_transfer',
+            'currency' => 'PKR',
+            'is_active' => true,
+            'is_public' => true,
+            'sort_order' => 1,
+        ]);
+        $payment = BillingPayment::query()->create([
+            'tenant_id' => $invoiceTenant->id,
+            'billing_invoice_id' => $invoice->id,
+            'billing_payment_method_id' => $method->id,
+            'submitted_by' => $admin->id,
+            'amount' => 2500,
+            'currency' => 'PKR',
+            'transaction_reference' => 'TENANT-ISOLATION-001',
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($admin)
+            ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->post('/platform/billing/payments/'.$payment->id.'/review', [
+                'decision' => 'approve',
+            ])->assertStatus(409);
+
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+        $this->assertSame('pending', $subscription->fresh()->status);
+    }
+
     public function test_approved_early_renewal_extends_from_paid_period_end_and_keeps_anchor(): void
     {
         \Carbon\Carbon::setTestNow('2027-02-10 10:00:00');
