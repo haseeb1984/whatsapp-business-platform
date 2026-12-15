@@ -535,6 +535,56 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertDatabaseCount('billing_invoices', 0);
     }
 
+    public function test_platform_admin_cannot_issue_a_second_subscription_for_active_tenant(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Existing Subscription Workspace',
+            'slug' => 'existing-subscription-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Admin Issued Plan',
+            'slug' => 'admin-issued-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 2500,
+            'yearly_price' => null,
+            'features' => [],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+        TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 2500,
+            'starts_at' => now()->subDays(5),
+            'ends_at' => now()->addDays(25),
+            'next_billing_at' => now()->addDays(25),
+            'plan_snapshot' => ['name' => 'Admin Issued Plan'],
+        ]);
+
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->post('/platform/billing/invoices', [
+                'tenant_id' => $tenant->id,
+                'plan_id' => $plan->id,
+                'billing_cycle' => 'monthly',
+                'currency' => 'PKR',
+                'onboarding_fee' => 0,
+            ])->assertStatus(409);
+
+        $this->assertSame(1, TenantSubscription::query()->where('tenant_id', $tenant->id)->count());
+        $this->assertDatabaseCount('billing_invoices', 0);
+    }
+
     public function test_customer_cannot_submit_a_second_pending_payment_proof_for_same_invoice(): void
     {
         $customer = $this->user('duplicate-proof@example.test');
