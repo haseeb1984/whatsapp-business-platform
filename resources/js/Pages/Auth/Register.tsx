@@ -80,10 +80,10 @@ export default function Register() {
 
                 <section className="rounded-xl border border-slate-200 bg-slate-50 p-4">
                     <h2 className="font-semibold">Assisted onboarding (optional)</h2>
-                    <p className="mt-1 text-sm text-slate-600">Self-service is free. If you want Junction Systems to configure your workspace, choose a one-time package. It is added to your initial invoice only and will never recur with subscription renewals. If you skip it now, you can purchase it later from Billing.</p>
+                    <p className="mt-1 text-sm text-slate-600">Self-service has no assisted-onboarding fee; your subscription is billed separately. If you want Junction Systems to configure your workspace, choose a one-time package. It is added to your initial invoice only and will never recur with subscription renewals. If you skip it now, you can purchase it later from Billing.</p>
                     <label className="mt-3 block text-sm font-medium">One-time setup package
                         <select value={form.data.onboarding_package_id} onChange={e => form.setData('onboarding_package_id', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
-                            <option value="">No thanks — I'll set it up myself (Free)</option>
+                            <option value="">No thanks — I'll set it up myself (No onboarding fee)</option>
                             {onboardingPackages.map(item => <option key={item.id} value={item.id}>{item.name} — {item.currency} {Number(item.price).toLocaleString()} (one-time)</option>)}
                         </select>
                         {form.errors.onboarding_package_id && <span className="mt-1 block text-sm text-red-600">{form.errors.onboarding_package_id}</span>}
