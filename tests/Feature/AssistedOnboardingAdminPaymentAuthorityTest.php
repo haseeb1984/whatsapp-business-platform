@@ -44,6 +44,16 @@ class AssistedOnboardingAdminPaymentAuthorityTest extends TestCase
             ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
             ->put('/platform/assisted-onboarding/'.$request->id, [
                 'status' => 'reviewing',
+                'payment_status' => 'waived',
+            ])
+            ->assertSessionHasErrors('payment_status');
+
+        $this->assertSame('pending', $request->fresh()->payment_status);
+
+        $this->actingAs($admin)
+            ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->put('/platform/assisted-onboarding/'.$request->id, [
+                'status' => 'reviewing',
                 'internal_notes' => 'Waiting for the customer to submit invoice payment proof.',
             ])
             ->assertRedirect();
