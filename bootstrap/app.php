@@ -3,6 +3,7 @@ use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\EnsurePlatformMfa;
 use App\Http\Middleware\EnsurePlatformAdmin;
 use App\Http\Middleware\EnsureBusinessType;
+use App\Http\Middleware\EnsureSubscriptionAccess;
 use App\Http\Middleware\RecordAuditEvent;
 use App\Http\Middleware\ResolveTenant;
 use App\Http\Middleware\RequireTenantRole;
@@ -20,7 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
         $middleware->web(append: [HandleInertiaRequests::class]);
-        $middleware->alias(['tenant' => ResolveTenant::class, 'tenant.role' => RequireTenantRole::class, 'platform.admin' => EnsurePlatformAdmin::class, 'business.type' => EnsureBusinessType::class, 'audit' => RecordAuditEvent::class]);
+        $middleware->alias(['tenant' => ResolveTenant::class, 'tenant.role' => RequireTenantRole::class, 'platform.admin' => EnsurePlatformAdmin::class, 'business.type' => EnsureBusinessType::class, 'subscription.access' => EnsureSubscriptionAccess::class, 'audit' => RecordAuditEvent::class]);
         $middleware->prependToPriorityList(\Illuminate\Routing\Middleware\SubstituteBindings::class, ResolveTenant::class);
         $middleware->prependToPriorityList(ResolveTenant::class, EnsurePlatformMfa::class);
     })
