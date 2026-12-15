@@ -1,7 +1,7 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 
 type PaymentMethod = { id: string; name: string; type: string; currency: string; account_title: string | null; account_reference: string | null; instructions: string | null };
-type Payment = { id: string; status: string; transaction_reference: string; created_at: string };
+type Payment = { id: string; status: string; transaction_reference: string; created_at: string; review_note: string | null };
 type Invoice = { id: string; invoice_number: string; status: string; currency: string; total: string; issued_at: string; due_at: string | null; line_items: { type: string; description: string; quantity: number; unit_price: number; total: number }[]; payments: Payment[] };
 type OnboardingPackage = { id: string; name: string; description: string | null; price: string; currency: string; features: string[] };
 type SubscriptionPlan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[] };
@@ -102,7 +102,7 @@ export default function BillingIndex() {
             <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-bold">{invoice.invoice_number}</h2><p className="mt-1 text-xs text-slate-400">Issued {invoice.issued_at} · Due {invoice.due_at || '—'}</p></div><span className="rounded-full border border-slate-700 px-3 py-1 text-xs uppercase">{invoice.status}</span></div>
             <div className="mt-4 divide-y divide-slate-800">{(invoice.line_items || []).map((item, i) => <div key={i} className="flex justify-between gap-3 py-3 text-sm"><div><p className="font-medium">{item.description}</p><p className="text-xs text-slate-500">{item.type === 'onboarding' ? 'One-time onboarding' : 'Subscription'} · Qty {item.quantity}</p></div><p className="whitespace-nowrap tabular-nums">{invoice.currency} {Number(item.total).toLocaleString()}</p></div>)}</div>
             <div className="mt-3 flex justify-end border-t border-slate-700 pt-3 text-lg font-bold">Total: {invoice.currency} {Number(invoice.total).toLocaleString()}</div>
-            {invoice.payments.map(payment => <p key={payment.id} className="mt-3 text-xs text-slate-400">Payment {payment.transaction_reference} · {payment.status} · {payment.created_at}</p>)}
+            {invoice.payments.map(payment => <div key={payment.id} className="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs"><p className="text-slate-300">Payment {payment.transaction_reference} · <span className="uppercase">{payment.status}</span> · {payment.created_at}</p>{payment.status === 'rejected' && payment.review_note && <p className="mt-2 text-rose-300">Review note: {payment.review_note}</p>}</div>)}
             {['unpaid', 'overdue'].includes(invoice.status) && <PaymentSubmission invoice={invoice} methods={methods} />}
         </article>)}
         {invoices.length === 0 && <div className="rounded-2xl border border-dashed border-slate-700 p-8 text-center"><h2 className="font-semibold">No invoices yet</h2><p className="mt-2 text-sm text-slate-400">When Junction Systems issues a subscription or onboarding invoice, it will appear here.</p></div>}</div>
