@@ -47,7 +47,17 @@ The fee is one-time per selected onboarding package. It is separate from recurri
 - No paid third-party plan, paid API usage, Meta live traffic or other billable activation without the relevant approval.
 - Keep Junction WA subscription revenue, one-time onboarding revenue, and client-owned provider expenses in separate ledger/reporting categories.
 
-## 5. Junction Systems as a first-party workspace
+## 5. Subscription entitlement and billing-only access
+
+- A customer workspace has full application access only while a subscription has a paid period in force: status is active, past_due or cancelled and its paid-through date has not passed. A pending initial subscription never grants application access.
+- Before the first subscription payment is approved, and after a paid period expires without an approved renewal, customer members are restricted to Billing. Billing remains available to the business admin for invoice history, payment-proof submission and optional one-time onboarding purchases.
+- A rejected payment does not activate or extend a subscription. The customer remains in Billing and may submit a corrected payment proof against a payable invoice.
+- A cancellation stops future renewal but does not shorten the already-paid period. Full access remains until the paid-through date; after that, Billing-only access applies.
+- The first-party Junction Systems workspace is exempt from customer subscription entitlement checks.
+- Outbound WhatsApp delivery workers must re-check subscription entitlement immediately before contacting Meta; blocking browser routes alone is not sufficient.
+- Tenant suspension remains a separate, stronger control and blocks tenant access regardless of subscription payment.
+
+## 6. Junction Systems as a first-party workspace
 
 Junction Systems operates its own dedicated internal workspace in Junction WA using the same business product, tenant context, integrations and workflows as external customers. It is a first-party tenant, not a separate deployment or an administrative shortcut into customer data.
 
