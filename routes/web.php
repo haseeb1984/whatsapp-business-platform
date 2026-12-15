@@ -130,6 +130,8 @@ Route::middleware(['auth', EnsurePlatformMfa::class])->group(function (): void {
         Route::post('/platform/support-access/{grant}/reject', [SupportAccessController::class, 'reject'])->middleware('throttle:10,1')->name('platform.support-access.reject');
         Route::post('/platform/support-access/{grant}/revoke', [SupportAccessController::class, 'platformRevoke'])->middleware('throttle:10,1')->name('platform.support-access.revoke');
         Route::put('/platform/assisted-onboarding/{onboardingRequest}', [AssistedOnboardingAdminController::class, 'update'])->middleware('throttle:20,1')->name('platform.assisted-onboarding.update');
+        Route::post('/platform/tenants/{tenant}/suspend', [PlatformDashboardController::class, 'suspendTenant'])->middleware('throttle:10,1')->name('platform.tenants.suspend');
+        Route::post('/platform/tenants/{tenant}/reactivate', [PlatformDashboardController::class, 'reactivateTenant'])->middleware('throttle:10,1')->name('platform.tenants.reactivate');
         Route::get('/platform/tenants/export', [PlatformDashboardController::class, 'exportTenants'])->name('platform.tenants.export');
     });
 });
