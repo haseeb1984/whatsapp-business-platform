@@ -535,6 +535,73 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertDatabaseCount('billing_invoices', 0);
     }
 
+    public function test_rejected_payment_keeps_invoice_unpaid_and_allows_customer_to_retry(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $customer = $this->user('billing-customer@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Payment Retry Workspace',
+            'slug' => 'payment-retry-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->users()->attach($customer->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $invoice = BillingInvoice::query()->create([
+            'tenant_id' => $tenant->id,
+            'tenant_subscription_id' => null,
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-RETRY01',
+            'status' => 'unpaid',
+            'currency' => 'PKR',
+            'subtotal' => 2500,
+            'discount_total' => 0,
+            'total' => 2500,
+            'line_items' => [['type' => 'onboarding', 'description' => 'One-time onboarding', 'quantity' => 1, 'unit_price' => 2500, 'total' => 2500]],
+            'issued_at' => today(),
+            'due_at' => today()->addDays(7),
+        ]);
+        $method = BillingPaymentMethod::query()->create([
+            'name' => 'Bank Transfer',
+            'type' => 'bank_transfer',
+            'currency' => 'PKR',
+            'is_active' => true,
+            'is_public' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($customer)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/invoices/'.$invoice->id.'/payments', [
+                'billing_payment_method_id' => $method->id,
+                'transaction_reference' => 'RETRY-REFERENCE-001',
+                'customer_note' => 'First proof',
+            ])->assertRedirect();
+
+        $firstPayment = BillingPayment::query()->where('transaction_reference', 'RETRY-REFERENCE-001')->firstOrFail();
+
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->post('/platform/billing/payments/'.$firstPayment->id.'/review', [
+                'decision' => 'reject',
+                'review_note' => 'Receipt details are not readable.',
+            ])->assertRedirect();
+
+        $this->assertSame('rejected', $firstPayment->fresh()->status);
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+
+        $this->actingAs($customer)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/invoices/'.$invoice->id.'/payments', [
+                'billing_payment_method_id' => $method->id,
+                'transaction_reference' => 'RETRY-REFERENCE-002',
+                'customer_note' => 'Corrected proof',
+            ])->assertRedirect();
+
+        $secondPayment = BillingPayment::query()->where('transaction_reference', 'RETRY-REFERENCE-002')->firstOrFail();
+        $this->assertSame('pending', $secondPayment->status);
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+        $this->assertSame(2, BillingPayment::query()->where('billing_invoice_id', $invoice->id)->count());
+    }
+
     public function test_platform_owner_payment_approval_activates_subscription_once_and_records_billing_anchor(): void
     {
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
