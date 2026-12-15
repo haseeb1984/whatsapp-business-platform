@@ -1012,7 +1012,7 @@ class AssistedOnboardingFlowTest extends TestCase
 
     public function test_late_manual_renewal_payment_reactivates_subscription_to_next_original_anniversary(): void
     {
-        \\Carbon\\Carbon::setTestNow('2027-03-05 10:00:00');
+        \Carbon\Carbon::setTestNow('2027-03-05 10:00:00');
         try {
             config(['platform.admin_emails' => ['platform-admin@example.test']]);
             $admin = $this->user('platform-admin@example.test');
@@ -1043,9 +1043,9 @@ class AssistedOnboardingFlowTest extends TestCase
                 'status' => 'past_due',
                 'currency' => 'PKR',
                 'unit_price' => 3000,
-                'starts_at' => \\Carbon\\Carbon::parse('2027-01-31 10:00:00'),
-                'ends_at' => \\Carbon\\Carbon::parse('2027-02-28 10:00:00'),
-                'next_billing_at' => \\Carbon\\Carbon::parse('2027-02-28 10:00:00'),
+                'starts_at' => \Carbon\Carbon::parse('2027-01-31 10:00:00'),
+                'ends_at' => \Carbon\Carbon::parse('2027-02-28 10:00:00'),
+                'next_billing_at' => \Carbon\Carbon::parse('2027-02-28 10:00:00'),
                 'plan_snapshot' => ['name' => 'Late Renewal Plan', 'billing_anchor_day' => 31, 'billing_anchor_month' => 1],
             ]);
             $invoice = BillingInvoice::query()->create([
@@ -1092,7 +1092,7 @@ class AssistedOnboardingFlowTest extends TestCase
             $this->assertSame('2027-03-31 10:00:00', $subscription->fresh()->ends_at->format('Y-m-d H:i:s'));
             $this->assertSame(31, (int) $subscription->fresh()->plan_snapshot['billing_anchor_day']);
         } finally {
-            \\Carbon\\Carbon::setTestNow();
+            \Carbon\Carbon::setTestNow();
         }
     }
 
