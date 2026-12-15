@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\SubscriptionPlan;
 use Tests\TestCase;
 
 class PublicMarketingPagesTest extends TestCase
