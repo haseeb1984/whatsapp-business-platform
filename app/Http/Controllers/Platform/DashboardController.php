@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditEvent;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -313,6 +314,89 @@ class DashboardController extends Controller
             'recent_failures' => $recentFailures,
             'recent_audit_events' => $recentAuditEvents,
         ]);
+    }
+
+
+    public function suspendTenant(Request $request, Tenant $tenant): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        DB::transaction(function () use ($request, $tenant, $validated): void {
+            $locked = Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->is_internal) {
+                abort(409, 'The Junction Systems internal workspace cannot be suspended.');
+            }
+
+            if ($locked->status !== 'active') {
+                abort(409, 'Only active workspaces can be suspended.');
+            }
+
+            $locked->update(['status' => 'suspended']);
+
+            AuditEvent::query()->create([
+                'tenant_id' => null,
+                'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                'event' => 'platform.tenant.suspended',
+                'subject_type' => 'tenant',
+                'subject_id' => (string) $locked->getKey(),
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                'metadata' => [
+                    'tenant_name' => $locked->name,
+                    'tenant_slug' => $locked->slug,
+                    'previous_status' => 'active',
+                    'new_status' => 'suspended',
+                    'reason' => trim($validated['reason']),
+                ],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Workspace suspended. Its members can no longer access the workspace.');
+    }
+
+    public function reactivateTenant(Request $request, Tenant $tenant): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        DB::transaction(function () use ($request, $tenant, $validated): void {
+            $locked = Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->is_internal) {
+                abort(409, 'The Junction Systems internal workspace lifecycle is protected.');
+            }
+
+            if ($locked->status !== 'suspended') {
+                abort(409, 'Only suspended workspaces can be reactivated.');
+            }
+
+            $locked->update(['status' => 'active']);
+
+            AuditEvent::query()->create([
+                'tenant_id' => null,
+                'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                'event' => 'platform.tenant.reactivated',
+                'subject_type' => 'tenant',
+                'subject_id' => (string) $locked->getKey(),
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                'metadata' => [
+                    'tenant_name' => $locked->name,
+                    'tenant_slug' => $locked->slug,
+                    'previous_status' => 'suspended',
+                    'new_status' => 'active',
+                    'reason' => trim($validated['reason']),
+                ],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Workspace reactivated.');
     }
 
     public function exportTenants(Request $request): StreamedResponse
