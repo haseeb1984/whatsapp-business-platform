@@ -7,9 +7,11 @@ type Props = { onboardingPackages: OnboardingPackage[]; subscriptionPlans: Subsc
 
 export default function Register() {
     const { onboardingPackages, subscriptionPlans, selectedPlanId } = usePage<Props>().props;
+    const initialPlan = subscriptionPlans.find(plan => plan.id === selectedPlanId);
+    const initialBillingCycle = initialPlan && !initialPlan.monthly_price && initialPlan.yearly_price ? 'yearly' : 'monthly';
     const form = useForm({
         name: '', email: '', business_name: '', business_type: '', timezone: 'Asia/Karachi',
-        password: '', password_confirmation: '', subscription_plan_id: selectedPlanId || '', billing_cycle: 'monthly',
+        password: '', password_confirmation: '', subscription_plan_id: selectedPlanId || '', billing_cycle: initialBillingCycle,
         onboarding_package_id: '', phone: '', consent_to_contact: false,
     });
     const selectedPlan = subscriptionPlans.find(plan => plan.id === form.data.subscription_plan_id);
