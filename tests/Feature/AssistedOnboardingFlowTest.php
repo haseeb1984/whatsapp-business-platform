@@ -535,6 +535,55 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertDatabaseCount('billing_invoices', 0);
     }
 
+    public function test_customer_cannot_submit_a_second_pending_payment_proof_for_same_invoice(): void
+    {
+        $customer = $this->user('duplicate-proof@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Duplicate Proof Workspace',
+            'slug' => 'duplicate-proof-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->users()->attach($customer->id, ['role' => 'business_admin', 'status' => 'active']);
+        $invoice = BillingInvoice::query()->create([
+            'tenant_id' => $tenant->id,
+            'tenant_subscription_id' => null,
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-DUPLICATE1',
+            'status' => 'unpaid',
+            'currency' => 'PKR',
+            'subtotal' => 1000,
+            'discount_total' => 0,
+            'total' => 1000,
+            'line_items' => [['type' => 'onboarding', 'description' => 'One-time onboarding', 'quantity' => 1, 'unit_price' => 1000, 'total' => 1000]],
+            'issued_at' => today(),
+            'due_at' => today()->addDays(7),
+        ]);
+        $method = BillingPaymentMethod::query()->create([
+            'name' => 'Bank Transfer',
+            'type' => 'bank_transfer',
+            'currency' => 'PKR',
+            'is_active' => true,
+            'is_public' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($customer)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/invoices/'.$invoice->id.'/payments', [
+                'billing_payment_method_id' => $method->id,
+                'transaction_reference' => 'DUPLICATE-PROOF-001',
+            ])->assertRedirect();
+
+        $this->actingAs($customer)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/invoices/'.$invoice->id.'/payments', [
+                'billing_payment_method_id' => $method->id,
+                'transaction_reference' => 'DUPLICATE-PROOF-002',
+            ])->assertStatus(409);
+
+        $this->assertSame(1, BillingPayment::query()->where('billing_invoice_id', $invoice->id)->count());
+        $this->assertSame('pending', BillingPayment::query()->where('billing_invoice_id', $invoice->id)->firstOrFail()->status);
+    }
+
     public function test_rejected_payment_keeps_invoice_unpaid_and_allows_customer_to_retry(): void
     {
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
