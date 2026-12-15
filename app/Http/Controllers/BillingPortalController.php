@@ -22,7 +22,7 @@ class BillingPortalController extends Controller
     {
         $tenantId = app(TenantContext::class)->id();
         return Inertia::render('Billing/Index', [
-            'invoices' => BillingInvoice::query()->where('tenant_id', $tenantId)->with(['payments' => fn ($q) => $q->latest()])->latest('issued_at')->get(),
+            'invoices' => BillingInvoice::query()->where('tenant_id', $tenantId)->with(['payments' => fn ($q) => $q->select(['id', 'billing_invoice_id', 'status', 'transaction_reference', 'created_at', 'review_note'])->latest()])->latest('issued_at')->get(),
             'methods' => BillingPaymentMethod::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(),
         ]);
     }
