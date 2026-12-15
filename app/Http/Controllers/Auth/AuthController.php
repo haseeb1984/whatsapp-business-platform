@@ -26,7 +26,25 @@ use Inertia\Response;
 class AuthController extends Controller
 {
     public function showLogin(): Response { return Inertia::render('Auth/Login'); }
-    public function showRegister(): Response { return Inertia::render('Auth/Register', ['onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'price', 'currency']), 'subscriptionPlans' => SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'is_contact_sales'])]); }
+    public function showRegister(Request $request): Response
+    {
+        $subscriptionPlans = SubscriptionPlan::query()
+            ->where('is_active', true)
+            ->where('is_public', true)
+            ->orderBy('sort_order')
+            ->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'is_contact_sales']);
+
+        $requestedPlanId = $request->query('plan');
+        $selectedPlanId = is_string($requestedPlanId) && Str::isUuid($requestedPlanId)
+            ? $subscriptionPlans->first(fn (SubscriptionPlan $plan): bool => $plan->id === $requestedPlanId && ! $plan->is_contact_sales)?->id
+            : null;
+
+        return Inertia::render('Auth/Register', [
+            'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'price', 'currency']),
+            'subscriptionPlans' => $subscriptionPlans,
+            'selectedPlanId' => $selectedPlanId,
+        ]);
+    }
     public function showForgotPassword(): Response { return Inertia::render('Auth/ForgotPassword', ['status' => session('status')]); }
     public function showResetPassword(Request $request): Response
     {
