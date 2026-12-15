@@ -795,6 +795,90 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('active', $subscription->fresh()->status);
     }
 
+    public function test_approved_early_renewal_extends_from_paid_period_end_and_keeps_anchor(): void
+    {
+        \Carbon\Carbon::setTestNow('2027-02-10 10:00:00');
+        try {
+            config(['platform.admin_emails' => ['platform-admin@example.test']]);
+            $admin = $this->user('platform-admin@example.test');
+            $tenant = Tenant::query()->create([
+                'name' => 'Early Renewal Workspace',
+                'slug' => 'early-renewal-workspace',
+                'business_type' => 'retail',
+                'timezone' => 'Asia/Karachi',
+                'status' => 'active',
+            ]);
+            $plan = SubscriptionPlan::query()->create([
+                'name' => 'Anniversary Plan',
+                'slug' => 'anniversary-plan',
+                'currency' => 'PKR',
+                'monthly_price' => 3000,
+                'yearly_price' => null,
+                'features' => [],
+                'limits' => [],
+                'is_active' => true,
+                'is_public' => true,
+                'is_contact_sales' => false,
+                'sort_order' => 1,
+            ]);
+            $subscription = TenantSubscription::query()->create([
+                'tenant_id' => $tenant->id,
+                'subscription_plan_id' => $plan->id,
+                'billing_cycle' => 'monthly',
+                'status' => 'active',
+                'currency' => 'PKR',
+                'unit_price' => 3000,
+                'starts_at' => \Carbon\Carbon::parse('2027-01-31 10:00:00'),
+                'ends_at' => \Carbon\Carbon::parse('2027-02-28 10:00:00'),
+                'next_billing_at' => \Carbon\Carbon::parse('2027-02-28 10:00:00'),
+                'plan_snapshot' => ['name' => 'Anniversary Plan', 'billing_anchor_day' => 31, 'billing_anchor_month' => 1],
+            ]);
+            $invoice = BillingInvoice::query()->create([
+                'tenant_id' => $tenant->id,
+                'tenant_subscription_id' => $subscription->id,
+                'invoice_number' => 'JWA-202702-EARLY01',
+                'status' => 'unpaid',
+                'currency' => 'PKR',
+                'subtotal' => 3000,
+                'discount_total' => 0,
+                'total' => 3000,
+                'line_items' => [['type' => 'subscription_renewal', 'subscription_id' => $subscription->id, 'billing_cycle' => 'monthly', 'total' => 3000]],
+                'issued_at' => today(),
+                'due_at' => today()->addDays(7),
+            ]);
+            $method = BillingPaymentMethod::query()->create([
+                'name' => 'Bank Transfer',
+                'type' => 'bank_transfer',
+                'currency' => 'PKR',
+                'is_active' => true,
+                'is_public' => true,
+                'sort_order' => 1,
+            ]);
+            $payment = BillingPayment::query()->create([
+                'tenant_id' => $tenant->id,
+                'billing_invoice_id' => $invoice->id,
+                'billing_payment_method_id' => $method->id,
+                'submitted_by' => $admin->id,
+                'amount' => 3000,
+                'currency' => 'PKR',
+                'transaction_reference' => 'EARLY-RENEWAL-001',
+                'status' => 'pending',
+            ]);
+
+            $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+                ->post('/platform/billing/payments/'.$payment->id.'/review', [
+                    'decision' => 'approve',
+                    'review_note' => 'Renewal verified.',
+                ])->assertRedirect();
+
+            $this->assertSame('paid', $invoice->fresh()->status);
+            $this->assertSame('active', $subscription->fresh()->status);
+            $this->assertSame('2027-03-31 10:00:00', $subscription->fresh()->ends_at->format('Y-m-d H:i:s'));
+        } finally {
+            \Carbon\Carbon::setTestNow();
+        }
+    }
+
     public function test_subscription_billing_period_keeps_original_monthly_and_yearly_anniversary(): void
     {
         $controller = app(\App\Http\Controllers\Platform\BillingController::class);
