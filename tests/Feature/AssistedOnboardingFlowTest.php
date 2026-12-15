@@ -437,6 +437,11 @@ class AssistedOnboardingFlowTest extends TestCase
 
         $this->artisan('billing:process-subscriptions')->assertExitCode(0);
         $this->assertSame(1, BillingInvoice::query()->where('tenant_subscription_id', $subscription->id)->count());
+
+        // An overdue renewal invoice is still open and must not be duplicated.
+        $invoice->update(['status' => 'overdue']);
+        $this->artisan('billing:process-subscriptions')->assertExitCode(0);
+        $this->assertSame(1, BillingInvoice::query()->where('tenant_subscription_id', $subscription->id)->count());
     }
 
     public function test_customer_can_schedule_subscription_cancellation_without_losing_paid_period_access(): void
