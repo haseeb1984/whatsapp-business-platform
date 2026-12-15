@@ -16,7 +16,7 @@ Junction Systems' central Meta Developer App is the shared integration applicati
 
 ## 2. Self-service and assisted setup
 
-- Self-service registration and integration configuration remain available without an assisted setup fee.
+- Self-service registration and integration configuration remain available without an assisted setup fee. The Junction WA subscription charge is separate; no assisted-onboarding fee is added unless the customer explicitly selects a package.
 - Clients who need help can purchase a one-time **Onboarding & Setup Fee**.
 - Junction Systems staff may configure the client's own accounts with explicit authorization. Prefer provider OAuth and protected credential forms; do not collect API keys/passwords in plain WhatsApp messages or email.
 - Verify each integration, document the handover, and revoke temporary staff access when setup is complete.
@@ -37,11 +37,15 @@ The fee is one-time per selected onboarding package. It is separate from recurri
 ## 4. Payment and activation controls
 
 - Do not activate a payment gateway or process live customer payments without explicit approval.
-- Do not charge or create a payable transaction automatically just because a tenant registers or selects a package.
-- Until an approved payment method is integrated, setup fees may be recorded as manually invoiced/offline-paid by an authorized operator; the payment state must be explicit and auditable.
+- When a customer explicitly selects a subscription plan, create an unpaid initial subscription invoice with an immutable plan/price/currency snapshot. If the customer also selects assisted onboarding, add it as a separate one-time line item on the same initial invoice.
+- When a customer chooses self-service, do not create an onboarding request or onboarding fee line item. The subscription charge remains separate from the optional setup service.
+- A customer who later wants assistance can purchase an active onboarding package from Billing. This creates a separate one-time invoice and must not replace, extend or change the subscription.
+- Creating an invoice does not process or capture a payment. The customer submits a manual payment proof against the invoice; an authorized Platform Owner reviews and approves or rejects it.
+- The subscription activates only after the initial subscription invoice is approved. Renewal invoices are generated separately by the billing scheduler and require the same manual payment review.
+- An onboarding request's payment status is controlled by the linked invoice payment review. The onboarding operations screen can update service-delivery status and notes but cannot mark a fee paid or waived.
+- An onboarding fee is never recurring and must not appear on subscription renewal invoices.
 - No paid third-party plan, paid API usage, Meta live traffic or other billable activation without the relevant approval.
 - Keep Junction WA subscription revenue, one-time onboarding revenue, and client-owned provider expenses in separate ledger/reporting categories.
-
 
 ## 5. Junction Systems as a first-party workspace
 
