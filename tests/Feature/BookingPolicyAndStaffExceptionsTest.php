@@ -251,6 +251,7 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
             'slug' => str_replace(['@', '.'], '-', $email),
         ]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
         $staff = TenantContext::runForTenant($tenant->id, fn () => Staff::query()->create([
             'name' => 'Staff Member',
             'active' => true,
