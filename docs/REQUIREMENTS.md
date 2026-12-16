@@ -95,6 +95,7 @@ Each tenant can configure business name, contact details, timezone, locale, addr
 ### FR-11 Notifications and usage
 - Send booking confirmations and reminders using permitted WhatsApp message types/templates and applicable Meta policy/window rules.
 - Track AI usage, messages, bookings, and tenant-level quotas.
+- Enforce subscription resource limits from the immutable paid plan snapshot: `ai_requests_per_day`, `ai_tokens_per_day`, `whatsapp_connections`, `whatsapp_messages_per_month`, `team_members`, and `appointments_per_month`. A positive value is a cap; omitted or zero means unlimited. Appointment quota counts active temporary holds and confirmed/calendar-pending bookings created during the business-local calendar month; expired holds, failed and cancelled bookings do not count. Internal Junction Systems workspace is exempt.
 - Make reminder scheduling idempotent and cancellation-aware.
 - Enforce configured subscription resource limits from the immutable paid plan snapshot; zero or omitted limits mean unlimited. Team seats count active user memberships plus unexpired pending invitations, not staff scheduling profiles.
 
