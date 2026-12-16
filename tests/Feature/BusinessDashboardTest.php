@@ -147,6 +147,7 @@ class BusinessDashboardTest extends TestCase
             'timezone' => 'Asia/Karachi',
         ]);
         $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$user, $tenant];
     }
