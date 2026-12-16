@@ -16,7 +16,7 @@ class TeamSeatCapacity
      *
      * Call only while the tenant row is locked inside the caller's transaction.
      */
-    public function assertCapacity(Tenant $tenant): void
+    public function assertCapacity(Tenant $tenant, int $additionalSeats = 0): void
     {
         if (! $tenant->isBillableCustomer()) {
             return;
@@ -51,7 +51,7 @@ class TeamSeatCapacity
             ->where('expires_at', '>', now())
             ->count();
 
-        $reserved = $activeMembers + $pendingInvitations;
+        $reserved = $activeMembers + $pendingInvitations + max(0, $additionalSeats);
 
         if ($reserved > $limit) {
             throw ValidationException::withMessages([
