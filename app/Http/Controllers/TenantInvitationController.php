@@ -53,6 +53,18 @@ class TenantInvitationController extends Controller
         $expiresAt = now()->addDays(7);
         $invitation = DB::transaction(function () use ($tenantId, $email, $validated, $request, $token, $expiresAt): TenantInvitation {
             $lockedTenant = Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+            $memberExists = DB::table('tenant_user')
+                ->join('users', 'users.id', '=', 'tenant_user.user_id')
+                ->where('tenant_user.tenant_id', $tenantId)
+                ->whereRaw('LOWER(users.email) = ?', [$email])
+                ->where('tenant_user.status', 'active')
+                ->exists();
+
+            if ($memberExists) {
+                throw ValidationException::withMessages([
+                    'email' => 'This person is already an active workspace member.',
+                ]);
+            }
 
             TenantInvitation::query()
                 ->where('tenant_id', $tenantId)
