@@ -25,6 +25,7 @@ class PlatformTenantLifecycleTest extends TestCase
 
         $businessOwner = $this->user('lifecycle-owner@example.test');
         $tenant->users()->attach($businessOwner->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         $this->actingAs($admin)
             ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
