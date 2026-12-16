@@ -88,7 +88,7 @@ class TenantMailChannelTest extends TestCase
         $channel->send($notifiable, $notification);
     }
 
-    public function test_sequential_queued_notifications_keep_each_tenants_smtp_transport_isolated(): void
+    public function test_sequential_notifications_keep_each_tenants_smtp_transport_isolated(): void
     {
         $tenants = collect([
             ['name' => 'First Mail Workspace', 'slug' => 'first-mail-workspace', 'host' => 'smtp.first.example.test'],
