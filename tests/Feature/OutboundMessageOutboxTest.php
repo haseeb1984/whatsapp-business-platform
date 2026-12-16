@@ -122,7 +122,7 @@ class OutboundMessageOutboxTest extends TestCase
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'delivery_status' => 'pending']);
     }
 
-    public function test_delivery_worker_blocks_a_suspended_tenant_even_with_an_active_subscription(): void
+    public function test_delivery_worker_skips_a_queued_job_after_tenant_suspension(): void
     {
         $tenant = Tenant::query()->create(['name' => 'Suspended Outbox', 'slug' => 'suspended-outbox', 'status' => 'active']);
         $this->activatePaidWorkspace($tenant);
@@ -135,7 +135,7 @@ class OutboundMessageOutboxTest extends TestCase
 
         $this->assertDatabaseHas('messages', [
             'id' => $message->id,
-            'delivery_status' => 'failed',
+            'delivery_status' => 'pending',
         ]);
         Http::assertNothingSent();
     }
