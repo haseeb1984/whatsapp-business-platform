@@ -11,6 +11,7 @@ use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Booking\BookingConversationHandler;
 use App\Services\Commerce\CommerceConversationHandler;
 use App\Services\Restaurant\RestaurantReservationConversationHandler;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
@@ -51,6 +52,10 @@ class ProcessBookingConversationReply implements ShouldQueue
         WhatsAppMessageService $messenger,
     ): void {
         TenantContext::runForTenant($this->tenantId, function () use ($booking, $commerce, $restaurantReservations, $calendar, $messenger): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                return;
+            }
+
             $context = DB::transaction(function (): ?array {
                 $conversation = Conversation::query()->lockForUpdate()->find($this->conversationId);
                 if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
