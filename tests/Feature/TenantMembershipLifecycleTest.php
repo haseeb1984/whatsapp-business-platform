@@ -141,6 +141,7 @@ class TenantMembershipLifecycleTest extends TestCase
         $admin->forceFill(['email_verified_at' => now()])->save();
         $tenant = Tenant::query()->create(['name' => 'Membership Workspace', 'slug' => str_replace(['@', '.'], '-', $email)]);
         $tenant->users()->attach($admin->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$admin, $tenant];
     }
