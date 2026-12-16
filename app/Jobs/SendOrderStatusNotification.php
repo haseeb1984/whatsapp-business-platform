@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\OrderStatusNotification;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Commerce\OrderCustomerStatusNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
@@ -33,6 +34,10 @@ class SendOrderStatusNotification implements ShouldQueue
     public function handle(OrderCustomerStatusNotificationService $notifier): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($notifier): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                return;
+            }
+
             $notification = DB::transaction(function (): ?OrderStatusNotification {
                 $record = OrderStatusNotification::query()->lockForUpdate()->find($this->notificationId);
                 if (! $record || $record->status !== 'pending') {
