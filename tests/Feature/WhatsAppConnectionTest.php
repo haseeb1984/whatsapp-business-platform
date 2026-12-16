@@ -128,6 +128,50 @@ class WhatsAppConnectionTest extends TestCase
         $this->assertTrue($connection->access_token_expires_at->greaterThan(now()->addDays(59)));
     }
 
+    public function test_embedded_signup_reserves_subscription_capacity_before_meta_side_effects(): void
+    {
+        config([
+            'services.meta.app_id' => '123456789',
+            'services.meta.app_secret' => 'meta-app-secret-for-tests',
+            'services.meta.graph_api_version' => 'v24.0',
+            'services.meta.embedded_signup_config_id' => '987654321',
+        ]);
+        Http::fake([
+            'https://graph.facebook.com/v24.0/oauth/access_token*' => Http::response([
+                'access_token' => 'embedded-signup-business-token',
+                'token_type' => 'bearer',
+                'expires_in' => 5183944,
+            ], 200),
+            'https://graph.facebook.com/*' => Http::response(['error' => ['message' => 'Unexpected Meta side effect']], 500),
+        ]);
+
+        [$user, $tenant] = $this->workspace('wa-embedded-capacity@example.test');
+        TenantContext::runForTenant($tenant->id, function () use ($tenant): void {
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012398',
+                'waba_id' => '987654321098798',
+                'access_token' => 'existing-business-token',
+                'status' => 'pending',
+            ]);
+        });
+        $subscription = App\Models\TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $snapshot = $subscription->plan_snapshot;
+        $snapshot['limits']['whatsapp_connections'] = 1;
+        $subscription->forceFill(['plan_snapshot' => $snapshot])->save();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/whatsapp/embedded-signup', [
+            'code' => 'temporary-meta-exchange-code-capacity-123',
+            'phone_number_id' => '123456789012399',
+            'waba_id' => '987654321098799',
+            'pin' => '604219',
+        ])->assertSessionHasErrors('connection');
+
+        $this->assertDatabaseCount('whatsapp_connections', 1);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/oauth/access_token'));
+    }
+
     public function test_meta_verification_activates_a_connection_only_after_matching_phone_id(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
