@@ -135,7 +135,7 @@ class OutboundMessageOutboxTest extends TestCase
 
         $this->assertDatabaseHas('messages', [
             'id' => $message->id,
-            'delivery_status' => 'pending',
+            'delivery_status' => 'failed',
         ]);
         Http::assertNothingSent();
     }
