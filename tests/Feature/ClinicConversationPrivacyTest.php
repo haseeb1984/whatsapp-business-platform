@@ -152,6 +152,7 @@ class ClinicConversationPrivacyTest extends TestCase
         $staffB = $this->user('clinic-staff-b@example.test');
         $manager = $this->user('clinic-manager@example.test');
         $tenant->users()->attach($staffA->id, ['role' => 'staff', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
         $tenant->users()->attach($staffB->id, ['role' => 'staff', 'status' => 'active']);
         $tenant->users()->attach($manager->id, ['role' => 'manager', 'status' => 'active']);
 
