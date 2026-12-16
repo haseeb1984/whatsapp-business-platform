@@ -6,6 +6,8 @@ use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Staff;
 use App\Models\Tenant;
+use App\Models\TenantInvitation;
+use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -120,6 +122,39 @@ class TenantMembershipLifecycleTest extends TestCase
         $this->delete('/business/members/'.$foreign->id)->assertNotFound();
 
         $this->assertDatabaseHas('tenant_user', ['tenant_id' => $tenantB->id, 'user_id' => $foreign->id, 'role' => 'staff', 'status' => 'active']);
+    }
+
+    public function test_reactivation_cannot_overrun_team_seats_reserved_by_pending_invitations(): void
+    {
+        [$admin, $tenant] = $this->workspace('membership-seat-owner@example.test');
+        $member = $this->member($tenant, 'membership-seat-member@example.test', 'staff');
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $subscription->forceFill(['plan_snapshot' => array_merge($subscription->plan_snapshot ?? [], [
+            'limits' => ['team_members' => 2],
+        ])])->save();
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/members/'.$member->id.'/suspend')->assertRedirect();
+
+        $invitation = TenantInvitation::query()->create([
+            'tenant_id' => $tenant->id,
+            'invited_by' => $admin->id,
+            'email' => 'pending-seat-reservation@example.test',
+            'role' => 'staff',
+            'token_hash' => hash('sha256', 'pending-seat-reservation'),
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $this->post('/business/members/'.$member->id.'/reactivate')->assertSessionHasErrors('email');
+
+        $invitation->forceFill(['revoked_at' => now()])->save();
+        $this->post('/business/members/'.$member->id.'/reactivate')->assertRedirect();
+
+        $this->assertDatabaseHas('tenant_user', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $member->id,
+            'status' => 'active',
+        ]);
     }
 
     private function conversation(Tenant $tenant, int $assignedUserId): Conversation
