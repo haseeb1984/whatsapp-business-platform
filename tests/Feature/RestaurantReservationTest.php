@@ -606,6 +606,7 @@ class RestaurantReservationTest extends TestCase
         CarbonImmutable::setTestNow('2026-12-01 08:00:00');
         $tenant = Tenant::query()->create(['name' => 'Restaurant '.$slug, 'slug' => $slug]);
         $tenant->forceFill(['business_type' => 'restaurant', 'timezone' => 'UTC'])->save();
+        $this->activatePaidWorkspace($tenant);
         $customer = TenantContext::runForTenant($tenant->id, fn () => Customer::query()->create([
             'whatsapp_wa_id' => '1555'.substr(hash('sha256', $slug), 0, 10),
             'display_name' => 'Test Guest',
