@@ -188,7 +188,8 @@ class CommerceConversationHandler
 
     private function isOrderChangeIntent(string $message): bool
     {
-        return preg_match('/\\b(change|modify|update|edit|add to|remove from)\\b.{0,35}\\b(my|the)?\\s*order\\b/iu', $message) === 1
+        return preg_match('/\\b(change|modify|update|edit)\\b.{0,35}\\b(my|the)?\\s*order\\b/iu', $message) === 1
+            || preg_match('/\\b(add|remove)\\b.{0,35}\\b(to|from)\\b.{0,15}\\b(my|the)?\\s*order\\b/iu', $message) === 1
             || preg_match('/\\b(order)\\b.{0,35}\\b(change|modify|update|edit)\\b/iu', $message) === 1
             || preg_match('/\\b(order mein tabdeeli|mera order badal|order change karna|order mein item add|order se item remove)\\b/iu', $message) === 1
             || preg_match('/(آرڈر میں تبدیلی|میرا آرڈر تبدیل|آرڈر میں شامل کریں|آرڈر سے نکالیں)/u', $message) === 1;
