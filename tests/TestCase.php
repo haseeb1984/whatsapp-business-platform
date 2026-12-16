@@ -4,9 +4,9 @@ use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 abstract class TestCase extends BaseTestCase
 {
     /** Explicitly grant paid access to feature-test workspaces that exercise the paid application. */
-    protected function activatePaidWorkspace(\App\\Models\\Tenant $tenant): void
+    protected function activatePaidWorkspace(\App\Models\Tenant $tenant): void
     {
-        $plan = \App\\Models\\SubscriptionPlan::query()->firstOrCreate(
+        $plan = \App\Models\SubscriptionPlan::query()->firstOrCreate(
             ['slug' => 'automated-test-active-plan'],
             [
                 'name' => 'Automated Test Active Plan',
@@ -22,7 +22,7 @@ abstract class TestCase extends BaseTestCase
             ],
         );
 
-        \App\\Models\\TenantSubscription::query()->create([
+        \App\Models\TenantSubscription::query()->create([
             'tenant_id' => $tenant->id,
             'subscription_plan_id' => $plan->id,
             'billing_cycle' => 'monthly',
