@@ -455,7 +455,6 @@ class ProcessBookingConversationReplyJobTest extends TestCase
                 'status' => 'open',
                 'automation_state' => 'AUTO_ACTIVE',
             ]);
-        $this->activatePaidWorkspace($tenant);
             $inbound = Message::query()->create([
                 'conversation_id' => $conversation->id,
                 'direction' => 'inbound',
