@@ -61,6 +61,7 @@ class SubscriptionPlanController extends Controller
             'limits.ai_requests_per_day' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000000'],
             'limits.ai_tokens_per_day' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000000'],
             'limits.whatsapp_connections' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000'],
+            'limits.whatsapp_messages_per_month' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000000'],
             'limits.team_members' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000'],
             'is_active' => ['required', 'boolean'],
             'is_public' => ['required', 'boolean'],
