@@ -6,6 +6,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentReminder;
 use App\Models\Conversation;
 use App\Models\WhatsAppTemplate;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -41,6 +42,10 @@ class ProcessAppointmentReminder implements ShouldQueue
     public function handle(WhatsAppMessageService $messenger): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($messenger): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                return;
+            }
+
             $context = DB::transaction(function (): ?array {
                 $reminderSnapshot = AppointmentReminder::query()->find($this->reminderId);
                 if (! $reminderSnapshot) {
