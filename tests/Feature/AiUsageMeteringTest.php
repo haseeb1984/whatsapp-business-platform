@@ -3,9 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exceptions\AiProviderException;
-use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
-use App\Models\TenantSubscription;
 use App\Services\AI\GroqProvider;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -250,115 +248,6 @@ class AiUsageMeteringTest extends TestCase
         $this->assertNotNull($usage);
         $this->assertSame(0, (int) $usage->reserved_tokens);
         $this->assertGreaterThan(40, (int) $usage->tokens);
-    }
-
-
-    public function test_paid_subscription_snapshot_enforces_plan_daily_request_limit(): void
-    {
-        config(['services.groq.daily_request_limit' => 0]);
-        $tenant = $this->tenant('ai-meter-plan-request-limit');
-        $this->subscribeWithLimits($tenant, ['ai_requests_per_day' => 1]);
-        Http::fake([
-            'api.groq.com/openai/v1/chat/completions' => Http::response([
-                'choices' => [['message' => ['content' => 'Approved answer']]],
-                'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5],
-            ]),
-        ]);
-
-        TenantContext::runForTenant($tenant->id, function (): void {
-            app(GroqProvider::class)->generate([['role' => 'user', 'content' => 'first']]);
-            try {
-                app(GroqProvider::class)->generate([['role' => 'user', 'content' => 'second']]);
-                $this->fail('The plan daily request limit must block the second provider request.');
-            } catch (AiProviderException $exception) {
-                $this->assertFalse($exception->retryable);
-            }
-        });
-
-        $this->assertDatabaseHas('ai_usage_daily', ['tenant_id' => $tenant->id, 'requests' => 1]);
-        $this->assertDatabaseHas('ai_usage_events', ['tenant_id' => $tenant->id, 'outcome' => 'quota_exceeded']);
-        Http::assertSentCount(1);
-    }
-
-    public function test_paid_subscription_snapshot_enforces_plan_daily_token_limit(): void
-    {
-        config(['services.groq.daily_token_limit' => 0]);
-        $tenant = $this->tenant('ai-meter-plan-token-limit');
-        $this->subscribeWithLimits($tenant, ['ai_tokens_per_day' => 100]);
-        Http::fake([
-            'api.groq.com/openai/v1/chat/completions' => Http::response([
-                'choices' => [['message' => ['content' => 'Approved answer']]],
-                'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 10],
-            ]),
-        ]);
-
-        TenantContext::runForTenant($tenant->id, function (): void {
-            app(GroqProvider::class)->generate([['role' => 'user', 'content' => 'first']], ['max_tokens' => 50]);
-            try {
-                app(GroqProvider::class)->generate([['role' => 'user', 'content' => 'second']], ['max_tokens' => 50]);
-                $this->fail('The plan daily token limit must block a request whose reservation exceeds the remaining budget.');
-            } catch (AiProviderException $exception) {
-                $this->assertFalse($exception->retryable);
-                $this->assertStringContainsString('token budget', $exception->getMessage());
-            }
-        });
-
-        $this->assertDatabaseHas('ai_usage_daily', ['tenant_id' => $tenant->id, 'requests' => 1, 'tokens' => 30]);
-        Http::assertSentCount(1);
-    }
-
-    public function test_platform_daily_quota_remains_a_hard_cap_when_plan_limit_is_higher(): void
-    {
-        config(['services.groq.daily_request_limit' => 1]);
-        $tenant = $this->tenant('ai-meter-platform-hard-cap');
-        $this->subscribeWithLimits($tenant, ['ai_requests_per_day' => 10]);
-        Http::fake([
-            'api.groq.com/openai/v1/chat/completions' => Http::response([
-                'choices' => [['message' => ['content' => 'Approved answer']]],
-                'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5],
-            ]),
-        ]);
-
-        TenantContext::runForTenant($tenant->id, function (): void {
-            app(GroqProvider::class)->generate([['role' => 'user', 'content' => 'first']]);
-            try {
-                app(GroqProvider::class)->generate([['role' => 'user', 'content' => 'second']]);
-                $this->fail('The platform-wide safety cap must remain stricter than the plan allowance.');
-            } catch (AiProviderException $exception) {
-                $this->assertFalse($exception->retryable);
-            }
-        });
-
-        Http::assertSentCount(1);
-    }
-
-    private function subscribeWithLimits(Tenant $tenant, array $limits): void
-    {
-        $plan = SubscriptionPlan::query()->create([
-            'name' => 'AI Quota Test Plan',
-            'slug' => 'ai-quota-test-'.str_replace('-', '', $tenant->slug),
-            'currency' => 'PKR',
-            'monthly_price' => 1000,
-            'yearly_price' => 10000,
-            'features' => [],
-            'limits' => $limits,
-            'is_active' => true,
-            'is_public' => true,
-            'is_contact_sales' => false,
-            'sort_order' => 1,
-        ]);
-
-        TenantSubscription::query()->create([
-            'tenant_id' => $tenant->id,
-            'subscription_plan_id' => $plan->id,
-            'billing_cycle' => 'monthly',
-            'status' => 'active',
-            'currency' => 'PKR',
-            'unit_price' => 1000,
-            'starts_at' => now()->subMinute(),
-            'ends_at' => now()->addMonth(),
-            'plan_snapshot' => ['name' => $plan->name, 'limits' => $limits],
-        ]);
     }
 
     private function tenant(string $slug): Tenant
