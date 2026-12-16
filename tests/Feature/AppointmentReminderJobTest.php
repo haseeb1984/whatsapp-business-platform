@@ -262,6 +262,7 @@ class AppointmentReminderJobTest extends TestCase
             'slug' => $slug,
             'timezone' => 'Asia/Karachi',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$service, $staff, $customer, $conversation] = TenantContext::runForTenant($tenant->id, function () use ($automationState, $inboundAgeHours): array {
             WhatsAppConnection::query()->create([
