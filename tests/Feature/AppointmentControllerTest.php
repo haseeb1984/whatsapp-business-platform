@@ -10,6 +10,7 @@ use App\Models\Staff;
 use App\Models\StaffService;
 use App\Models\StaffWorkingHour;
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -222,6 +223,38 @@ class AppointmentControllerTest extends TestCase
             'status' => 'cancelled',
             'calendar_sync_status' => 'not_required',
         ]);
+    }
+
+    public function test_monthly_appointment_quota_reserves_capacity_for_active_holds(): void
+    {
+        [$user, $tenant, $service, $staff, $customer] = $this->workspace('appointment-quota@example.test', 'business_admin');
+        TenantSubscription::query()->where('tenant_id', $tenant->id)->latest('created_at')->firstOrFail()
+            ->forceFill(['plan_snapshot' => [
+                'name' => 'Limited Plan',
+                'limits' => ['appointments_per_month' => 1],
+            ]])->save();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->postJson('/business/appointments/holds', [
+            'customer_id' => $customer->id,
+            'service_id' => $service->id,
+            'staff_id' => $staff->id,
+            'starts_at' => '2026-11-23T04:00:00+00:00',
+            'idempotency_key' => 'appointment-quota-first',
+            'source' => 'dashboard',
+        ])->assertStatus(202);
+
+        $this->postJson('/business/appointments/holds', [
+            'customer_id' => $customer->id,
+            'service_id' => $service->id,
+            'staff_id' => $staff->id,
+            'starts_at' => '2026-11-23T06:00:00+00:00',
+            'idempotency_key' => 'appointment-quota-second',
+            'source' => 'dashboard',
+        ])->assertUnprocessable()->assertJsonValidationErrors('appointment');
+
+        $this->assertDatabaseCount('appointments', 1);
     }
 
     public function test_internal_junction_workspace_can_create_an_appointment_hold_through_the_ordinary_business_workflow(): void
