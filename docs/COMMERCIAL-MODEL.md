@@ -67,3 +67,16 @@ Junction Systems operates its own dedicated internal workspace in Junction WA us
 - Report its AI, messaging, email and calendar usage as internal operating costs, separately from external customer revenue and customer usage metrics.
 - The internal workspace is protected from ordinary customer suspension/deletion and billing-delinquency workflows. Exceptional changes require explicit, audited Platform Owner authorization.
 - Access to its business records requires normal active workspace membership. Platform Owner privileges do not automatically confer access to its conversations, contacts, credentials or other business content.
+
+
+## 7. Subscription resource limits
+
+Plan limits are stored in the immutable subscription snapshot so later edits to a public plan do not silently change an existing customer's entitlements. A positive integer is a cap; an omitted or zero value means unlimited for that dimension.
+
+Supported limits:
+- `ai_requests_per_day`: maximum AI requests reserved per tenant per day.
+- `ai_tokens_per_day`: maximum AI tokens reserved per tenant per day.
+- `whatsapp_connections`: maximum WhatsApp connections in the tenant workspace.
+- `team_members`: maximum active user memberships plus unexpired pending invitations.
+
+Team-seat accounting includes every active tenant user membership (including the business administrator) and every unexpired, unaccepted, unrevoked invitation. An invitation reserves its seat when issued; accepting it converts that reservation into an active membership rather than consuming a second seat. Expired, revoked or accepted invitations do not reserve seats. Staff scheduling profiles without a user membership are not seats. Seat reservation and acceptance serialize on the tenant row to prevent concurrent over-allocation. The Junction Systems internal workspace is exempt from customer plan limits.
