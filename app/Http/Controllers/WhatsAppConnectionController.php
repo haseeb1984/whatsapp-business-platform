@@ -230,6 +230,13 @@ class WhatsAppConnectionController extends Controller
         return back()->with('success', count($templates).' WhatsApp message templates synchronized.');
     }
 
+    public function destroy(WhatsAppConnection $connection): RedirectResponse
+    {
+        $connection->delete();
+
+        return back()->with('success', 'WhatsApp connection removed.');
+    }
+
     private function assertWhatsAppConnectionCapacity(Tenant $tenant): void
     {
         if (! $tenant->isBillableCustomer()) {
