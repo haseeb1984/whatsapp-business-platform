@@ -26,7 +26,7 @@ class SupportAccessGrantTest extends TestCase {
   [$tenant,$owner]=$this->tenantAndOwner(); $staff=$this->user('staff@example.test'); $tenant->users()->attach($staff->id,['role'=>'staff','status'=>'active']);
   $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review the connection health for this support issue.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'approved','approved_at'=>now(),'expires_at'=>now()->addHour()]);
   $this->actingAs($staff)->withSession(['current_tenant_id'=>$tenant->id])->post('/business/support-access/'.$grant->id.'/revoke')->assertForbidden();
-  $other=Tenant::create(['name'=>'Other','slug'=>'other-'.random_int(1000,9999)]); $otherOwner=$this->user('other@example.test'); $other->users()->attach($otherOwner->id,['role'=>'business_admin','status'=>'active']);
+  $other=Tenant::create(['name'=>'Other','slug'=>'other-'.random_int(1000,9999)]); $otherOwner=$this->user('other@example.test'); $other->users()->attach($otherOwner->id,['role'=>'business_admin','status'=>'active']); $this->activatePaidWorkspace($other);
   $this->actingAs($otherOwner)->withSession(['current_tenant_id'=>$other->id])->post('/business/support-access/'.$grant->id.'/revoke')->assertNotFound(); $this->assertSame('approved',$grant->fresh()->status);
  }
  public function test_platform_admin_cannot_approve_already_decided_request(): void {
