@@ -182,7 +182,8 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Basic per-tenant message/conversation/appointment usage metrics, append-only admin mutation audit history and WhatsApp/Calendar connection health counts.
 - [x] Tenant search, status filtering, pagination and CSV export with spreadsheet-formula injection protection.
 - [x] Platform owners can suspend/reactivate customer workspaces with a required reason, row locking, audit events and internal-workspace protection.
-- [ ] Enforce all plan-snapshot usage limits across the application (team seats, WhatsApp connections, message volume, bookings and other resource dimensions remain to be mapped and enforced).
+- [x] Enforce every currently defined plan-snapshot resource limit: AI requests/tokens per day, WhatsApp connections, outbound WhatsApp messages per month, team seats and appointments per month. All are read from the immutable paid subscription snapshot; tenant-row locking protects concurrent reservations where applicable. Zero/omitted limits mean unlimited; internal workspace is exempt.
+- [ ] Add further resource dimensions only when product requirements and their counting semantics are explicitly defined.
 - [x] Enforce plan-snapshot daily AI request and token ceilings using atomic tenant/day reservations; platform-wide configured caps remain hard upper bounds. Limits are read from the paid subscription snapshot (`ai_requests_per_day`, `ai_tokens_per_day`), so later plan edits do not silently change existing subscriptions.
 - [ ] Define and implement retention/export/deletion controls for business messages, webhook payloads and audit history; AI usage event pruning is already scheduled with bounded retention.
 
