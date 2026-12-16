@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
 use App\Models\WhatsAppConnection;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
@@ -154,7 +155,7 @@ class WhatsAppConnectionTest extends TestCase
                 'status' => 'pending',
             ]);
         });
-        $subscription = App\Models\TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
         $snapshot = $subscription->plan_snapshot;
         $snapshot['limits']['whatsapp_connections'] = 1;
         $subscription->forceFill(['plan_snapshot' => $snapshot])->save();
