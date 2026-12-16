@@ -446,6 +446,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
     {
         $owner = Tenant::query()->create(['name' => 'Booking Owner', 'slug' => 'booking-owner']);
         $other = Tenant::query()->create(['name' => 'Other Workspace', 'slug' => 'booking-other']);
+        $this->activatePaidWorkspace($other);
 
         [$conversation, $inbound] = TenantContext::runForTenant($owner->id, function (): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923001112233']);
