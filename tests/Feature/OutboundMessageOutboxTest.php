@@ -122,6 +122,24 @@ class OutboundMessageOutboxTest extends TestCase
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'delivery_status' => 'pending']);
     }
 
+    public function test_delivery_worker_blocks_a_suspended_tenant_even_with_an_active_subscription(): void
+    {
+        $tenant = Tenant::query()->create(['name' => 'Suspended Outbox', 'slug' => 'suspended-outbox', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
+        $message = $this->outboundMessage($tenant, 'pending', now());
+
+        $tenant->update(['status' => 'suspended']);
+        Http::fake();
+
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        $this->assertDatabaseHas('messages', [
+            'id' => $message->id,
+            'delivery_status' => 'failed',
+        ]);
+        Http::assertNothingSent();
+    }
+
     private function outboundMessage(Tenant $tenant, string $status, $updatedAt): Message
     {
         return TenantContext::runForTenant($tenant->id, function () use ($status, $updatedAt): Message {
