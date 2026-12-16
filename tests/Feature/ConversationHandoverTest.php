@@ -149,6 +149,7 @@ class ConversationHandoverTest extends TestCase
         ]);
         $staff->forceFill(['email_verified_at' => now()])->save();
         $tenant->users()->attach($staff->id, ['role' => 'manager', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
         $conversation = $this->conversation($tenant, 'AUTO_ACTIVE');
 
         $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
