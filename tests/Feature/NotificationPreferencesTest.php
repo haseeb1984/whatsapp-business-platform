@@ -145,6 +145,7 @@ class NotificationPreferencesTest extends TestCase
         $assignee = $this->user('assignee-notification-assignment@example.test');
         $observer = $this->user('observer-notification-assignment@example.test');
         $tenant->users()->attach($assignee->id, ['role' => 'staff', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
         $tenant->users()->attach($observer->id, ['role' => 'manager', 'status' => 'active']);
 
         $conversation = TenantContext::runForTenant($tenant->id, function (): Conversation {
