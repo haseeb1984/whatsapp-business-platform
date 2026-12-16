@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Services\\Billing;
+namespace App\Services\Billing;
 
-use App\\Models\\Tenant;
-use App\\Models\\TenantSubscription;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
 
 class SubscriptionEntitlement
 {
