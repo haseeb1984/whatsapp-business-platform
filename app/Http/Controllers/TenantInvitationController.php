@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\Staff;
+use App\Models\Tenant;
+use App\Services\Billing\TeamSeatCapacity;
 use App\Models\TenantInvitation;
 use App\Notifications\TenantStaffInvitation;
 use App\Support\Tenancy\TenantContext;
@@ -50,12 +52,16 @@ class TenantInvitationController extends Controller
         $token = Str::random(64);
         $expiresAt = now()->addDays(7);
         $invitation = DB::transaction(function () use ($tenantId, $email, $validated, $request, $token, $expiresAt): TenantInvitation {
+            $lockedTenant = Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+
             TenantInvitation::query()
                 ->where('tenant_id', $tenantId)
                 ->where('email', $email)
                 ->whereNull('accepted_at')
                 ->whereNull('revoked_at')
                 ->update(['revoked_at' => now(), 'updated_at' => now()]);
+
+            app(TeamSeatCapacity::class)->assertCapacity($lockedTenant, 1);
 
             return TenantInvitation::query()->create([
                 'tenant_id' => $tenantId,
@@ -103,6 +109,9 @@ class TenantInvitationController extends Controller
 
             abort_if($record->accepted_at || $record->revoked_at || $record->expires_at->isPast(), 410);
             abort_unless(Str::lower((string) $request->user()->email) === $record->email, 403);
+
+            $lockedTenant = Tenant::query()->whereKey($record->tenant_id)->lockForUpdate()->firstOrFail();
+            app(TeamSeatCapacity::class)->assertCapacity($lockedTenant);
 
             $record->tenant()->firstOrFail()->users()->syncWithoutDetaching([
                 $request->user()->getKey() => ['role' => $record->role, 'status' => 'active'],
