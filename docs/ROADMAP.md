@@ -662,7 +662,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Implement tenant-scoped encrypted SMTP settings, self-service settings UI, and a rate-limited test-email flow to the signed-in user.
 - [x] Route tenant staff invitations and conversation assignment/handover notifications through each tenant's own SMTP transport; missing tenant SMTP fails closed instead of using Junction Systems mail.
 - [x] Add regression tests for SMTP credential encryption, browser secret non-disclosure, credential removal, tenant mail routing and fail-closed behavior.
-- [ ] Route all tenant-originated transactional/queued email through tenant-specific transports and add queue tenant-context isolation tests.
+- [x] Route tenant-originated staff invitations, conversation assignment/handover alerts, and order-activity notifications through tenant-owned SMTP transports. The channel resolves SMTP strictly from the notification's tenant ID, decrypts credentials at send time, purges per-tenant mailers and removes dynamic credentials after each send; sequential multi-tenant isolation regression coverage is included. Platform account verification/reset and platform operational alerts remain on platform mail configuration.
 - [x] Implement database-backed onboarding package defaults, Platform Owner editing screen, and public one-time onboarding pricing page.
 - [x] Connect package selection to a public assisted onboarding request form and immutable one-time fee/currency/package snapshots; payment collection remains disabled.
 - [x] Implement Platform Owner request management for review, scheduling, status, internal notes and manual fee status; routes use platform-admin authorization and audit middleware.
@@ -733,7 +733,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Perform both administrative updates and their audit writes in one database transaction; re-read and lock the target row to serialize concurrent edits.
 - [x] Add regression assertions for actor/subject linkage, before/after status and price metadata, PII/note-content exclusion, and rejection of unauthorized changes.
 - [x] Full CI passed on commit `a5dee86b41676d06c5b9799d215ba6ac7fc71089`: [run #2028](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47696285656). SQLite 456 passed / 5 skipped (2,691 assertions); PostgreSQL 16 460 passed / 1 skipped (2,724 assertions); migration rollback/replay on both databases, npm audit, Composer audit, Vite build and 36 lazy-loaded Inertia chunks passed.
-- [ ] Continue audit coverage for remaining Platform Owner mutations and implement auditable, time-limited assisted-access grants/revocation before any support impersonation workflow.
+- [x] Implement auditable, time-limited, tenant-consented support-access grants, approval/rejection, revocation and read-only diagnostics. Continue audit coverage for any remaining Platform Owner mutations; support impersonation remains out of scope.
 - [ ] Feature branch remains unmerged and diverged from `main`; branch-history reconciliation, live Neon/Hostinger/Meta/Google/SMTP acceptance, backup/restore, load/abuse, browser accessibility/performance, legal review and reviewed-commit Hostinger packaging remain release gates.
 
 **Scope note:** CI verifies automated behavior only. No assisted-access impersonation, live provider traffic, payment collection, merge or deployment was enabled by this change.
