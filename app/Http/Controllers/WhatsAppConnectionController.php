@@ -110,6 +110,9 @@ class WhatsAppConnectionController extends Controller
             'pin' => ['required', 'string', 'regex:/^\\d{6}$/'],
         ]);
 
+        // Exchange the short-lived signup code first, but reserve the tenant's
+        // connection slot and globally unique phone number before any Graph API
+        // verification, WABA subscription or phone registration side effects.
         $token = $signup->exchangeCode($validated['code']);
         $connection = new WhatsAppConnection([
             'phone_number_id' => $validated['phone_number_id'],
@@ -117,7 +120,34 @@ class WhatsAppConnectionController extends Controller
             'access_token' => $token['access_token'],
             'status' => 'pending',
         ]);
+        $connection->forceFill([
+            'access_token_expires_at' => $token['expires_at'],
+            'token_refresh_failed_at' => null,
+        ]);
 
+        try {
+            DB::transaction(function () use ($connection): void {
+                $tenant = Tenant::query()
+                    ->whereKey(app(\App\Support\Tenancy\TenantContext::class)->id())
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $this->assertWhatsAppConnectionCapacity($tenant);
+                $connection->save();
+            });
+        } catch (QueryException $exception) {
+            if (DB::table('whatsapp_connections')->where('phone_number_id', $validated['phone_number_id'])->exists()) {
+                throw ValidationException::withMessages([
+                    'phone_number_id' => 'This WhatsApp phone number is already connected to another workspace.',
+                ]);
+            }
+
+            throw $exception;
+        }
+
+        // A failed Meta call deliberately leaves a pending, tenant-owned
+        // connection with its encrypted token so an operator can diagnose or
+        // retry verification. It must never be shown as active prematurely.
         $verified = $graphApi->verifyPhoneNumber($connection);
         $graphApi->registerPhoneNumber($connection, $validated['pin']);
 
@@ -126,48 +156,32 @@ class WhatsAppConnectionController extends Controller
             'verified_name' => $verified['verified_name'] ?? null,
             'status' => 'active',
             'verified_at' => now(),
-            'access_token_expires_at' => $token['expires_at'],
-            'token_refresh_failed_at' => null,
-        ]);
+        ])->save();
 
-        try {
-            DB::transaction(function () use ($connection): void {
-                $tenant = Tenant::query()->whereKey(app(\App\Support\Tenancy\TenantContext::class)->id())->lockForUpdate()->firstOrFail();
-                $this->assertWhatsAppConnectionCapacity($tenant);
-                $connection->save();
-            });
-            $pendingWebhookIds = DB::transaction(function () use ($connection): array {
-                $tenantIds = DB::table('whatsapp_connections')
-                    ->where('waba_id', $connection->waba_id)
-                    ->distinct()
-                    ->pluck('tenant_id');
+        $pendingWebhookIds = DB::transaction(function () use ($connection): array {
+            $tenantIds = DB::table('whatsapp_connections')
+                ->where('waba_id', $connection->waba_id)
+                ->distinct()
+                ->pluck('tenant_id');
 
-                if ($tenantIds->count() !== 1 || $tenantIds->first() !== $connection->tenant_id) {
-                    return [];
-                }
-
-                DB::table('webhook_events')
-                    ->where('provider', 'meta_whatsapp')
-                    ->where('waba_id', $connection->waba_id)
-                    ->where('status', 'unmatched')
-                    ->update(['tenant_id' => $connection->tenant_id, 'status' => 'pending', 'updated_at' => now()]);
-
-                return DB::table('webhook_events')
-                    ->where('tenant_id', $connection->tenant_id)
-                    ->where('waba_id', $connection->waba_id)
-                    ->where('status', 'pending')
-                    ->pluck('id')->all();
-            });
-            foreach ($pendingWebhookIds as $webhookId) {
-                ProcessMetaWebhookEvent::dispatch($webhookId);
+            if ($tenantIds->count() !== 1 || $tenantIds->first() !== $connection->tenant_id) {
+                return [];
             }
-        } catch (QueryException $exception) {
-            if (DB::table('whatsapp_connections')->where('phone_number_id', $validated['phone_number_id'])->exists()) {
-                throw ValidationException::withMessages([
-                    'phone_number_id' => 'This WhatsApp phone number is already connected to another workspace.',
-                ]);
-            }
-            throw $exception;
+
+            DB::table('webhook_events')
+                ->where('provider', 'meta_whatsapp')
+                ->where('waba_id', $connection->waba_id)
+                ->where('status', 'unmatched')
+                ->update(['tenant_id' => $connection->tenant_id, 'status' => 'pending', 'updated_at' => now()]);
+
+            return DB::table('webhook_events')
+                ->where('tenant_id', $connection->tenant_id)
+                ->where('waba_id', $connection->waba_id)
+                ->where('status', 'pending')
+                ->pluck('id')->all();
+        });
+        foreach ($pendingWebhookIds as $webhookId) {
+            ProcessMetaWebhookEvent::dispatch($webhookId);
         }
 
         return back()->with('success', 'Meta Embedded Signup completed. Your WhatsApp phone number is registered and connected.');
@@ -213,21 +227,9 @@ class WhatsAppConnectionController extends Controller
             );
         }
 
-        return back()->with('success', 'Meta template catalog synchronized: '.count($templates).' templates received.');
+        return back()->with('success', count($templates).' WhatsApp message templates synchronized.');
     }
 
-    public function destroy(WhatsAppConnection $connection): RedirectResponse
-    {
-        $connection->delete();
-
-        return back()->with('success', 'WhatsApp connection removed.');
-    }
-
-    /**
-     * A zero or omitted limit means unlimited. The tenant row is locked by the
-     * caller's transaction so concurrent connection creations cannot overrun
-     * a configured subscription ceiling.
-     */
     private function assertWhatsAppConnectionCapacity(Tenant $tenant): void
     {
         if (! $tenant->isBillableCustomer()) {
@@ -237,46 +239,35 @@ class WhatsAppConnectionController extends Controller
         $subscription = TenantSubscription::query()
             ->where('tenant_id', $tenant->id)
             ->whereIn('status', ['active', 'past_due', 'cancelled'])
-            ->where(function ($query): void {
-                $query->whereNull('starts_at')->orWhere('starts_at', '<=', now());
-            })
-            ->where(function ($query): void {
-                $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
-            })
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
             ->latest('created_at')
-            ->first(['plan_snapshot']);
+            ->first();
 
-        $limits = $subscription?->plan_snapshot['limits'] ?? [];
-        $limit = is_array($limits) && is_numeric($limits['whatsapp_connections'] ?? null)
-            ? max(0, (int) $limits['whatsapp_connections'])
-            : 0;
-
-        if ($limit === 0) {
-            return;
-        }
-
-        $current = WhatsAppConnection::query()->count();
-        if ($current >= $limit) {
+        $limit = (int) data_get($subscription?->plan_snapshot, 'limits.whatsapp_connections', 0);
+        if ($limit > 0 && WhatsAppConnection::query()->count() >= $limit) {
             throw ValidationException::withMessages([
-                'phone_number_id' => "Your subscription allows up to {$limit} WhatsApp connection(s). Remove an existing connection or upgrade your plan.",
+                'connection' => 'Your subscription has reached its WhatsApp connection limit. Upgrade your plan to add another number.',
             ]);
         }
     }
 
     private function validated(Request $request, ?WhatsAppConnection $connection, bool $creating = false): array
     {
-        $uniquePhoneId = Rule::unique('whatsapp_connections', 'phone_number_id');
-        if ($connection !== null) {
-            $uniquePhoneId->ignore($connection->id);
-        }
-
-        return $request->validate([
-            'phone_number_id' => ['required', 'string', 'max:64', 'regex:/^\d+$/', $uniquePhoneId],
-            'waba_id' => ['required', 'string', 'max:64', 'regex:/^\d+$/'],
-            'display_phone_number' => ['nullable', 'string', 'max:32'],
-            'verified_name' => ['nullable', 'string', 'max:160'],
-            'access_token' => [$creating ? 'required' : 'nullable', 'string', 'min:20', 'max:5000'],
+        $tenantId = app(\App\Support\Tenancy\TenantContext::class)->id();
+        $validated = $request->validate([
+            'phone_number_id' => ['required', 'string', 'max:64', 'regex:/^\\d+$/', Rule::unique('whatsapp_connections', 'phone_number_id')->ignore($connection?->id)],
+            'waba_id' => ['required', 'string', 'max:64', 'regex:/^\\d+$/'],
+            'display_phone_number' => ['nullable', 'string', 'max:40'],
+            'verified_name' => ['nullable', 'string', 'max:255'],
+            'access_token' => [$creating ? 'required' : 'nullable', 'string', 'max:4096'],
             'status' => ['sometimes', Rule::in(['pending', 'disabled'])],
         ]);
+
+        if (array_key_exists('access_token', $validated) && $validated['access_token'] === '') {
+            unset($validated['access_token']);
+        }
+
+        return $validated;
     }
 }
