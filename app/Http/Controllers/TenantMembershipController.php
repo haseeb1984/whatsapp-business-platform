@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Conversation;
 use App\Models\Staff;
+use App\Models\Tenant;
+use App\Services\Billing\TeamSeatCapacity;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
@@ -56,9 +58,11 @@ class TenantMembershipController extends Controller
         $tenantId = app(TenantContext::class)->id();
 
         DB::transaction(function () use ($tenantId, $user): void {
+            $tenant = Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
             $membership = $this->lockMembership($tenantId, $user);
             abort_unless(in_array($membership->role, ['staff', 'manager'], true), 403);
             abort_if($membership->status !== 'suspended', 409);
+            app(TeamSeatCapacity::class)->assertCapacity($tenant, 1);
 
             DB::table('tenant_user')->where('tenant_id', $tenantId)->where('user_id', $user)
                 ->update(['status' => 'active', 'updated_at' => now()]);
