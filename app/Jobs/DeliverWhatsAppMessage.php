@@ -45,6 +45,12 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
     public function handle(MetaWhatsAppGraphApi $graphApi): void
     {
+        // A tenant can be suspended after this job was queued. Do not attempt
+        // to establish a tenant context for suspended workspaces.
+        if (! Tenant::query()->whereKey($this->tenantId)->where('status', 'active')->exists()) {
+            return;
+        }
+
         TenantContext::runForTenant($this->tenantId, function () use ($graphApi): void {
             $context = DB::transaction(function (): ?array {
                 // Appointment lifecycle operations always lock appointment, then
@@ -238,6 +244,10 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
     public function failed(Throwable $exception): void
     {
+        if (! Tenant::query()->whereKey($this->tenantId)->where('status', 'active')->exists()) {
+            return;
+        }
+
         TenantContext::runForTenant($this->tenantId, function (): void {
             $this->complete('unknown', null, null, 'delivery_worker_terminated_during_provider_request');
         });
