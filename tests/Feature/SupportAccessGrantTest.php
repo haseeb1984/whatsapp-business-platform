@@ -24,7 +24,6 @@ class SupportAccessGrantTest extends TestCase {
  }
  public function test_staff_cannot_revoke_and_other_tenant_cannot_revoke_grant(): void {
   [$tenant,$owner]=$this->tenantAndOwner(); $staff=$this->user('staff@example.test'); $tenant->users()->attach($staff->id,['role'=>'staff','status'=>'active']);
-        $this->activatePaidWorkspace($tenant);
   $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review the connection health for this support issue.','scopes'=>['integration_health'],'duration_hours'=>1,'status'=>'approved','approved_at'=>now(),'expires_at'=>now()->addHour()]);
   $this->actingAs($staff)->withSession(['current_tenant_id'=>$tenant->id])->post('/business/support-access/'.$grant->id.'/revoke')->assertForbidden();
   $other=Tenant::create(['name'=>'Other','slug'=>'other-'.random_int(1000,9999)]); $otherOwner=$this->user('other@example.test'); $other->users()->attach($otherOwner->id,['role'=>'business_admin','status'=>'active']);
@@ -54,6 +53,6 @@ class SupportAccessGrantTest extends TestCase {
    ->assertSessionHasErrors(['scopes.1','duration_hours']);
   $this->assertSame(0,SupportAccessGrant::count());
  }
- private function tenantAndOwner(): array { $owner=$this->user('owner'.random_int(100,999).'@example.test'); $tenant=Tenant::create(['name'=>'Support Tenant','slug'=>'support-'.random_int(1000,9999)]); $tenant->users()->attach($owner->id,['role'=>'business_admin','status'=>'active']); return [$tenant,$owner]; }
+ private function tenantAndOwner(): array { $owner=$this->user('owner'.random_int(100,999).'@example.test'); $tenant=Tenant::create(['name'=>'Support Tenant','slug'=>'support-'.random_int(1000,9999)]); $tenant->users()->attach($owner->id,['role'=>'business_admin','status'=>'active']); $this->activatePaidWorkspace($tenant); return [$tenant,$owner]; }
  private function user(string $email): User { $u=User::create(['name'=>'Test User','email'=>$email,'password'=>'StrongPassword123']); $u->forceFill(['email_verified_at'=>now()])->save(); if(in_array(mb_strtolower($email),config('platform.admin_emails',[]),true)){ $u->forceFill(['platform_mfa_secret'=>app(\App\Support\Security\Totp::class)->generateSecret(),'platform_mfa_enabled_at'=>now()])->save(); } return $u; }
 }
