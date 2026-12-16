@@ -52,7 +52,7 @@ export default function SubscriptionPlans() {
         <a href="/platform" className="text-sm text-emerald-300 hover:underline">← Platform operations</a>
         <h1 className="mt-4 text-3xl font-bold">Product subscription plans</h1>
         <p className="mt-2 text-sm text-slate-400">Configure public plan prices, features and usage limits. This is separate from one-time assisted onboarding fees. Price changes do not reprice existing subscriptions or invoices.</p>
-        <p className="mt-2 text-xs text-slate-500">AI quota keys: <code>ai_requests_per_day</code> and <code>ai_tokens_per_day</code>. Use a positive integer to set a daily ceiling; omit the key or use 0 for no plan-specific ceiling. The platform safety cap, when configured, always remains the stricter limit. Existing subscriptions retain their saved plan-limit snapshot.</p>
+        <p className="mt-2 text-xs text-slate-500">Supported limit keys: <code>ai_requests_per_day</code> and <code>ai_tokens_per_day</code> set daily AI ceilings; <code>whatsapp_connections</code> limits saved WhatsApp connections per workspace. Use a positive integer for a ceiling; omit the key or use 0 for unlimited. The platform AI safety cap, when configured, remains the stricter limit. Existing subscriptions retain their saved plan-limit snapshot.</p>
         <form onSubmit={createPlan} className="mt-6 rounded-xl border border-emerald-800 bg-slate-900 p-5">
             <h2 className="text-lg font-semibold">Create a subscription plan</h2>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
