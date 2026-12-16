@@ -48,6 +48,7 @@ class DeliverWhatsAppMessage implements ShouldQueue
         // A tenant can be suspended after this job was queued. Do not attempt
         // to establish a tenant context for suspended workspaces.
         if (! Tenant::query()->whereKey($this->tenantId)->where('status', 'active')->exists()) {
+            $this->skipForInactiveTenant();
             return;
         }
 
@@ -245,11 +246,57 @@ class DeliverWhatsAppMessage implements ShouldQueue
     public function failed(Throwable $exception): void
     {
         if (! Tenant::query()->whereKey($this->tenantId)->where('status', 'active')->exists()) {
+            $this->skipForInactiveTenant();
             return;
         }
 
         TenantContext::runForTenant($this->tenantId, function (): void {
             $this->complete('unknown', null, null, 'delivery_worker_terminated_during_provider_request');
+        });
+    }
+
+    /**
+     * Resolve a queued job without establishing tenant context after suspension.
+     * Pending work is cancelled; an in-flight provider request is marked unknown.
+     */
+    private function skipForInactiveTenant(): void
+    {
+        DB::transaction(function (): void {
+            $message = DB::table('messages')
+                ->where('tenant_id', $this->tenantId)
+                ->where('id', $this->messageId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $message || ! in_array($message->delivery_status, ['pending', 'sending'], true)) {
+                return;
+            }
+
+            $status = $message->delivery_status === 'sending' ? 'unknown' : 'failed';
+            $metadata = is_string($message->metadata)
+                ? (json_decode($message->metadata, true) ?: [])
+                : (array) ($message->metadata ?? []);
+            $metadata['delivery_error'] = $status === 'unknown'
+                ? 'tenant_suspended_during_provider_request'
+                : 'tenant_suspended_before_delivery';
+
+            DB::table('messages')->where('id', $this->messageId)->where('tenant_id', $this->tenantId)->update([
+                'delivery_status' => $status,
+                'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR),
+                'updated_at' => now(),
+            ]);
+
+            if ($message->reminder_id !== null) {
+                DB::table('appointment_reminders')
+                    ->where('tenant_id', $this->tenantId)
+                    ->where('id', $message->reminder_id)
+                    ->where('status', 'processing')
+                    ->update([
+                        'status' => $status === 'unknown' ? 'unknown' : 'failed',
+                        'last_error' => $metadata['delivery_error'],
+                        'updated_at' => now(),
+                    ]);
+            }
         });
     }
 
