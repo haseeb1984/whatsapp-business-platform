@@ -80,6 +80,31 @@ class CommerceConversationHandler
                 return 'I have forwarded your table reservation request to the restaurant team. Your table is not reserved yet; the team must confirm the date, time and seating availability with you.';
             }
 
+            if ($this->isOrderChangeIntent($message)) {
+                $latestOrder = Order::query()
+                    ->where('customer_id', $conversation->customer_id)
+                    ->orderByRaw('COALESCE(placed_at, created_at) DESC')
+                    ->first();
+
+                ConversationNote::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'created_by_user_id' => null,
+                    'body' => 'Customer requested a change to an existing order. Order reference: '.($latestOrder?->order_number ?? 'not identified').'. Staff must verify the order status, requested change and any price or inventory impact before updating it. No order, stock or payment changes were made automatically. Customer request: '.$message,
+                ]);
+                $conversation->forceFill([
+                    'automation_state' => 'WAITING_FOR_STAFF',
+                    'handover_requested_at' => now(),
+                    'handover_reason' => 'Customer order change request — staff review required',
+                ])->save();
+                app(ConversationNotificationService::class)->handover($conversation->id);
+
+                $reply = 'I have forwarded your order change request to the business team. The team will check whether the order can still be changed and confirm any price or availability difference. No changes have been made yet.';
+
+                return $session
+                    ? $this->remember($session, $inboundMessageId, $reply, 'handover')
+                    : $reply;
+            }
+
             if ($this->isReturnOrRefundIntent($message)) {
                 $latestOrder = Order::query()
                     ->where('customer_id', $conversation->customer_id)
@@ -159,6 +184,14 @@ class CommerceConversationHandler
             || preg_match('/\\b(table|mez|meez)\\b.{0,40}\\b(book|reserve|chahiye|karna|karwa)\\b/iu', $message) === 1
             || preg_match('/\\b(mujhe|humain|humein)\\b.{0,30}\\b(table|mez|meez)\\b/iu', $message) === 1
             || preg_match('/(ٹیبل|میز).*(بک|ریزرو|چاہیے|درکار)/u', $message) === 1;
+    }
+
+    private function isOrderChangeIntent(string $message): bool
+    {
+        return preg_match('/\\b(change|modify|update|edit|add to|remove from)\\b.{0,35}\\b(my|the)?\\s*order\\b/iu', $message) === 1
+            || preg_match('/\\b(order)\\b.{0,35}\\b(change|modify|update|edit)\\b/iu', $message) === 1
+            || preg_match('/\\b(order mein tabdeeli|mera order badal|order change karna|order mein item add|order se item remove)\\b/iu', $message) === 1
+            || preg_match('/(آرڈر میں تبدیلی|میرا آرڈر تبدیل|آرڈر میں شامل کریں|آرڈر سے نکالیں)/u', $message) === 1;
     }
 
     private function isReturnOrRefundIntent(string $message): bool
