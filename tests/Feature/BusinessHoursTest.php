@@ -129,6 +129,7 @@ class BusinessHoursTest extends TestCase
         $user->forceFill(['email_verified_at' => now()])->save();
         $tenant = Tenant::query()->create(['name' => 'Hours Workspace', 'slug' => str_replace(['@', '.'], '-', $email)]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
         return [$user, $tenant];
     }
 }
