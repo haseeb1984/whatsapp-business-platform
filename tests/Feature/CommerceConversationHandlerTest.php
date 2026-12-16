@@ -109,6 +109,52 @@ class CommerceConversationHandlerTest extends TestCase
         ]);
     }
 
+    public function test_customer_order_change_request_is_handed_to_staff_without_mutating_order_or_stock(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-order-change-handover');
+        $order = TenantContext::runForTenant($tenant->id, function () use ($conversation): Order {
+            return Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-CHANGE-001',
+                'status' => 'confirmed',
+                'subtotal_amount' => '2000.00',
+                'total_amount' => '2000.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+        });
+
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'Please change my order and add one more item', 'wamid-order-change-request'));
+
+        $this->assertStringContainsString('forwarded your order change request', strtolower($reply));
+        $this->assertStringContainsString('no changes have been made', strtolower($reply));
+        $this->assertDatabaseHas('conversations', [
+            'id' => $conversation->id,
+            'tenant_id' => $tenant->id,
+            'automation_state' => 'WAITING_FOR_STAFF',
+            'handover_reason' => 'Customer order change request — staff review required',
+        ]);
+        $note = TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->where('conversation_id', $conversation->id)->firstOrFail());
+        $this->assertStringContainsString('JWA-CHANGE-001', $note->body);
+        $this->assertStringContainsString('No order, stock or payment changes were made automatically', $note->body);
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'confirmed',
+            'total_amount' => '2000.00',
+        ]);
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'tenant_id' => $tenant->id,
+            'stock_quantity' => 10,
+        ]);
+    }
+
     public function test_customer_can_add_multiple_products_to_one_cart_and_stock_is_deducted(): void
     {
         [$tenant,$conversation,$first]=$this->retailConversation('commerce-multi-cart');
