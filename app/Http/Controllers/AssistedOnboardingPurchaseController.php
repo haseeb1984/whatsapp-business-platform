@@ -21,7 +21,9 @@ class AssistedOnboardingPurchaseController extends Controller
 {
     public function index(): Response
     {
-        $tenantId = app(TenantContext::class)->id();
+        $tenant = app(TenantContext::class)->tenant();
+        $tenantId = $tenant->id;
+        $isBillableCustomer = $tenant->isBillableCustomer();
         $invoices = BillingInvoice::query()->where('tenant_id', $tenantId)->get(['id', 'status', 'line_items']);
         $purchasedPackageIds = $invoices
             ->filter(fn (BillingInvoice $invoice) => $invoice->status !== 'voided')
@@ -33,16 +35,19 @@ class AssistedOnboardingPurchaseController extends Controller
         return Inertia::render('Billing/Index', [
             'invoices' => BillingInvoice::query()->where('tenant_id', $tenantId)->with(['payments' => fn ($q) => $q->latest()])->latest('issued_at')->get(),
             'methods' => \App\Models\BillingPaymentMethod::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(),
-            'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->whereNotIn('id', $purchasedPackageIds)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features']),
+            'onboardingPackages' => $isBillableCustomer ? OnboardingPackage::query()->where('is_active', true)->whereNotIn('id', $purchasedPackageIds)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features']) : [],
             'purchasedPackageIds' => $purchasedPackageIds,
-            'subscriptionPlans' => SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->where('is_contact_sales', false)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features']),
-            'currentSubscription' => TenantSubscription::query()->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'active', 'past_due'])->with('plan:id,name')->latest()->first(),
+            'subscriptionPlans' => $isBillableCustomer ? SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->where('is_contact_sales', false)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features']) : [],
+            'currentSubscription' => $isBillableCustomer ? TenantSubscription::query()->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'active', 'past_due'])->with('plan:id,name')->latest()->first() : null,
+            'isBillableCustomer' => $isBillableCustomer,
         ]);
     }
 
     public function cancelSubscription(Request $request): RedirectResponse
     {
-        $tenantId = app(TenantContext::class)->id();
+        $tenant = app(TenantContext::class)->tenant();
+        abort_unless($tenant->isBillableCustomer(), 403, 'The internal workspace is exempt from customer billing.');
+        $tenantId = $tenant->id;
         DB::transaction(function () use ($request, $tenantId): void {
             $subscription = TenantSubscription::query()
                 ->where('tenant_id', $tenantId)
@@ -72,7 +77,9 @@ class AssistedOnboardingPurchaseController extends Controller
 
     public function purchaseSubscription(Request $request): RedirectResponse
     {
-        $tenantId = app(TenantContext::class)->id();
+        $tenant = app(TenantContext::class)->tenant();
+        abort_unless($tenant->isBillableCustomer(), 403, 'The internal workspace is exempt from customer billing.');
+        $tenantId = $tenant->id;
         $data = $request->validate([
             'plan_id' => ['required', 'uuid', 'exists:subscription_plans,id'],
             'billing_cycle' => ['required', 'in:monthly,yearly'],
@@ -152,7 +159,9 @@ class AssistedOnboardingPurchaseController extends Controller
 
     public function purchase(Request $request): RedirectResponse
     {
-        $tenantId = app(TenantContext::class)->id();
+        $tenant = app(TenantContext::class)->tenant();
+        abort_unless($tenant->isBillableCustomer(), 403, 'The internal workspace is exempt from customer billing.');
+        $tenantId = $tenant->id;
         $data = $request->validate([
             'package_id' => ['required', 'uuid', 'exists:onboarding_packages,id'],
             'phone' => ['required', 'string', 'max:40'],
