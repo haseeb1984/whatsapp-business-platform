@@ -79,6 +79,7 @@ Supported limits:
 - `whatsapp_connections`: maximum WhatsApp connections in the tenant workspace.
 - `whatsapp_messages_per_month`: maximum outbound WhatsApp messages created during the calendar month in the business timezone.
 - `team_members`: maximum active user memberships plus unexpired pending invitations.
+- `appointments_per_month`: maximum active temporary holds and confirmed/calendar-pending bookings created during the business-local calendar month.
 
 Team-seat accounting includes every active tenant user membership (including the business administrator) and every unexpired, unaccepted, unrevoked invitation. An invitation reserves its seat when issued; accepting it converts that reservation into an active membership rather than consuming a second seat. Expired, revoked or accepted invitations do not reserve seats. Staff scheduling profiles without a user membership are not seats. Seat reservation and acceptance serialize on the tenant row to prevent concurrent over-allocation. The Junction Systems internal workspace is exempt from customer plan limits.
 
