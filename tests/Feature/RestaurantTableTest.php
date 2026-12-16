@@ -123,6 +123,7 @@ class RestaurantTableTest extends TestCase
         ]);
         $tenant->forceFill(['business_type' => $businessType])->save();
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$user, $tenant];
     }
