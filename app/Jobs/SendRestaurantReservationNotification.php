@@ -6,6 +6,7 @@ use App\Enums\MessageActor;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\RestaurantReservationNotification;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -41,6 +42,10 @@ class SendRestaurantReservationNotification implements ShouldQueue
     public function handle(WhatsAppMessageService $messenger): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($messenger): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                return;
+            }
+
             $notification = DB::transaction(function (): ?RestaurantReservationNotification {
                 $record = RestaurantReservationNotification::query()->lockForUpdate()->find($this->notificationId);
                 if (! $record || $record->status !== 'pending') {
