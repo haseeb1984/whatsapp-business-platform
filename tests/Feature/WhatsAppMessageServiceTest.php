@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Message;
 use App\Models\WhatsAppTemplate;
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
 use App\Models\WhatsAppConnection;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\Meta\MetaWhatsAppGraphApi;
@@ -378,6 +379,67 @@ class WhatsAppMessageServiceTest extends TestCase
         }
 
         Http::assertNothingSent();
+    }
+
+    public function test_monthly_outbound_quota_reserves_pending_messages_and_releases_failed_sends(): void
+    {
+        Queue::fake();
+
+        $tenant = $this->workspace('monthly-message-quota');
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $snapshot = $subscription->plan_snapshot ?? [];
+        $snapshot['limits']['whatsapp_messages_per_month'] = 1;
+        $subscription->forceFill(['plan_snapshot' => $snapshot])->save();
+
+        $firstConversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subMinutes(5));
+        $firstMessage = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendText($firstConversation, 'First outbound message'));
+
+        $secondConversation = TenantContext::runForTenant($tenant->id, function () use ($firstConversation): Conversation {
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012346',
+                'waba_id' => '987654321098765',
+                'access_token' => 'outbound-long-lived-access-token',
+                'status' => 'active',
+            ]);
+
+            $conversation = Conversation::query()->create([
+                'customer_id' => $firstConversation->customer_id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now()->subMinutes(5),
+            ]);
+
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Another inbound message',
+                'provider_message_id' => 'wamid.monthly-quota-inbound',
+                'delivery_status' => 'received',
+                'sent_at' => now()->subMinutes(5),
+            ]);
+
+            return $conversation;
+        });
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+                ->sendText($secondConversation, 'This must exceed the monthly cap'));
+            $this->fail('A pending outbound message must reserve the only monthly seat.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('message', $exception->errors());
+        }
+
+        $firstMessage->forceFill(['delivery_status' => 'failed'])->save();
+
+        $secondMessage = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendText($secondConversation, 'Allowed after definitive failure'));
+
+        $this->assertSame('failed', $firstMessage->fresh()->delivery_status);
+        $this->assertSame('pending', $secondMessage->delivery_status);
+        $this->assertDatabaseCount('messages', 4);
+        Queue::assertPushed(DeliverWhatsAppMessage::class, 2);
     }
 
     private function conversation(string $tenantId, string $automationState, $inboundAt, string $phoneNumberId = '123456789012345'): Conversation
