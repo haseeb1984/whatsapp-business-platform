@@ -81,6 +81,7 @@ class NotificationInboxTest extends TestCase
         $user = $this->user('inbox-order@example.test');
         $tenant = $this->tenant('inbox-order-workspace');
         $tenant->users()->attach($user->id, [
+        $this->activatePaidWorkspace($tenant);
             'role' => 'business_admin',
             'status' => 'active',
         ]);
