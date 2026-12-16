@@ -270,6 +270,7 @@ class AppointmentControllerTest extends TestCase
             'timezone' => 'Asia/Karachi',
         ]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         [$service, $staff, $customer] = TenantContext::runForTenant($tenant->id, function (): array {
             $service = Service::query()->create([
