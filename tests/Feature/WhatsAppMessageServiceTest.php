@@ -414,9 +414,12 @@ class WhatsAppMessageServiceTest extends TestCase
 
     private function workspace(string $slug): Tenant
     {
-        return Tenant::query()->create([
+        $tenant = Tenant::query()->create([
             'name' => 'Outbound Workspace',
             'slug' => $slug,
         ]);
+        $this->activatePaidWorkspace($tenant);
+
+        return $tenant;
     }
 }
