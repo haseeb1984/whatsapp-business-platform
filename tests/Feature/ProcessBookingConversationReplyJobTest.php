@@ -31,6 +31,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             'slug' => 'retail-commerce-job',
             'business_type' => 'retail',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877']);
@@ -79,6 +80,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             'slug' => 'salon-walk-in-job',
             'business_type' => 'salon_beauty',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998822']);
@@ -140,6 +142,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             'slug' => 'restaurant-dine-in-job',
             'business_type' => 'restaurant',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998811']);
@@ -205,6 +208,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             'slug' => 'restaurant-table-reservation-job',
             'business_type' => 'restaurant',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998833']);
@@ -265,6 +269,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             'slug' => 'professional-quote-job',
             'business_type' => 'professional_services',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998844']);
@@ -327,6 +332,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             'slug' => 'clinic-emergency-job',
             'business_type' => 'clinic',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998866']);
@@ -386,6 +392,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             'slug' => 'clinic-medication-job',
             'business_type' => 'clinic',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998855']);
@@ -447,6 +454,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
                 'status' => 'open',
                 'automation_state' => 'AUTO_ACTIVE',
             ]);
+        $this->activatePaidWorkspace($tenant);
             $inbound = Message::query()->create([
                 'conversation_id' => $conversation->id,
                 'direction' => 'inbound',
