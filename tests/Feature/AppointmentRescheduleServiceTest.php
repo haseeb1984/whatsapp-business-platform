@@ -303,6 +303,8 @@ class AppointmentRescheduleServiceTest extends TestCase
             'timezone' => 'Asia/Karachi',
         ]);
 
+        $this->activatePaidWorkspace($tenant);
+
         [$service, $staff, $customer] = TenantContext::runForTenant($tenant->id, function (): array {
             $service = Service::query()->create([
                 'name' => 'Consultation',
