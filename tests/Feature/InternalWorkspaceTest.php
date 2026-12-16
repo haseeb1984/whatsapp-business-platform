@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Product;
+use App\Models\OnboardingPackage;
+use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\QueryException;
@@ -221,6 +223,64 @@ class InternalWorkspaceTest extends TestCase
 
         $this->actingAs($owner)->get('/dashboard')->assertOk()
             ->assertInertia(fn (Assert $page) => $page->component('Dashboard'));
+    }
+
+    public function test_internal_workspace_is_exempt_from_customer_checkout_and_cannot_create_billing_invoices(): void
+    {
+        $owner = $this->user('junction-billing-owner@example.test');
+        $workspace = $this->internalWorkspace();
+        $workspace->users()->attach($owner->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Customer Plan',
+            'slug' => 'internal-checkout-customer-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 2500,
+            'yearly_price' => 25000,
+            'features' => ['Inbox'],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+        $package = OnboardingPackage::query()->create([
+            'name' => 'Standard Setup',
+            'slug' => 'internal-checkout-standard',
+            'description' => 'Customer onboarding',
+            'price' => 3500,
+            'currency' => 'PKR',
+            'features' => ['Setup'],
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->actingAs($owner)->withSession(['current_tenant_id' => $workspace->id])
+            ->get('/business/billing')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Billing/Index')
+                ->where('isBillableCustomer', false)
+                ->has('subscriptionPlans', 0)
+                ->has('onboardingPackages', 0)
+                ->where('currentSubscription', null));
+
+        $this->actingAs($owner)->withSession(['current_tenant_id' => $workspace->id])
+            ->post('/business/billing/subscriptions', [
+                'plan_id' => $plan->id,
+                'billing_cycle' => 'monthly',
+            ])->assertForbidden();
+
+        $this->actingAs($owner)->withSession(['current_tenant_id' => $workspace->id])
+            ->post('/business/billing/assisted-onboarding', [
+                'package_id' => $package->id,
+                'phone' => '+923001234567',
+                'consent_to_contact' => true,
+            ])->assertForbidden();
+
+        $this->assertDatabaseCount('tenant_subscriptions', 0);
+        $this->assertDatabaseCount('billing_invoices', 0);
+        $this->assertDatabaseCount('assisted_onboarding_requests', 0);
     }
 
     public function test_internal_workspace_business_admin_can_use_the_same_tenant_scoped_product_workflow(): void
