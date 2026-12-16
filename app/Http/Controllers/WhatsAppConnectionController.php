@@ -12,7 +12,6 @@ use App\Services\Meta\MetaEmbeddedSignupService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Validation\Validator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -133,7 +132,7 @@ class WhatsAppConnectionController extends Controller
 
         try {
             DB::transaction(function () use ($connection): void {
-                $tenant = Tenant::query()->whereKey($connection->tenant_id)->lockForUpdate()->firstOrFail();
+                $tenant = Tenant::query()->whereKey(app(\App\Support\Tenancy\TenantContext::class)->id())->lockForUpdate()->firstOrFail();
                 $this->assertWhatsAppConnectionCapacity($tenant);
                 $connection->save();
             });
