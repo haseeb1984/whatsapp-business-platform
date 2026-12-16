@@ -80,6 +80,7 @@ class SubscriptionAccessPolicyTest extends TestCase
             'business_type' => 'retail',
             'status' => 'active',
         ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
         $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
 
         return [$user, $tenant];
