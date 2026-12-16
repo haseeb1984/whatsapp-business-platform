@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\AppointmentReschedule;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Booking\AppointmentRescheduleService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -42,6 +43,10 @@ class SyncAppointmentReschedule implements ShouldQueue, ShouldBeUnique
     public function handle(AppointmentRescheduleService $reschedules): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($reschedules): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                return;
+            }
+
             $request = AppointmentReschedule::query()->find($this->rescheduleId);
             if (! $request || ! in_array($request->status, ['pending', 'unknown'], true)) {
                 return;
