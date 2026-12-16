@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppTemplate;
 use App\Jobs\ProcessMetaWebhookEvent;
@@ -10,6 +12,7 @@ use App\Services\Meta\MetaEmbeddedSignupService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Validation\Validator;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -61,7 +64,11 @@ class WhatsAppConnectionController extends Controller
     {
         $validated = $this->validated($request, null, true);
         $validated['status'] = 'pending';
-        WhatsAppConnection::query()->create($validated);
+        DB::transaction(function () use ($validated): void {
+            $tenant = Tenant::query()->whereKey(app(\App\Support\Tenancy\TenantContext::class)->id())->lockForUpdate()->firstOrFail();
+            $this->assertWhatsAppConnectionCapacity($tenant);
+            WhatsAppConnection::query()->create($validated);
+        });
 
         return back()->with('success', 'WhatsApp connection details saved securely. Provider verification is still pending.');
     }
@@ -125,7 +132,11 @@ class WhatsAppConnectionController extends Controller
         ]);
 
         try {
-            $connection->save();
+            DB::transaction(function () use ($connection): void {
+                $tenant = Tenant::query()->whereKey($connection->tenant_id)->lockForUpdate()->firstOrFail();
+                $this->assertWhatsAppConnectionCapacity($tenant);
+                $connection->save();
+            });
             $pendingWebhookIds = DB::transaction(function () use ($connection): array {
                 $tenantIds = DB::table('whatsapp_connections')
                     ->where('waba_id', $connection->waba_id)
@@ -211,6 +222,46 @@ class WhatsAppConnectionController extends Controller
         $connection->delete();
 
         return back()->with('success', 'WhatsApp connection removed.');
+    }
+
+    /**
+     * A zero or omitted limit means unlimited. The tenant row is locked by the
+     * caller's transaction so concurrent connection creations cannot overrun
+     * a configured subscription ceiling.
+     */
+    private function assertWhatsAppConnectionCapacity(Tenant $tenant): void
+    {
+        if (! $tenant->isBillableCustomer()) {
+            return;
+        }
+
+        $subscription = TenantSubscription::query()
+            ->where('tenant_id', $tenant->id)
+            ->whereIn('status', ['active', 'past_due', 'cancelled'])
+            ->where(function ($query): void {
+                $query->whereNull('starts_at')->orWhere('starts_at', '<=', now());
+            })
+            ->where(function ($query): void {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
+            })
+            ->latest('created_at')
+            ->first(['plan_snapshot']);
+
+        $limits = $subscription?->plan_snapshot['limits'] ?? [];
+        $limit = is_array($limits) && is_numeric($limits['whatsapp_connections'] ?? null)
+            ? max(0, (int) $limits['whatsapp_connections'])
+            : 0;
+
+        if ($limit === 0) {
+            return;
+        }
+
+        $current = WhatsAppConnection::query()->count();
+        if ($current >= $limit) {
+            throw ValidationException::withMessages([
+                'phone_number_id' => "Your subscription allows up to {$limit} WhatsApp connection(s). Remove an existing connection or upgrade your plan.",
+            ]);
+        }
     }
 
     private function validated(Request $request, ?WhatsAppConnection $connection, bool $creating = false): array
