@@ -102,15 +102,18 @@ class TenantInvitationController extends Controller
     public function accept(Request $request, string $token): RedirectResponse
     {
         $invitation = DB::transaction(function () use ($request, $token): TenantInvitation {
+            $tokenHash = hash('sha256', $token);
+            $candidate = TenantInvitation::query()->where('token_hash', $tokenHash)->firstOrFail();
+            $lockedTenant = Tenant::query()->whereKey($candidate->tenant_id)->lockForUpdate()->firstOrFail();
+
             $record = TenantInvitation::query()
-                ->where('token_hash', hash('sha256', $token))
+                ->whereKey($candidate->getKey())
+                ->where('token_hash', $tokenHash)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             abort_if($record->accepted_at || $record->revoked_at || $record->expires_at->isPast(), 410);
             abort_unless(Str::lower((string) $request->user()->email) === $record->email, 403);
-
-            $lockedTenant = Tenant::query()->whereKey($record->tenant_id)->lockForUpdate()->firstOrFail();
             app(TeamSeatCapacity::class)->assertCapacity($lockedTenant);
 
             $record->tenant()->firstOrFail()->users()->syncWithoutDetaching([
