@@ -96,6 +96,7 @@ Each tenant can configure business name, contact details, timezone, locale, addr
 - Send booking confirmations and reminders using permitted WhatsApp message types/templates and applicable Meta policy/window rules.
 - Track AI usage, messages, bookings, and tenant-level quotas.
 - Make reminder scheduling idempotent and cancellation-aware.
+- Enforce configured subscription resource limits from the immutable paid plan snapshot; zero or omitted limits mean unlimited. Team seats count active user memberships plus unexpired pending invitations, not staff scheduling profiles.
 
 ### FR-12 Client-owned provider accounts (BYOP)
 - Each tenant must be able to configure and use its own Groq API key; AI requests and provider usage must be attributed to that tenant's key/account.
