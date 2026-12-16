@@ -87,4 +87,66 @@ class TenantMailChannelTest extends TestCase
         $this->expectException(RuntimeException::class);
         $channel->send($notifiable, $notification);
     }
+
+    public function test_sequential_queued_notifications_keep_each_tenants_smtp_transport_isolated(): void
+    {
+        $tenants = collect([
+            ['name' => 'First Mail Workspace', 'slug' => 'first-mail-workspace', 'host' => 'smtp.first.example.test'],
+            ['name' => 'Second Mail Workspace', 'slug' => 'second-mail-workspace', 'host' => 'smtp.second.example.test'],
+        ])->map(function (array $data): Tenant {
+            $tenant = new Tenant(['name' => $data['name'], 'slug' => $data['slug']]);
+            $tenant->settings = [
+                'smtp' => [
+                    'host' => $data['host'],
+                    'port' => 587,
+                    'encryption' => 'tls',
+                    'username' => 'mailer@'.$data['slug'].'.example.test',
+                    'password_encrypted' => Crypt::encryptString('password-'.$data['slug']),
+                    'from_address' => 'mailer@'.$data['slug'].'.example.test',
+                    'from_name' => $data['name'],
+                ],
+            ];
+            $tenant->save();
+
+            return $tenant;
+        });
+
+        $firstMailerName = 'tenant-'.$tenants[0]->id;
+        $secondMailerName = 'tenant-'.$tenants[1]->id;
+        $firstMailer = Mockery::mock(Mailer::class);
+        $firstMailer->shouldReceive('send')->once()->withArgs(function ($view, $data, $callback) use ($firstMailerName): bool {
+            return config('mail.mailers.'.$firstMailerName.'.host') === 'smtp.first.example.test'
+                && ($data['__laravel_notification'] ?? null) === TenantStaffInvitation::class;
+        });
+        $secondMailer = Mockery::mock(Mailer::class);
+        $secondMailer->shouldReceive('send')->once()->withArgs(function ($view, $data, $callback) use ($secondMailerName, $firstMailerName): bool {
+            return config('mail.mailers.'.$secondMailerName.'.host') === 'smtp.second.example.test'
+                && ! array_key_exists($firstMailerName, config('mail.mailers', []))
+                && ($data['__laravel_notification'] ?? null) === TenantStaffInvitation::class;
+        });
+
+        $factory = Mockery::mock(MailFactory::class);
+        $factory->shouldReceive('mailer')->once()->with($firstMailerName)->andReturn($firstMailer);
+        $factory->shouldReceive('mailer')->once()->with($secondMailerName)->andReturn($secondMailer);
+        $channel = new TenantMailChannel($factory, app(Markdown::class));
+
+        foreach ($tenants as $tenant) {
+            $notification = new TenantStaffInvitation(
+                $tenant->id,
+                $tenant->name,
+                'Workspace Owner',
+                'manager',
+                'https://wa.example.test/invitations/token',
+                now()->addDays(7)->toDayDateTimeString(),
+            );
+            $channel->send(
+                (new AnonymousNotifiable)->route('mail', 'recipient@example.test'),
+                $notification,
+            );
+        }
+
+        $this->assertArrayNotHasKey($firstMailerName, config('mail.mailers', []));
+        $this->assertArrayNotHasKey($secondMailerName, config('mail.mailers', []));
+    }
+
 }
