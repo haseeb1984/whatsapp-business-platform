@@ -248,6 +248,7 @@ class RestaurantReservationTest extends TestCase
         $admin->forceFill(['email_verified_at' => now()])->save();
         $staff->forceFill(['email_verified_at' => now()])->save();
         $tenant->users()->attach($admin->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
         $tenant->users()->attach($staff->id, ['role' => 'staff', 'status' => 'active']);
 
         [$customer, $pending, $staffPending] = TenantContext::runForTenant($tenant->id, function (): array {
