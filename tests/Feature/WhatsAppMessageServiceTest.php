@@ -431,12 +431,13 @@ class WhatsAppMessageServiceTest extends TestCase
             $this->assertArrayHasKey('message', $exception->errors());
         }
 
-        $firstMessage->forceFill(['delivery_status' => 'failed'])->save();
+        TenantContext::runForTenant($tenant->id, fn () => $firstMessage->forceFill(['delivery_status' => 'failed'])->save());
 
         $secondMessage = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
             ->sendText($secondConversation, 'Allowed after definitive failure'));
 
-        $this->assertSame('failed', $firstMessage->fresh()->delivery_status);
+        $failedStatus = TenantContext::runForTenant($tenant->id, fn () => $firstMessage->fresh()->delivery_status);
+        $this->assertSame('failed', $failedStatus);
         $this->assertSame('pending', $secondMessage->delivery_status);
         $this->assertDatabaseCount('messages', 4);
         Queue::assertPushed(DeliverWhatsAppMessage::class, 2);
