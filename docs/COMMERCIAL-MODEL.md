@@ -77,6 +77,10 @@ Supported limits:
 - `ai_requests_per_day`: maximum AI requests reserved per tenant per day.
 - `ai_tokens_per_day`: maximum AI tokens reserved per tenant per day.
 - `whatsapp_connections`: maximum WhatsApp connections in the tenant workspace.
+- `whatsapp_messages_per_month`: maximum outbound WhatsApp messages created during the calendar month in the business timezone.
 - `team_members`: maximum active user memberships plus unexpired pending invitations.
 
 Team-seat accounting includes every active tenant user membership (including the business administrator) and every unexpired, unaccepted, unrevoked invitation. An invitation reserves its seat when issued; accepting it converts that reservation into an active membership rather than consuming a second seat. Expired, revoked or accepted invitations do not reserve seats. Staff scheduling profiles without a user membership are not seats. Seat reservation and acceptance serialize on the tenant row to prevent concurrent over-allocation. The Junction Systems internal workspace is exempt from customer plan limits.
+
+
+Monthly WhatsApp message quota counts outbound messages only, including pending, sending, successfully sent/delivered/read, and unknown provider outcomes. Pending requests reserve capacity before queue delivery so concurrent sends cannot exceed the plan cap. A definitively rejected/failed message releases its reservation. Inbound messages, internal-workspace traffic and failed sends do not count. The period follows the tenant's business timezone and resets at the start of its calendar month. The tenant row lock serializes quota reservations across conversations.
