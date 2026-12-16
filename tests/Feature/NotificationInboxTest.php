@@ -171,6 +171,9 @@ class NotificationInboxTest extends TestCase
 
     private function tenant(string $slug): Tenant
     {
-        return Tenant::query()->create(['name' => 'Inbox Workspace', 'slug' => $slug]);
+        $tenant = Tenant::query()->create(['name' => 'Inbox Workspace', 'slug' => $slug]);
+        $this->activatePaidWorkspace($tenant);
+
+        return $tenant;
     }
 }
