@@ -38,8 +38,10 @@ class WhatsAppMessageQuota
         }
 
         $timezone = is_string($tenant->timezone) && $tenant->timezone !== '' ? $tenant->timezone : 'UTC';
-        $periodStart = CarbonImmutable::now($timezone)->startOfMonth()->utc();
-        $periodEnd = $periodStart->addMonth();
+        $periodStartLocal = CarbonImmutable::now($timezone)->startOfMonth();
+        $periodEndLocal = $periodStartLocal->addMonth();
+        $periodStart = $periodStartLocal->utc();
+        $periodEnd = $periodEndLocal->utc();
 
         $reserved = Message::query()
             ->where('tenant_id', $tenant->id)
