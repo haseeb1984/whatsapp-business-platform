@@ -40,7 +40,10 @@ class AppointmentQuota
 
         $reserved = Appointment::query()
             ->where('tenant_id', $tenant->id)
-            ->whereIn('status', ['pending_hold', 'calendar_pending', 'confirmed'])
+            ->where(function ($query): void {
+                $query->whereIn('status', ['calendar_pending', 'confirmed'])
+                    ->orWhere(fn ($pending) => $pending->where('status', 'pending_hold')->where('hold_expires_at', '>', now()));
+            })
             ->where('created_at', '>=', $periodStart)
             ->where('created_at', '<', $periodEnd)
             ->count();
