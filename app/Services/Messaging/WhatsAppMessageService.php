@@ -10,6 +10,8 @@ use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WhatsAppTemplate;
 use App\Models\WhatsAppConnection;
+use App\Models\Tenant;
+use App\Services\Billing\WhatsAppMessageQuota;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -110,6 +112,9 @@ class WhatsAppMessageService
                     'message' => 'The 24-hour customer service window is closed. An approved WhatsApp template is required.',
                 ]);
             }
+
+            $tenant = Tenant::query()->whereKey(app(TenantContext::class)->id())->lockForUpdate()->firstOrFail();
+            app(WhatsAppMessageQuota::class)->assertCapacity($tenant);
 
             $connection = WhatsAppConnection::query()
                 ->where('status', 'active')
@@ -214,6 +219,9 @@ class WhatsAppMessageService
             if ($lockedConversation->status !== 'open' || $lockedConversation->automation_state !== 'AUTO_ACTIVE') {
                 throw ValidationException::withMessages(['conversation' => 'The conversation is closed or under human control.']);
             }
+
+            $tenant = Tenant::query()->whereKey(app(TenantContext::class)->id())->lockForUpdate()->firstOrFail();
+            app(WhatsAppMessageQuota::class)->assertCapacity($tenant);
 
             $connection = $template->connection()->where('status', 'active')->first();
             if (! $connection) {
