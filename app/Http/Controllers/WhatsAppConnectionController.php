@@ -252,7 +252,7 @@ class WhatsAppConnectionController extends Controller
             ->first();
 
         $limit = (int) data_get($subscription?->plan_snapshot, 'limits.whatsapp_connections', 0);
-        if ($limit > 0 && WhatsAppConnection::query()->count() >= $limit) {
+        if ($limit > 0 && WhatsAppConnection::query()->where('tenant_id', $tenant->id)->count() >= $limit) {
             throw ValidationException::withMessages([
                 'connection' => 'Your subscription has reached its WhatsApp connection limit. Upgrade your plan to add another number.',
             ]);

@@ -173,6 +173,38 @@ class WhatsAppConnectionTest extends TestCase
         Http::assertSent(fn ($request) => str_contains($request->url(), '/oauth/access_token'));
     }
 
+    public function test_whatsapp_connection_limit_is_scoped_to_the_current_tenant(): void
+    {
+        [, $tenantA] = $this->workspace('wa-capacity-tenant-a@example.test');
+        TenantContext::runForTenant($tenantA->id, function (): void {
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123450000000071',
+                'waba_id' => '987650000000071',
+                'access_token' => 'tenant-a-business-token',
+                'status' => 'pending',
+            ]);
+        });
+
+        [$userB, $tenantB] = $this->workspace('wa-capacity-tenant-b@example.test');
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenantB->id)->firstOrFail();
+        $snapshot = $subscription->plan_snapshot;
+        $snapshot['limits']['whatsapp_connections'] = 1;
+        $subscription->forceFill(['plan_snapshot' => $snapshot])->save();
+
+        $this->actingAs($userB)->withSession(['current_tenant_id' => $tenantB->id]);
+        $this->post('/business/whatsapp', [
+            'phone_number_id' => '123450000000072',
+            'waba_id' => '987650000000072',
+            'access_token' => 'tenant-b-business-token',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('whatsapp_connections', [
+            'tenant_id' => $tenantB->id,
+            'phone_number_id' => '123450000000072',
+        ]);
+        $this->assertDatabaseCount('whatsapp_connections', 2);
+    }
+
     public function test_meta_verification_activates_a_connection_only_after_matching_phone_id(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
