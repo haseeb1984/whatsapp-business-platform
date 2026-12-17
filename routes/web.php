@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\PlatformMfaController;
 use App\Http\Middleware\EnsurePlatformMfa;
 use App\Http\Controllers\BusinessProfileController;
 use App\Http\Controllers\BusinessDataExportController;
+use App\Http\Controllers\BusinessDataGovernanceController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Platform\DashboardController as PlatformDashboardController;
 use App\Http\Controllers\Platform\InternalWorkspaceController;
@@ -156,6 +157,9 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
         Route::post('/business/support-access/{grant}/revoke', [SupportAccessController::class, 'tenantRevoke'])->middleware('throttle:10,1')->name('business.support-access.revoke');
         Route::get('/business/profile', [BusinessProfileController::class, 'edit'])->name('business.profile.edit');
         Route::get('/business/data-export', BusinessDataExportController::class)->middleware('throttle:3,60')->name('business.data-export');
+        Route::get('/business/data-governance', [BusinessDataGovernanceController::class, 'index'])->name('business.data-governance.index');
+        Route::post('/business/data-governance/holds', [BusinessDataGovernanceController::class, 'storeHold'])->middleware('throttle:20,1')->name('business.data-governance.holds.store');
+        Route::delete('/business/data-governance/holds/{holdId}', [BusinessDataGovernanceController::class, 'releaseHold'])->middleware('throttle:20,1')->name('business.data-governance.holds.release');
         Route::put('/business/profile', [BusinessProfileController::class, 'update'])->name('business.profile.update');
         Route::get('/business/hours', [BusinessHoursController::class, 'edit'])->name('business.hours.edit');
         Route::put('/business/hours', [BusinessHoursController::class, 'update'])->name('business.hours.update');
