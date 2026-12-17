@@ -26,7 +26,6 @@ return new class extends Migration {
             $table->index(['tenant_id', 'order_id'], 'inventory_movements_order_history');
             $table->index(['tenant_id', 'order_item_id'], 'inventory_movements_item_history');
             $table->index(['tenant_id', 'product_id', 'created_at'], 'inventory_movements_product_history');
-            $table->index(['tenant_id', 'order_id'], 'inventory_movements_order_history');
         });
     }
 
