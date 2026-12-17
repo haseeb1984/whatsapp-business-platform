@@ -101,14 +101,15 @@ class InventoryController extends Controller
             if ($index === false || (! $restoreHistoricalTracking && ! (bool) ($variants[$index]['track_inventory'] ?? false))) {
                 throw ValidationException::withMessages(['variant_id' => 'The selected inventory-tracked variant was not found.']);
             }
-            $before = (int) ($variants[$index]['stock_quantity'] ?? 0);
+            $variantRows = $variants->values()->all();
+                            $before = (int) ($variantRows[$index]['stock_quantity'] ?? 0);
             $after = $before + $delta;
             if ($after < 0 || $after > 100000000) {
                 throw ValidationException::withMessages(['quantity_delta' => 'Stock must remain between zero and 100,000,000 units.']);
             }
-            $variants[$index]['track_inventory'] = true;
-            $variants[$index]['stock_quantity'] = $after;
-            $product->forceFill(['variants' => $variants->values()->all()])->save();
+            $variantRows[$index]['track_inventory'] = true;
+            $variantRows[$index]['stock_quantity'] = $after;
+            $product->forceFill(['variants' => $variantRows])->save();
 
             return [$before, $after, $variantId];
         }
