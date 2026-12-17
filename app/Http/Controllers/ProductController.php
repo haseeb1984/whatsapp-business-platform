@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Models\OrderItem;
+use App\Models\InventoryMovement;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -41,7 +43,28 @@ class ProductController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        Product::query()->create($this->validated($request));
+        DB::transaction(function () use ($request): void {
+            $product = Product::query()->create($this->validated($request));
+            if ($product->track_inventory && (int) $product->stock_quantity > 0) {
+                InventoryMovement::query()->create([
+                    'product_id' => $product->id, 'movement_type' => 'opening_balance',
+                    'quantity_delta' => (int) $product->stock_quantity, 'stock_before' => 0,
+                    'stock_after' => (int) $product->stock_quantity, 'reason' => 'Opening stock entered when product was created.',
+                    'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                ]);
+            }
+            foreach ($product->variants ?? [] as $variant) {
+                if ((bool) ($variant['track_inventory'] ?? false) && (int) ($variant['stock_quantity'] ?? 0) > 0) {
+                    InventoryMovement::query()->create([
+                        'product_id' => $product->id, 'movement_type' => 'opening_balance',
+                        'variant_id' => (string) $variant['id'], 'quantity_delta' => (int) $variant['stock_quantity'],
+                        'stock_before' => 0, 'stock_after' => (int) $variant['stock_quantity'],
+                        'reason' => 'Opening variant stock entered when product was created.',
+                        'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                    ]);
+                }
+            }
+        });
         return back()->with('success', 'Product created.');
     }
 
