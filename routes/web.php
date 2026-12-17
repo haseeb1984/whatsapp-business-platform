@@ -181,6 +181,8 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
             Route::post('/business/products', [ProductController::class, 'store'])->name('business.products.store');
             Route::put('/business/products/{product}', [ProductController::class, 'update'])->name('business.products.update');
             Route::delete('/business/products/{product}', [ProductController::class, 'destroy'])->name('business.products.destroy');
+            Route::post('/business/products/{product}/inventory-adjustments', [InventoryController::class, 'adjust'])->middleware('throttle:30,1')->name('business.products.inventory-adjustments.store');
+            Route::post('/business/orders/{order}/items/{item}/returns', [InventoryController::class, 'returnItem'])->middleware('throttle:20,1')->name('business.orders.items.returns.store');
             Route::get('/business/orders', [OrderController::class, 'index'])->name('business.orders.index');
             Route::patch('/business/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('business.orders.status');
             Route::patch('/business/orders/{order}/items/{item}/kitchen-status', [OrderController::class, 'updateKitchenItemStatus'])->middleware('throttle:30,1')->name('business.orders.items.kitchen-status');
