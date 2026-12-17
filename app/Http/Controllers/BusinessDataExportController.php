@@ -52,7 +52,7 @@ class BusinessDataExportController extends Controller
             Customer::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($customers) use ($stream, &$first): void {
                 foreach ($customers as $customer) {
                     if (! $first) fwrite($stream, ',');
-                    fwrite($stream, json_encode($customer->only(['id', 'display_name', 'whatsapp_wa_id', 'profile_metadata', 'created_at', 'updated_at']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    fwrite($stream, json_encode(['id' => $customer->id, 'display_name' => $customer->display_name, 'whatsapp_wa_id' => $customer->whatsapp_wa_id, 'profile_metadata' => $customer->profile_metadata, 'created_at' => $customer->created_at?->toIso8601String(), 'updated_at' => $customer->updated_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                     $first = false;
                 }
             });
@@ -64,7 +64,7 @@ class BusinessDataExportController extends Controller
                     fwrite($stream, json_encode([
                         'id' => $conversation->id,
                         'customer_id' => $conversation->customer_id,
-                        'customer' => $conversation->customer?->only(['id', 'display_name', 'whatsapp_wa_id']),
+                        'customer' => ($conversation->customer ? ['id' => $conversation->customer->id, 'display_name' => $conversation->customer->display_name, 'whatsapp_wa_id' => $conversation->customer->whatsapp_wa_id] : null),
                         'status' => $conversation->status,
                         'automation_state' => $conversation->automation_state,
                         'last_message_at' => $conversation->last_message_at?->toIso8601String(),
@@ -78,7 +78,7 @@ class BusinessDataExportController extends Controller
             Message::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($messages) use ($stream, &$first): void {
                 foreach ($messages as $message) {
                     if (! $first) fwrite($stream, ',');
-                    fwrite($stream, json_encode($message->only(['id', 'conversation_id', 'direction', 'message_type', 'body', 'provider_message_id', 'delivery_status', 'metadata', 'sent_at', 'created_at']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    fwrite($stream, json_encode(['id' => $message->id, 'conversation_id' => $message->conversation_id, 'direction' => $message->direction, 'message_type' => $message->message_type, 'body' => $message->body, 'provider_message_id' => $message->provider_message_id, 'delivery_status' => $message->delivery_status, 'metadata' => $message->metadata, 'sent_at' => $message->sent_at?->toIso8601String(), 'created_at' => $message->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                     $first = false;
                 }
             });
@@ -87,7 +87,7 @@ class BusinessDataExportController extends Controller
             ConversationNote::query()->where("tenant_id", $tenantId)->orderBy("id")->chunkById(500, function ($notes) use ($stream, &$first): void {
                 foreach ($notes as $note) {
                     if (! $first) fwrite($stream, ",");
-                    fwrite($stream, json_encode($note->only(["id", "conversation_id", "created_by_user_id", "body", "created_at", "updated_at"]), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    fwrite($stream, json_encode(['id' => $note->id, 'conversation_id' => $note->conversation_id, 'created_by_user_id' => $note->created_by_user_id, 'body' => $note->body, 'created_at' => $note->created_at?->toIso8601String(), 'updated_at' => $note->updated_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                     $first = false;
                 }
             });
