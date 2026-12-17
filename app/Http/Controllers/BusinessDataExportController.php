@@ -25,7 +25,7 @@ class BusinessDataExportController extends Controller
             TenantContext::runForTenant($tenantId, function () use ($format, $tenantId): void {
             if ($format === 'csv') {
                 $out = fopen('php://output', 'w');
-                $writeCsv = static function (array $row) use ($out, $writeCsv): void {
+                $writeCsv = static function (array $row) use ($out): void {
                     $safeRow = array_map(static function ($value) {
                         if (! is_string($value)) {
                             return $value;
