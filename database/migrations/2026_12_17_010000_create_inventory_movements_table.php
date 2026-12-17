@@ -24,7 +24,7 @@ return new class extends Migration {
             $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
             $table->foreign(['tenant_id', 'product_id'])->references(['tenant_id', 'id'])->on('products')->restrictOnDelete();
             $table->foreign(['tenant_id', 'order_id'])->references(['tenant_id', 'id'])->on('orders')->nullOnDelete();
-            $table->foreign(['tenant_id', 'order_item_id'])->references(['tenant_id', 'id'])->on('order_items')->nullOnDelete();
+            $table->index(['tenant_id', 'order_item_id'], 'inventory_movements_item_history');
             $table->index(['tenant_id', 'product_id', 'created_at'], 'inventory_movements_product_history');
             $table->index(['tenant_id', 'order_id'], 'inventory_movements_order_history');
         });
