@@ -225,4 +225,20 @@ class BusinessProfileTest extends TestCase
 
         return [$user, $tenant];
     }
+
+    public function test_existing_non_clinic_workspace_cannot_switch_into_clinic(): void
+    {
+        [$user, $tenant] = $this->workspace('profile-clinic-block@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->put('/business/profile', [
+            'business_type' => 'clinic',
+            'display_name' => 'Restricted Clinic',
+            'timezone' => 'Asia/Karachi',
+            'locale' => 'en',
+        ])->assertSessionHasErrors('business_type');
+
+        $this->assertNotSame('clinic', $tenant->fresh()->business_type);
+    }
+
 }
