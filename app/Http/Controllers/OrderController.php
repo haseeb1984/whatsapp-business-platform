@@ -64,7 +64,7 @@ class OrderController extends Controller
                         'id' => $item->id,
                         'product_name' => $item->product_name,
                         'sku' => $item->sku,
-                        'quantity' => $item->quantity,
+                        'quantity' => $item->quantity,\n                        'inventory_deducted' => (bool) $item->inventory_deducted,
                         'unit_price' => $item->unit_price,
                         'line_total' => $item->line_total,
                         'base_unit_price' => $item->base_unit_price,
