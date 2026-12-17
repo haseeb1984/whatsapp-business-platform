@@ -113,7 +113,10 @@ jobs:
           test ! -e hostinger-package/.env.hostinger.example
           test ! -e hostinger-package/tests
           test ! -e hostinger-package/node_modules
-          ! grep -Eq '^(APP_KEY|DB_PASSWORD|MAIL_PASSWORD|META_APP_SECRET|META_WEBHOOK_VERIFY_TOKEN|GROQ_API_KEY|GOOGLE_CLIENT_SECRET)=.+          grep -Fq 'RewriteCond %{THE_REQUEST} \s/+public(?:/|\s) [NC]' hostinger-package/.htaccess
+          ! grep -Eq '^(APP_KEY|DB_PASSWORD|MAIL_PASSWORD|META_APP_SECRET|META_WEBHOOK_VERIFY_TOKEN|GROQ_API_KEY|GOOGLE_CLIENT_SECRET)=.+$' hostinger-package/.env
+          grep -Fq 'RewriteRule ^(?:app|bootstrap|config|database|resources|routes|vendor|tests|node_modules)(?:/|$) - [F,L,NC]' hostinger-package/.htaccess
+          grep -Fq 'RewriteRule ^storage/(?:app/private|framework|logs)(?:/|$) - [F,L,NC]' hostinger-package/.htaccess
+          grep -Fq 'Require all denied' hostinger-package/.htaccess
           grep -Fq 'DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech' hostinger-package/.env
           grep -Fq 'DB_USERNAME=YOUR_NEON_APPLICATION_ROLE' hostinger-package/.env
           ! grep -q '^PGOPTIONS=' hostinger-package/.env
