@@ -345,7 +345,9 @@ class BusinessDataRetentionTest extends TestCase
 
         $this->travel(24)->days();
         Artisan::call('customer-deletions:process');
+        Artisan::call('customer-deletions:process');
         $this->assertNotNull(DB::table('customer_deletion_requests')->where('id', $requestId)->value('advance_notified_at'));
+        $this->assertSame(2, DB::table('notifications')->where('notifiable_id', $user->id)->where('type', 'customer_deletion_notice')->count(), 'Repeated scheduler runs must not duplicate the advance notice.');
 
         $this->delete('/business/data-governance/deletion-requests/'.$requestId)->assertRedirect();
         $this->assertDatabaseHas('customer_deletion_requests', ['id' => $requestId, 'status' => 'cancelled']);
