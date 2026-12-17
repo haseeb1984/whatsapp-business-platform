@@ -354,53 +354,14 @@ class OrderController extends Controller
             }
 
             if ($validated['status'] === 'cancelled' && $lockedOrder->stock_released_at === null) {
-                foreach ($lockedOrder->items as $item) {
-                    if (! $item->product_id || ! $item->inventory_deducted) {
-                        continue;
-                    }
+                $inventoryProblem = app(\\App\\Services\\Commerce\\OrderInventoryRestorationService::class)
+                    ->restoreForCancellation($lockedOrder, 'Stock released after business order cancellation.');
 
-                    $product = Product::query()->lockForUpdate()->find($item->product_id);
-                    if (! $product) {
-                        throw ValidationException::withMessages([
-                            'status' => 'Inventory for '.$item->product_name.' is missing. The order cannot be cancelled automatically; review stock manually.',
-                        ]);
-                    }
-
-                    $variantSnapshot = $item->variant_snapshot ?? [];
-                    $variantId = ! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false) ? (string) $variantSnapshot['id'] : null;
-                    if ($variantId !== null) {
-                        $variants = collect($product->variants ?? []);
-                        $index = $variants->search(fn (array $variant): bool => (string) ($variant['id'] ?? '') === $variantId);
-                        if ($index === false) {
-                            throw ValidationException::withMessages([
-                                'status' => 'The original stock variant for '.$item->product_name.' no longer exists. The order cannot be cancelled automatically; review stock manually.',
-                            ]);
-                        }
-
-                        $variantRows = $variants->values()->all();
-                        $before = (int) ($variantRows[$index]['stock_quantity'] ?? 0);
-                        $after = $before + (int) $item->quantity;
-                        if ($after > 100000000) {
-                            throw ValidationException::withMessages([
-                                'status' => 'Restoring '.$item->product_name.' would exceed the maximum supported stock. Review inventory manually.',
-                            ]);
-                        }
-                        $variantRows[$index]['stock_quantity'] = $after;
-                        $product->forceFill(['variants' => $variantRows])->save();
-                        InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $lockedOrder->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'variant_id' => $variantId, 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after business order cancellation.']);
-                    } else {
-                        $before = (int) ($product->stock_quantity ?? 0);
-                        $after = $before + (int) $item->quantity;
-                        if ($after > 100000000) {
-                            throw ValidationException::withMessages([
-                                'status' => 'Restoring '.$item->product_name.' would exceed the maximum supported stock. Review inventory manually.',
-                            ]);
-                        }
-                        $product->forceFill(['stock_quantity' => $after])->save();
-                        InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $lockedOrder->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after business order cancellation.']);
-                    }
+                if ($inventoryProblem !== null) {
+                    throw ValidationException::withMessages([
+                        'status' => $inventoryProblem.' The order cannot be cancelled automatically; review stock manually.',
+                    ]);
                 }
-                $lockedOrder->stock_released_at = now();
             }
 
             if ($validated['status'] === 'cancelled'
