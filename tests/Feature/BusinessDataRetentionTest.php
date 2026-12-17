@@ -52,6 +52,8 @@ class BusinessDataRetentionTest extends TestCase
             ]);
         });
 
+        $this->createConversationData($otherTenant, '923009999999', 'other tenant retained message', 31);
+
         WebhookEvent::query()->create([
             'tenant_id' => $tenant->id,
             'provider' => 'meta',
@@ -93,7 +95,10 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('webhook_events', ['provider_event_key' => 'pending-old-event']);
         $this->assertDatabaseMissing('audit_events', ['event' => 'old.audit']);
         $this->assertDatabaseHas('audit_events', ['event' => 'recent.audit']);
-        $this->assertDatabaseMissing('messages', ['tenant_id' => $otherTenant->id, 'body' => null]);
+        TenantContext::runForTenant($otherTenant->id, function () use ($otherTenant): void {
+            $otherMessage = Message::query()->where('tenant_id', $otherTenant->id)->firstOrFail();
+            $this->assertSame('other tenant retained message', $otherMessage->body);
+        });
     }
 
     public function test_business_admin_can_export_only_their_workspace_data_with_decrypted_content(): void
@@ -112,7 +117,7 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertStringNotContainsString('eyJpdiI6', $body);
     }
 
-    private function createConversationData(Tenant $tenant, string $waId, string $body): void
+    private function createConversationData(Tenant $tenant, string $waId, string $body, int $ageDays = 0): void
     {
         TenantContext::runForTenant($tenant->id, function () use ($waId, $body): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => $waId, 'display_name' => 'Export Customer']);
@@ -120,7 +125,7 @@ class BusinessDataRetentionTest extends TestCase
                 'customer_id' => $customer->id,
                 'status' => 'open',
                 'automation_state' => 'AUTO_ACTIVE',
-                'last_message_at' => now(),
+                'last_message_at' => now()->subDays($ageDays),
             ]);
             Message::query()->create([
                 'conversation_id' => $conversation->id,
@@ -128,7 +133,7 @@ class BusinessDataRetentionTest extends TestCase
                 'message_type' => 'text',
                 'body' => $body,
                 'metadata' => ['source' => 'test'],
-                'sent_at' => now(),
+                'sent_at' => now()->subDays($ageDays),
             ]);
         });
     }
