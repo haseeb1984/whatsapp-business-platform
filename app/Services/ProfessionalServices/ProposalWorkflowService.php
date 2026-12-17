@@ -136,12 +136,13 @@ class ProposalWorkflowService
             $this->requireStatus($locked, 'sent');
             if ($locked->valid_until !== null && $locked->valid_until->isPast()) {
                 $locked->forceFill(['status' => 'expired'])->save();
-                throw ValidationException::withMessages(['proposal' => 'This proposal has expired.']);
+                return $locked->refresh();
             }
 
+            $timestampField = $decision === 'accepted' ? 'accepted_at' : 'declined_at';
             $locked->forceFill([
                 'status' => $decision,
-                $decision === 'accepted' ? 'accepted_at' : 'declined_at' => now(),
+                $timestampField => now(),
             ])->save();
 
             $lead = $locked->lead()->lockForUpdate()->firstOrFail();
