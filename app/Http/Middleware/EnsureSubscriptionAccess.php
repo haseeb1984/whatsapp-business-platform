@@ -22,13 +22,7 @@ class EnsureSubscriptionAccess
 
         $hasPaidAccess = TenantSubscription::query()
             ->where('tenant_id', $context->id())
-            ->whereIn('status', ['active', 'past_due', 'cancelled'])
-            ->where(function ($query): void {
-                $query->whereNull('starts_at')->orWhere('starts_at', '<=', now());
-            })
-            ->where(function ($query): void {
-                $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
-            })
+            ->withPaidAccess()
             ->exists();
 
         if ($hasPaidAccess) {
