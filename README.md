@@ -40,7 +40,7 @@ Each tenant brings its own Groq key, SMTP account, Google Calendar account and W
 
 ## Product goal
 
-One application and one codebase serve multiple independent businesses. Each tenant configures its own WhatsApp connection, business profile, FAQs, services, staff, calendars, hours, policies and users. Onboarding is configuration-driven; separate bot codebases or deployments are not required.
+One application and one codebase serve multiple independent businesses. Each tenant configures its own WhatsApp connection, business profile, FAQs, services, staff, calendars, hours, policies and users. Onboarding is configuration-driven; separate bot codebases or deployments are not required. Public onboarding currently offers retail, salon/beauty, restaurant/food and professional services. Clinic/healthcare onboarding is paused until its privacy, retention and clinical-safety review is accepted.
 
 ## Documentation
 
