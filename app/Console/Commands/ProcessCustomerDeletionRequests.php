@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\AuditEvent;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class ProcessCustomerDeletionRequests extends Command
+{
+    protected $signature = 'customer-deletions:process';
+
+    protected $description = 'Notify workspace admins and process customer data deletion requests after the grace period';
+
+    public function handle(): int
+    {
+        $notified = 0;
+        $held = 0;
+        $completed = 0;
+
+        DB::table('customer_deletion_requests')
+            ->where('status', 'scheduled')
+            ->whereNull('advance_notified_at')
+            ->where('scheduled_for', '>', now())
+            ->where('scheduled_for', '<=', now()->addDays(7))
+            ->orderBy('id')
+            ->chunkById(100, function ($requests) use (&$notified): void {
+                foreach ($requests as $request) {
+                    DB::table('customer_deletion_requests')->where('id', $request->id)->update(['advance_notified_at' => now(), 'updated_at' => now()]);
+                    $this->notifyAdmins($request->tenant_id, 'Customer data deletion in 7 days', 'A customer data deletion request is scheduled in 7 days. Export required records before the scheduled date.', '/business/data-governance');
+                    $notified++;
+                }
+            });
+
+        DB::table('customer_deletion_requests')
+            ->whereIn('status', ['scheduled', 'on_hold'])
+            ->where('scheduled_for', '<=', now())
+            ->orderBy('id')
+            ->chunkById(100, function ($requests) use (&$held, &$completed): void {
+                foreach ($requests as $request) {
+                    $conversationIds = DB::table('conversations')
+                        ->select('id')
+                        ->where('tenant_id', $request->tenant_id)
+                        ->where('customer_id', $request->customer_id);
+                    $orderIds = DB::table('orders')
+                        ->select('id')
+                        ->where('tenant_id', $request->tenant_id)
+                        ->where('customer_id', $request->customer_id);
+                    $appointmentIds = DB::table('appointments')
+                        ->select('id')
+                        ->where('tenant_id', $request->tenant_id)
+                        ->where('customer_id', $request->customer_id);
+                    $messageIds = DB::table('messages')
+                        ->select('id')
+                        ->where('tenant_id', $request->tenant_id)
+                        ->whereIn('conversation_id', clone $conversationIds);
+
+                    $hasHold = DB::table('data_retention_holds')
+                        ->where('tenant_id', $request->tenant_id)
+                        ->whereNull('released_at')
+                        ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                        ->where(function ($query) use ($request, $conversationIds, $orderIds, $appointmentIds, $messageIds): void {
+                            $query->where(fn ($q) => $q->where('record_type', 'customer')->where('record_id', $request->customer_id))
+                                ->orWhere(fn ($q) => $q->where('record_type', 'conversation')->whereIn('record_id', clone $conversationIds))
+                                ->orWhere(fn ($q) => $q->where('record_type', 'message')->whereIn('record_id', clone $messageIds))
+                                ->orWhere(fn ($q) => $q->where('record_type', 'order')->whereIn('record_id', clone $orderIds))
+                                ->orWhere(fn ($q) => $q->where('record_type', 'appointment')->whereIn('record_id', clone $appointmentIds));
+                        })
+                        ->exists();
+
+                    if ($hasHold) {
+                        DB::table('customer_deletion_requests')->where('id', $request->id)->update(['status' => 'on_hold', 'hold_notified_at' => now(), 'updated_at' => now()]);
+                        if ($request->hold_notified_at === null) {
+                            $this->notifyAdmins($request->tenant_id, 'Customer deletion paused by legal hold', 'A legal hold prevents this scheduled customer data deletion. Release the hold before processing can continue.', '/business/data-governance');
+                        }
+                        $held++;
+                        continue;
+                    }
+
+                    DB::transaction(function () use ($request): void {
+                        $conversationIds = DB::table('conversations')
+                            ->select('id')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->where('customer_id', $request->customer_id);
+
+                        DB::table('messages')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('conversation_id', clone $conversationIds)
+                            ->update(['body' => null, 'metadata' => null, 'updated_at' => now()]);
+
+                        DB::table('conversation_notes')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('conversation_id', clone $conversationIds)
+                            ->update(['body' => null, 'updated_at' => now()]);
+
+                        DB::table('orders')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->where('customer_id', $request->customer_id)
+                            ->update(['customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null, 'updated_at' => now()]);
+
+                        DB::table('customers')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->where('id', $request->customer_id)
+                            ->update([
+                                'display_name' => 'Deleted customer',
+                                'whatsapp_wa_id' => 'deleted-'.$request->customer_id,
+                                'profile_metadata' => null,
+                                'updated_at' => now(),
+                            ]);
+
+                        DB::table('customer_deletion_requests')->where('id', $request->id)->update(['status' => 'completed', 'completed_at' => now(), 'updated_at' => now()]);
+
+                        AuditEvent::query()->create([
+                            'tenant_id' => $request->tenant_id,
+                            'event' => 'customer_data.deletion_completed',
+                            'subject_type' => 'customer',
+                            'subject_id' => $request->customer_id,
+                            'metadata' => ['request_id' => $request->id, 'retained_financial_records' => true],
+                            'created_at' => now(),
+                        ]);
+                    });
+
+                    $this->notifyAdmins($request->tenant_id, 'Customer data anonymized', 'The scheduled customer data deletion has been completed. Financial, order and appointment records were retained with customer identifiers anonymized.', '/business/data-governance');
+                    $completed++;
+                }
+            });
+
+        $this->info(sprintf('Customer deletion requests processed: %d notified, %d paused by legal holds, %d completed.', $notified, $held, $completed));
+
+        return self::SUCCESS;
+    }
+
+    private function notifyAdmins(string $tenantId, string $title, string $message, string $url): void
+    {
+        $tenant = Tenant::query()->find($tenantId);
+
+        if (! $tenant) {
+            return;
+        }
+
+        $admins = $tenant->users()->wherePivot('role', 'business_admin')->wherePivot('status', 'active')->get(['users.id']);
+
+        foreach ($admins as $admin) {
+            DB::table('notifications')->insert([
+                'id' => (string) Str::uuid(),
+                'type' => 'customer_deletion_notice',
+                'notifiable_type' => User::class,
+                'notifiable_id' => $admin->id,
+                'data' => json_encode(['tenant_id' => $tenantId, 'title' => $title, 'message' => $message, 'url' => $url], JSON_UNESCAPED_UNICODE),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+    }
+}
