@@ -131,7 +131,11 @@ class CommerceConversationHandler
             }
 
             if (preg_match('/^\\s*(cancel\\s+(my\\s+)?order|order\\s+cancel|mera\\s+order\\s+cancel(\\s+kar(\\s+do|na))?)\\s*$/iu', $message) === 1) {
-                return $this->cancelLatestCustomerOrder($conversation);
+                $reply = $this->cancelLatestCustomerOrder($conversation);
+
+                return $session
+                    ? $this->remember($session, $inboundMessageId, $reply)
+                    : $reply;
             }
 
             if (preg_match('/^\\s*(order\\s+status|track\\s+(my\\s+)?order|where\\s+is\\s+(my\\s+)?order|mera\\s+order\\s+(kahan|kidhar)\\s+(hai|he)|order\\s+ka\\s+status)\\s*[?!.]*\\s*$/iu', $message) === 1) {
