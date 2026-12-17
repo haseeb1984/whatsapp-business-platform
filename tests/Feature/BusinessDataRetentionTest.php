@@ -1,0 +1,144 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuditEvent;
+use App\Models\Conversation;
+use App\Models\ConversationNote;
+use App\Models\Customer;
+use App\Models\Message;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Models\WebhookEvent;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Tests\TestCase;
+
+class BusinessDataRetentionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_retention_applies_workspace_periods_without_deleting_deduplication_or_pending_webhooks(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Retention Workspace',
+            'slug' => 'retention-workspace',
+            'settings' => ['retention_policy' => [
+                'messages_days' => 30,
+                'webhook_payload_days' => 7,
+                'audit_days' => 365,
+            ]],
+        ]);
+        $otherTenant = Tenant::query()->create(['name' => 'Other Workspace', 'slug' => 'other-retention-workspace']);
+        $customer = null;
+        $conversation = null;
+
+        TenantContext::runForTenant($tenant->id, function () use (&$customer, &$conversation): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567', 'display_name' => 'Retention Customer']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'closed',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now()->subDays(31),
+            ]);
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'private old message',
+                'metadata' => ['private' => 'payload'],
+                'sent_at' => now()->subDays(31),
+            ]);
+        });
+
+        WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta',
+            'provider_event_key' => 'processed-old-event',
+            'event_type' => 'messages',
+            'payload' => ['secret' => 'old'],
+            'status' => 'processed',
+            'received_at' => now()->subDays(8),
+        ]);
+        WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta',
+            'provider_event_key' => 'pending-old-event',
+            'event_type' => 'messages',
+            'payload' => ['secret' => 'pending'],
+            'status' => 'pending',
+            'received_at' => now()->subDays(8),
+        ]);
+        AuditEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'event' => 'old.audit',
+            'created_at' => now()->subDays(366),
+        ]);
+        AuditEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'event' => 'recent.audit',
+            'created_at' => now()->subDays(100),
+        ]);
+
+        Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
+
+        $message = Message::withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();
+        $this->assertNull($message->body);
+        $this->assertNull($message->metadata);
+        $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'tenant_id' => $tenant->id]);
+        $this->assertDatabaseHas('webhook_events', ['provider_event_key' => 'processed-old-event', 'payload' => null]);
+        $this->assertDatabaseHas('webhook_events', ['provider_event_key' => 'pending-old-event']);
+        $this->assertDatabaseMissing('audit_events', ['event' => 'old.audit']);
+        $this->assertDatabaseHas('audit_events', ['event' => 'recent.audit']);
+        $this->assertSame(0, Message::withoutGlobalScopes()->where('tenant_id', $otherTenant->id)->count());
+    }
+
+    public function test_business_admin_can_export_only_their_workspace_data_with_decrypted_content(): void
+    {
+        [$user, $tenant] = $this->workspace();
+        [$otherUser, $otherTenant] = $this->workspace('other-export@example.test');
+        $this->createConversationData($tenant, '923001111111', 'Visible export message');
+        $this->createConversationData($otherTenant, '923002222222', 'Other tenant secret');
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $response = $this->get('/business/data-export?format=json')->assertOk();
+        $response->assertHeader('content-disposition');
+        $body = $response->streamedContent();
+        $this->assertStringContainsString('Visible export message', $body);
+        $this->assertStringNotContainsString('Other tenant secret', $body);
+        $this->assertStringNotContainsString('eyJpdiI6', $body);
+    }
+
+    private function createConversationData(Tenant $tenant, string $waId, string $body): void
+    {
+        TenantContext::runForTenant($tenant->id, function () use ($waId, $body): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => $waId, 'display_name' => 'Export Customer']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now(),
+            ]);
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => $body,
+                'metadata' => ['source' => 'test'],
+                'sent_at' => now(),
+            ]);
+        });
+    }
+
+    private function workspace(string $email = 'export-admin@example.test'): array
+    {
+        $user = User::query()->create(['name' => 'Export Admin', 'email' => $email, 'password' => 'StrongPassword123']);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $tenant = Tenant::query()->create(['name' => 'Export Workspace', 'slug' => str_replace(['@', '.'], '-', $email)]);
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
+
+        return [$user, $tenant];
+    }
+}
