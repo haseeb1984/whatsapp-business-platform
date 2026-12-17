@@ -104,7 +104,7 @@ class InventoryController extends Controller
             $before = (int) ($variants[$index]['stock_quantity'] ?? 0);
             $after = $before + $delta;
             if ($after < 0 || $after > 100000000) {
-                throw ValidationException::withMessages(['quantity_delta' => 'Stock cannot become negative.']);
+                throw ValidationException::withMessages(['quantity_delta' => 'Stock must remain between zero and 100,000,000 units.']);
             }
             $variants[$index]['track_inventory'] = true;
             $variants[$index]['stock_quantity'] = $after;
@@ -118,8 +118,8 @@ class InventoryController extends Controller
         }
         $before = (int) ($product->stock_quantity ?? 0);
         $after = $before + $delta;
-        if ($after < 0) {
-            throw ValidationException::withMessages(['quantity_delta' => 'Stock cannot become negative.']);
+        if ($after < 0 || $after > 100000000) {
+            throw ValidationException::withMessages(['quantity_delta' => 'Stock must remain between zero and 100,000,000 units.']);
         }
         $product->forceFill(['track_inventory' => true, 'stock_quantity' => $after])->save();
 
