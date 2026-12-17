@@ -28,13 +28,22 @@ class ApplyDataRetention extends Command
             $webhookCutoff = now()->subDays(max(7, min(90, (int) $policy['webhook_payload_days'])));
             $auditCutoff = now()->subDays(max(365, min(3650, (int) $policy['audit_days'])));
 
+            $activeHolds = fn (string $recordType) => DB::table('data_retention_holds')
+                ->select('record_id')
+                ->where('tenant_id', $tenant->id)
+                ->where('record_type', $recordType)
+                ->whereNull('released_at')
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+
             DB::table('conversations')
                 ->where('tenant_id', $tenant->id)
+                ->whereNotIn('id', $activeHolds('conversation'))
+                ->whereNotIn('customer_id', $activeHolds('customer'))
                 ->whereNotNull('last_message_at')
                 ->where('last_message_at', '<', $messageCutoff)
                 ->select('id')
                 ->orderBy('id')
-                ->chunk(500, function ($conversations) use (&$totals, $tenant): void {
+                ->chunk(500, function ($conversations) use (&$totals, $tenant, $activeHolds): void {
                     $ids = $conversations->pluck('id')->all();
                     if ($ids === []) {
                         return;
@@ -43,6 +52,7 @@ class ApplyDataRetention extends Command
                     $totals['messages'] += DB::table('messages')
                         ->where('tenant_id', $tenant->id)
                         ->whereIn('conversation_id', $ids)
+                        ->whereNotIn('id', $activeHolds('message'))
                         ->where(function ($query): void {
                             $query->whereNotNull('body')->orWhereNotNull('metadata');
                         })
@@ -59,6 +69,7 @@ class ApplyDataRetention extends Command
             $totals['audit'] += DB::table('audit_events')
                 ->where('tenant_id', $tenant->id)
                 ->where('created_at', '<', $auditCutoff)
+                ->whereNotIn('id', $activeHolds('audit_event'))
                 ->delete();
         };
 
