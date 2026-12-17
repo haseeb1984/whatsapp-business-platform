@@ -16,6 +16,7 @@ use Carbon\CarbonImmutable;
 use App\Models\User;
 use App\Notifications\OrderActivityNotification;
 use App\Services\Commerce\OrderActivityNotificationService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use App\Services\Messaging\ConversationNotificationService;
 use App\Services\Commerce\CommerceConversationHandler;
