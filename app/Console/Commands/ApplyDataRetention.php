@@ -43,20 +43,54 @@ class ApplyDataRetention extends Command
                 ->where('last_message_at', '<', $messageCutoff)
                 ->select('id')
                 ->orderBy('id')
-                ->chunk(500, function ($conversations) use (&$totals, $tenant, $activeHolds): void {
+                ->chunk(500, function ($conversations) use (&$totals, $tenant, $activeHolds, $messageCutoff): void {
                     $ids = $conversations->pluck('id')->all();
                     if ($ids === []) {
                         return;
                     }
 
-                    $totals['messages'] += DB::table('messages')
-                        ->where('tenant_id', $tenant->id)
-                        ->whereIn('conversation_id', $ids)
-                        ->whereNotIn('id', $activeHolds('message'))
-                        ->where(function ($query): void {
-                            $query->whereNotNull('body')->orWhereNotNull('metadata');
-                        })
-                        ->update(['body' => null, 'metadata' => null]);
+                    DB::transaction(function () use (&$totals, $tenant, $activeHolds, $messageCutoff, $ids): void {
+                        // Match legal-hold placement's customer-first row-lock order so a hold cannot race message redaction.
+                        $customerIds = DB::table('conversations')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('id', $ids)
+                            ->whereNotNull('customer_id')
+                            ->orderBy('customer_id')
+                            ->pluck('customer_id')
+                            ->unique()
+                            ->values();
+
+                        foreach ($customerIds as $customerId) {
+                            DB::table('customers')
+                                ->where('tenant_id', $tenant->id)
+                                ->where('id', $customerId)
+                                ->lockForUpdate()
+                                ->first();
+                        }
+
+                        $eligibleConversationIds = DB::table('conversations')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('id', $ids)
+                            ->whereNotNull('last_message_at')
+                            ->where('last_message_at', '<', $messageCutoff)
+                            ->whereNotIn('id', $activeHolds('conversation'))
+                            ->whereNotIn('customer_id', $activeHolds('customer'))
+                            ->pluck('id')
+                            ->all();
+
+                        if ($eligibleConversationIds === []) {
+                            return;
+                        }
+
+                        $totals['messages'] += DB::table('messages')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('conversation_id', $eligibleConversationIds)
+                            ->whereNotIn('id', $activeHolds('message'))
+                            ->where(function ($query): void {
+                                $query->whereNotNull('body')->orWhereNotNull('metadata');
+                            })
+                            ->update(['body' => null, 'metadata' => null]);
+                    });
                 });
 
             $totals['webhooks'] += DB::table('webhook_events')
