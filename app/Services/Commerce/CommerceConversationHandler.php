@@ -972,10 +972,11 @@ class CommerceConversationHandler
                         $variants = collect($product->variants ?? []);
                         $index = $variants->search(fn (array $variant): bool => (string) ($variant['id'] ?? '') === $variantId);
                         if ($index !== false) {
-                            $before = (int) ($variants[$index]['stock_quantity'] ?? 0);
+                            $variantRows = $variants->values()->all();
+                            $before = (int) ($variantRows[$index]['stock_quantity'] ?? 0);
                             $after = $before + (int) $item->quantity;
-                            $variants[$index]['stock_quantity'] = $after;
-                            $product->forceFill(['variants' => $variants->values()->all()])->save();
+                            $variantRows[$index]['stock_quantity'] = $after;
+                            $product->forceFill(['variants' => $variantRows])->save();
                             InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $order->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'variant_id' => $variantId, 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after customer order cancellation.']);
                         }
                     } else {
