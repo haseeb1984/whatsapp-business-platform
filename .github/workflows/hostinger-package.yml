@@ -99,7 +99,7 @@ jobs:
           test -f hostinger-package/public/index.php
           test -f hostinger-package/.env
           test ! -e hostinger-package/public/.env
-          grep -Fq 'RewriteCond %{THE_REQUEST} \\s/+public(?:/|\\s) [NC]' hostinger-package/.htaccess
+          grep -Fq 'RewriteCond %{THE_REQUEST} \s/+public(?:/|\s) [NC]' hostinger-package/.htaccess
           grep -Fq 'DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech' hostinger-package/.env
           ! grep -q '^PGOPTIONS=' hostinger-package/.env
           grep -q 'libpq 14+' hostinger-package/DEPLOYMENT-README.txt
