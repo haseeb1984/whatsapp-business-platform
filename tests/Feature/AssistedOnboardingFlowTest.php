@@ -1120,6 +1120,25 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('2026-02-28 10:00:00', $nextNonLeapYear->format('Y-m-d H:i:s'));
     }
 
+
+    public function test_assisted_onboarding_rejects_clinic_until_privacy_and_safety_review_is_complete(): void
+    {
+        $package = $this->package();
+
+        $this->post('/assisted-onboarding', [
+            'package_id' => $package->id,
+            'contact_name' => 'Clinic Contact',
+            'business_name' => 'Restricted Clinic',
+            'email' => 'clinic-contact@example.test',
+            'phone' => '+923001234567',
+            'business_type' => 'clinic',
+            'consent_to_contact' => true,
+        ])->assertSessionHasErrors('business_type');
+
+        $this->assertDatabaseCount('assisted_onboarding_requests', 0);
+        $this->assertDatabaseCount('audit_events', 0);
+    }
+
     private function package(string $slug = 'standard'): OnboardingPackage
     {
         return OnboardingPackage::query()->create([
