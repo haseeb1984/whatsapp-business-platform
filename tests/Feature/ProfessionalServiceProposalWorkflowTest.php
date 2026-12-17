@@ -100,10 +100,11 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
                 'scope_summary' => 'Time-limited offer.',
                 'currency' => 'PKR',
                 'line_items' => [['description' => 'Project', 'quantity' => 1, 'unit_amount' => '100.00']],
-                'valid_until' => now()->subDay(),
+                'valid_until' => now()->addDay(),
             ]);
             $workflow->approve($proposal, $user->id);
             $sent = $workflow->markSent($proposal);
+            $sent->forceFill(['valid_until' => now()->subDay()])->save();
             $expired = $workflow->accept($sent);
 
             $this->assertSame('expired', $expired->status);
