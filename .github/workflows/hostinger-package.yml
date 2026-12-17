@@ -74,7 +74,7 @@ jobs:
           2. Upload/extract the ZIP contents directly into public_html/.
           3. Edit public_html/.env privately. It contains placeholders, not credentials.
           4. Set APP_URL to the real HTTPS domain and PLATFORM_ADMIN_EMAILS to the intended verified platform-owner email(s). Enter Neon role/password and all provider credentials privately. Keep APP_ENV=production, APP_DEBUG=false and SESSION_SECURE_COOKIE=true.
-          5. Keep DB_HOST and PGOPTIONS endpoint value aligned with the Neon endpoint used by this project.
+          5. Use the direct Neon endpoint in DB_HOST unless connection pooling is explicitly enabled for this project. The Hostinger PDO_PGSQL client must use libpq 14+ for Neon TLS SNI support; an older client can return "Endpoint ID is not specified".
           6. Generate APP_KEY from public_html/: php artisan key:generate --force
           7. Use PHP 8.3+ with pdo_pgsql, mbstring, bcmath, ctype, curl, dom, fileinfo, filter, hash, intl, json, openssl, pcre, PDO, session, tokenizer, xml and zip enabled.
           8. Ensure storage/ and bootstrap/cache/ are writable by the PHP process; do not make the whole application world-writable.
@@ -84,10 +84,9 @@ jobs:
           12. Run php artisan platform:preflight --strict and verify /health/ready before opening traffic.
 
           DATABASE
-          PostgreSQL via Neon: DB_CONNECTION=pgsql, DB_HOST=ep-silent-fire-bda4y7ca-pooler.c-8.us-east-2.aws.neon.tech,
+          PostgreSQL via Neon: DB_CONNECTION=pgsql, DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech,
           DB_PORT=5432, DB_DATABASE=neondb, DB_USERNAME=<enter privately>,
-          DB_PASSWORD=<enter privately>, DB_SSLMODE=require,
-          PGOPTIONS=endpoint=ep-silent-fire-bda4y7ca.
+          DB_PASSWORD=<enter privately>, DB_SSLMODE=require.
 
           This archive contains no live provider credentials. It builds an artifact only;
           it does not deploy, run migrations, connect to Neon, or send provider traffic.
@@ -100,8 +99,10 @@ jobs:
           test -f hostinger-package/public/index.php
           test -f hostinger-package/.env
           test ! -e hostinger-package/public/.env
-          grep -Fq 'RewriteCond %{THE_REQUEST} \s/+public(?:/|\s) [NC]' hostinger-package/.htaccess
-          grep -Fq 'PGOPTIONS=endpoint=ep-silent-fire-bda4y7ca' hostinger-package/.env
+          grep -Fq 'RewriteCond %{THE_REQUEST} \\s/+public(?:/|\\s) [NC]' hostinger-package/.htaccess
+          grep -Fq 'DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech' hostinger-package/.env
+          ! grep -q '^PGOPTIONS=' hostinger-package/.env
+          grep -q 'libpq 14+' hostinger-package/DEPLOYMENT-README.txt
           grep -q 'do not change it to public_html/public' hostinger-package/DEPLOYMENT-README.txt
 
       - name: Create deployment ZIP
