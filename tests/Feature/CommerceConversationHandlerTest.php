@@ -1162,13 +1162,28 @@ class CommerceConversationHandlerTest extends TestCase
                 'line_total' => '1000.00',
                 'inventory_deducted' => true,
             ]);
+            CommerceOrderSession::query()->create([
+                'conversation_id' => $conversation->id,
+                'state' => 'completed',
+                'order_id' => $order->id,
+                'expires_at' => now()->addMinutes(30),
+            ]);
 
             return [$order, $item];
         });
 
-        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
-            ->handle($conversation, 'cancel order', 'wamid-cancel-missing-variant'));
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
 
+            return [
+                $handler->handle($conversation, 'cancel order', 'wamid-cancel-missing-variant'),
+                $handler->handle($conversation, 'cancel order', 'wamid-cancel-missing-variant'),
+            ];
+        });
+        $reply = $replies[0];
+
+        $this->assertSame($replies[0], $replies[1], 'Duplicate inbound delivery must reuse the original cancellation response.');
+        $this->assertSame(1, TenantContext::runForTenant($tenant->id, fn () => ConversationNote::query()->where('conversation_id', $conversation->id)->count()));
         $this->assertStringContainsString('has not been cancelled', strtolower($reply));
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending', 'stock_released_at' => null]);
         $this->assertDatabaseHas('order_items', ['id' => $item->id, 'inventory_deducted' => true]);
