@@ -244,6 +244,43 @@ class BusinessDataRetentionTest extends TestCase
         ])->assertSessionHasErrors('record_id');
     }
 
+    public function test_retention_redacted_messages_cannot_receive_a_late_legal_hold(): void
+    {
+        [$user, $tenant] = $this->workspace('late-message-hold@example.test');
+        $message = null;
+        TenantContext::runForTenant($tenant->id, function () use (&$message): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'closed',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now()->subDays(400),
+            ]);
+            $message = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'expired private content',
+                'metadata' => ['private' => 'value'],
+            ]);
+        });
+
+        Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
+
+        $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/data-governance/holds', [
+                'record_type' => 'message',
+                'record_id' => $message->id,
+                'reason' => 'Attempt to hold a message after retention redaction',
+            ])->assertSessionHasErrors('record_id');
+
+        $this->assertDatabaseMissing('data_retention_holds', [
+            'tenant_id' => $tenant->id,
+            'record_id' => $message->id,
+        ]);
+    }
+
     public function test_business_admin_cannot_place_a_customer_related_hold_after_anonymization(): void
     {
         [$user, $tenant] = $this->workspace('legal-hold-after-deletion@example.test');
