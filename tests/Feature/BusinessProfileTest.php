@@ -34,6 +34,7 @@ class BusinessProfileTest extends TestCase
             'tenant_id' => $tenant->id,
             'display_name' => 'Northside Studio',
         ]);
+        $this->assertSame(['messages_days' => 365, 'webhook_payload_days' => 30, 'audit_days' => 2555], $tenant->fresh()->settings['retention_policy']);
         $this->assertDatabaseHas('tenants', [
             'id' => $tenant->id,
             'business_type' => 'salon_beauty',
