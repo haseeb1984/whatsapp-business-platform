@@ -430,6 +430,64 @@ class BusinessIntentRouterTest extends TestCase
         $this->assertStringContainsString('22:00–02:00 (+1 day)', $result->answer);
     }
 
+
+    public function test_additional_roman_urdu_and_urdu_phrasing_routes_to_grounded_business_facts(): void
+    {
+        $tenant = $this->tenant('intent-expanded-language-services');
+        TenantContext::runForTenant($tenant->id, function (): void {
+            Service::query()->create([
+                'name' => 'Hair Styling',
+                'price_amount' => '2200.00',
+                'currency' => 'PKR',
+                'duration_minutes' => 45,
+                'active' => true,
+            ]);
+            BusinessHour::query()->create([
+                'weekday' => 6,
+                'is_closed' => false,
+                'opens_at' => '09:00',
+                'closes_at' => '18:00',
+            ]);
+            BusinessProfile::query()->create([
+                'display_name' => 'Language Test Business',
+                'phone' => '+923001112233',
+                'address' => 'Karachi',
+            ]);
+        });
+
+        $pricing = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route(
+            'Rate list kya hai aur kitnay paise lagen gay?',
+            'ur-Latn-PK',
+        ));
+        $services = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route(
+            'Aap kya kya provide kartay hain?',
+            'ur-Latn-PK',
+        ));
+        $hours = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route(
+            'Aaj kitnay bajay tak khulay hain?',
+            'ur-Latn-PK',
+        ));
+        $contact = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route(
+            'Apna location share kar dein',
+            'ur-Latn-PK',
+        ));
+
+        $this->assertSame('service_pricing', $pricing->intent);
+        $this->assertStringContainsString('2200.00 PKR', $pricing->answer);
+        $this->assertSame('service_catalog', $services->intent);
+        $this->assertStringContainsString('Hair Styling', $services->answer);
+        $this->assertSame('today_hours', $hours->intent);
+        $this->assertStringContainsString('09:00 se 18:00 tak', $hours->answer);
+        $this->assertSame('business_contact', $contact->intent);
+        $this->assertStringContainsString('Pata: Karachi', $contact->answer);
+
+        $urduContact = TenantContext::runForTenant($tenant->id, fn () => app(BusinessIntentRouter::class)->route(
+            'براہِ کرم اپنا پتہ بھیجیں',
+            'ur-PK',
+        ));
+        $this->assertSame('business_contact', $urduContact->intent);
+    }
+
     private function tenant(string $slug): Tenant
     {
         return Tenant::query()->create([

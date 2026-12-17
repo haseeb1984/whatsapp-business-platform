@@ -24,10 +24,10 @@ class BusinessIntentRouter
         }
 
         if ($this->matches($message, [
-            '/\b(price|pricing|cost|fee|fees|how much|rate|charges)\b/u',
-            '/\b(kitna|kitni|kitne|kitnay|qeemat|keemat|daam|paisay|paise|charges|rate)\b/u',
-            '/\b(kitnay ka|kitnay ki|kitne ka|kitne ki|qeemat kya|price kya|rate kya|charges kitne)\b/u',
-            '/(قیمت|کتنے|کتنی|فیس|چارجز|دام)/u',
+            '/\b(price|pricing|cost|fee|fees|how much|rate|charges|price list|rate list|total charges)\b/u',
+            '/\b(kitna|kitni|kitne|kitnay|qeemat|keemat|daam|paisay|paise|charges|rate|lagat|kitna charge|kitni fees|kitne paise|qeematain)\b/u',
+            '/\b(kitnay ka|kitnay ki|kitne ka|kitne ki|qeemat kya|price kya|rate kya|charges kitne|rate list kya|price list kya)\b/u',
+            '/(قیمت|قیمتیں|کتنے|کتنی|فیس|چارجز|دام|لاگت)/u',
         ])) {
             return in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
                 ? $this->products(true, $language)
@@ -35,9 +35,9 @@ class BusinessIntentRouter
         }
 
         if ($this->matches($message, [
-            '/\b(service|services|offer|provide|menu|treatment|what do you do)\b/u',
-            '/\b(kya services|konsi service|kaun si service|konsi services|kon kon si|kya kya|services hain|kya offer)\b/u',
-            '/(سروس|سروسز|خدمات|کون سی سہولت|کون سی سروسز|کون کون سی سروسز|کیا سروسز ہیں|کیا کیا کرتے)/u',
+            '/\b(service|services|offer|provide|menu|treatment|what do you do|service list)\b/u',
+            '/\b(kya services|konsi service|kaun si service|konsi services|kon kon si|kya kya|services hain|kya offer|aap kya kya|kya kya provide|kya kya available|kaun kaun si services|konsay treatments|services ki list)\b/u',
+            '/(سروس|سروسز|خدمات|کون سی سہولت|کون سی سروسز|کون کون سی سروسز|کیا سروسز ہیں|کیا کیا کرتے|کون کون سی خدمات|کیا کیا دستیاب)/u',
         ])) {
             return in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
                 ? $this->products(false, $language)
@@ -47,24 +47,24 @@ class BusinessIntentRouter
         if (in_array(app(TenantContext::class)->tenant()->business_type, ['retail', 'restaurant'], true)
             && $this->matches($message, [
                 '/\b(product|products|item|items|catalog|catalogue|menu|stock|inventory|sell|selling)\b/u',
-                '/\\b(kya milta|kya available|kya hai aap ke paas|kya becht|kon se items)\\b/u',
+                '/\\b(kya milta|kya available|kya hai aap ke paas|kya becht|kon se items|kya kya products|konsay products|kya available hai)\\b/u',
                 '/(مصنوعات|پروڈکٹس|اشیاء|مینو|اسٹاک|انوینٹری)/u',
             ])) {
             return $this->products(false, $language);
         }
 
         if ($this->matches($message, [
-            '/\b(open|opening|hours|timing|timings|close|closing|working hours)\b/u',
-            '/\b(kab khult|kab band|khulay|khule|band hot|timing|timings kya|kis waqt|kab open|kab close|auqat|waqt)\b/u',
-            '/(اوقات|ٹائمنگ|کھلے|کھلتے|کب کھلتے|کب بند ہوتے|کس وقت|بند|وقت|کاروباری اوقات)/u',
+            '/\b(open|opening|hours|timing|timings|close|closing|working hours|what time|until what time)\b/u',
+            '/\b(kab khult|kab band|khulay|khule|band hot|timing|timings kya|kis waqt|kab open|kab close|auqat|waqt|kab tak khulay|kab tak band|kitnay bajay|kitne baje|subah kitne|shaam kitne|aaj open|kal open)\b/u',
+            '/(اوقات|ٹائمنگ|کھلے|کھلتے|کب کھلتے|کب بند ہوتے|کس وقت|بند|وقت|کاروباری اوقات|کتنے بجے|کب تک کھلے|کب تک بند)/u',
         ])) {
             return $this->hours($message, $language);
         }
 
         if ($this->matches($message, [
-            '/\b(address|location|where are you|directions|contact|phone|email|website)\b/u',
-            '/\b(pata|kahan|kidhar|rabta|raabta|phone number|phone no|number kya|contact number|whatsapp number|address|location)\b/u',
-            '/(پتہ|کہاں|رابطہ|رابطہ نمبر|نمبر کیا|واٹس ایپ نمبر|فون|ای میل|ویب سائٹ|لوکیشن)/u',
+            '/\b(address|location|where are you|directions|contact|phone|email|website|share location|share address)\b/u',
+            '/\b(pata|kahan|kidhar|rabta|raabta|phone number|phone no|number kya|contact number|whatsapp number|address|location|location share|address share|number share|rabta kaise|contact kaise)\b/u',
+            '/(پتہ|کہاں|رابطہ|رابطہ نمبر|نمبر کیا|واٹس ایپ نمبر|فون|ای میل|ویب سائٹ|لوکیشن|مقام|پتہ بھیجیں|نمبر بھیجیں)/u',
         ])) {
             return $this->contact($language);
         }
