@@ -1,8 +1,8 @@
 <?php
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Database\\Schema\\Blueprint;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration {
     public function up(): void
@@ -27,7 +27,7 @@ return new class extends Migration {
             $table->timestamps();
             $table->foreign('tenant_id')->references('id')->on('tenants')->cascadeOnDelete();
             $table->foreign(['tenant_id', 'customer_id'])->references(['tenant_id', 'id'])->on('customers')->restrictOnDelete();
-            $table->foreign(['tenant_id', 'conversation_id'])->references(['tenant_id', 'id'])->on('conversations')->nullOnDelete();
+            $table->foreign('conversation_id')->references('id')->on('conversations')->nullOnDelete();
             $table->index(['tenant_id', 'status', 'updated_at'], 'professional_leads_status_lookup');
             $table->index(['tenant_id', 'customer_id', 'created_at'], 'professional_leads_customer_lookup');
         });
