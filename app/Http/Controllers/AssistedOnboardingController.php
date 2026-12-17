@@ -37,7 +37,7 @@ class AssistedOnboardingController extends Controller
             'business_name' => ['required', 'string', 'max:160'],
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['required', 'string', 'max:40'],
-            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic', 'other'])],
+            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'other'])],
             'requirements' => ['nullable', 'string', 'max:3000'],
             'consent_to_contact' => ['accepted'],
         ]);
