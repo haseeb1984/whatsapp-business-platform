@@ -178,8 +178,12 @@ class BusinessDataRetentionTest extends TestCase
         [$user, $tenant] = $this->workspace('legal-hold-admin@example.test');
         [, $otherTenant] = $this->workspace('legal-hold-other@example.test');
         $customer = null;
+        $otherCustomer = null;
         TenantContext::runForTenant($tenant->id, function () use (&$customer): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+        });
+        TenantContext::runForTenant($otherTenant->id, function () use (&$otherCustomer): void {
+            $otherCustomer = Customer::query()->create(['whatsapp_wa_id' => '923009876543']);
         });
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
 
@@ -189,15 +193,21 @@ class BusinessDataRetentionTest extends TestCase
             'reason' => 'Customer has an active legal dispute',
         ])->assertRedirect();
 
-        $hold = DataRetentionHold::query()->where('record_id', $customer->id)->firstOrFail();
-        $this->assertNull($hold->released_at);
+        $holdId = TenantContext::runForTenant($tenant->id, function () use ($customer): string {
+            $hold = DataRetentionHold::query()->where('record_id', $customer->id)->firstOrFail();
+            $this->assertNull($hold->released_at);
 
-        $this->delete('/business/data-governance/holds/'.$hold->id)->assertRedirect();
-        $this->assertNotNull($hold->fresh()->released_at);
+            return $hold->id;
+        });
+
+        $this->delete('/business/data-governance/holds/'.$holdId)->assertRedirect();
+        TenantContext::runForTenant($tenant->id, function () use ($holdId): void {
+            $this->assertNotNull(DataRetentionHold::query()->findOrFail($holdId)->released_at);
+        });
 
         $this->post('/business/data-governance/holds', [
             'record_type' => 'customer',
-            'record_id' => $otherTenant->id,
+            'record_id' => $otherCustomer->id,
             'reason' => 'Attempt to hold another workspace record',
         ])->assertSessionHasErrors('record_id');
     }
