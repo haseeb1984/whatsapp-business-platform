@@ -2,10 +2,12 @@ name: Hostinger deployment package
 # Builds a repeatable archive only; it never deploys or contacts live providers.
 
 on:
-  # A one-off tag is created only after the owner requests a fresh ZIP.
+  # This marker file is changed only after the owner requests a fresh ZIP.
   push:
-    tags:
-      - 'hostinger-package-*'
+    branches:
+      - 'release/core-checkout-integrated'
+    paths:
+      - '.github/hostinger-package-request.txt'
   workflow_dispatch:
 
 permissions:
