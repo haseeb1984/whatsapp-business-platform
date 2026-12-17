@@ -2,10 +2,7 @@ name: Hostinger deployment package
 # Builds a repeatable archive only; it never deploys or contacts live providers.
 
 on:
-  push:
-    branches: [main, 'feature/**']
-  pull_request:
-    branches: [main, 'feature/**']
+  # Build a ZIP only when the owner explicitly requests a fresh package.
   workflow_dispatch:
 
 permissions:
@@ -55,6 +52,14 @@ jobs:
             --exclude='storage/framework/views/*' \
             --exclude='.env' \
             --exclude='.env.hostinger.example' \
+            --exclude='.env.example' \
+            --exclude='docs/' \
+            --exclude='README.md' \
+            --exclude='package.json' \
+            --exclude='package-lock.json' \
+            --exclude='phpunit.xml' \
+            --exclude='vite.config.ts' \
+            --exclude='tsconfig.json' \
             --exclude='hostinger-package/' \
             --exclude='*.sqlite' \
             --exclude='*.sqlite-*'
@@ -95,10 +100,39 @@ jobs:
       - name: Verify package layout and private configuration placement
         run: |
           test -f hostinger-package/.htaccess
+          test -f hostinger-package/artisan
+          test -f hostinger-package/vendor/autoload.php
+          test -f hostinger-package/public/build/manifest.json
+          test -f hostinger-package/bootstrap/app.php
+          test -f hostinger-package/composer.json
           test -f hostinger-package/public/.htaccess
           test -f hostinger-package/public/index.php
           test -f hostinger-package/.env
           test ! -e hostinger-package/public/.env
+          test ! -e hostinger-package/.env.example
+          test ! -e hostinger-package/.env.hostinger.example
+          test ! -e hostinger-package/tests
+          test ! -e hostinger-package/node_modules
+          ! grep -Eq '^(APP_KEY|DB_PASSWORD|MAIL_PASSWORD|META_APP_SECRET|META_WEBHOOK_VERIFY_TOKEN|GROQ_API_KEY|GOOGLE_CLIENT_SECRET)=.+          grep -Fq 'RewriteCond %{THE_REQUEST} \s/+public(?:/|\s) [NC]' hostinger-package/.htaccess
+          grep -Fq 'DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech' hostinger-package/.env
+          ! grep -q '^PGOPTIONS=' hostinger-package/.env
+          grep -q 'libpq 14+' hostinger-package/DEPLOYMENT-README.txt
+          grep -q 'do not change it to public_html/public' hostinger-package/DEPLOYMENT-README.txt
+
+      - name: Create deployment ZIP
+        run: |
+          cd hostinger-package
+          zip -qr ../junction-wa-hostinger.zip .
+          zip -T ../junction-wa-hostinger.zip
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junction-wa-hostinger
+          path: junction-wa-hostinger.zip
+          if-no-files-found: error
+          retention-days: 14
+ hostinger-package/.env
           grep -Fq 'RewriteCond %{THE_REQUEST} \s/+public(?:/|\s) [NC]' hostinger-package/.htaccess
           grep -Fq 'DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech' hostinger-package/.env
           ! grep -q '^PGOPTIONS=' hostinger-package/.env
