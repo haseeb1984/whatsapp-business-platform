@@ -1127,6 +1127,169 @@ class CommerceConversationHandlerTest extends TestCase
         }
     }
 
+    public function test_whatsapp_cancellation_hands_over_when_original_variant_is_missing_without_changing_stock(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-cancel-missing-variant');
+        [$order, $item] = TenantContext::runForTenant($tenant->id, function () use ($conversation, $product): array {
+            $product->forceFill([
+                'track_inventory' => false,
+                'stock_quantity' => null,
+                'variants' => [[
+                    'id' => '77777777-7777-4777-8777-777777777777',
+                    'name' => 'Current option',
+                    'active' => true,
+                    'track_inventory' => true,
+                    'stock_quantity' => 4,
+                ]],
+            ])->save();
+            $order = Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-MISSING-VARIANT',
+                'status' => 'pending',
+                'subtotal_amount' => '1000.00',
+                'total_amount' => '1000.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            $item = OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'variant_snapshot' => ['id' => '88888888-8888-4888-8888-888888888888', 'track_inventory' => true],
+                'quantity' => 1,
+                'unit_price' => '1000.00',
+                'line_total' => '1000.00',
+                'inventory_deducted' => true,
+            ]);
+
+            return [$order, $item];
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'cancel order', 'wamid-cancel-missing-variant'));
+
+        $this->assertStringContainsString('has not been cancelled', strtolower($reply));
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending', 'stock_released_at' => null]);
+        $this->assertDatabaseHas('order_items', ['id' => $item->id, 'inventory_deducted' => true]);
+        $this->assertSame(4, (int) TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->variants[0]['stock_quantity']));
+        $this->assertDatabaseMissing('inventory_movements', ['order_id' => $order->id]);
+        $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'automation_state' => 'WAITING_FOR_STAFF']);
+    }
+
+    public function test_whatsapp_cancellation_hands_over_when_original_product_is_missing(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-cancel-missing-product');
+        $order = TenantContext::runForTenant($tenant->id, function () use ($conversation, $product): Order {
+            $order = Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-MISSING-PRODUCT',
+                'status' => 'pending',
+                'subtotal_amount' => '1000.00',
+                'total_amount' => '1000.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            $item = OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'quantity' => 1,
+                'unit_price' => '1000.00',
+                'line_total' => '1000.00',
+                'inventory_deducted' => true,
+            ]);
+            $item->forceFill(['product_id' => null])->save();
+
+            return $order;
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'cancel order', 'wamid-cancel-missing-product'));
+
+        $this->assertStringContainsString('has not been cancelled', strtolower($reply));
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending', 'stock_released_at' => null]);
+        $this->assertSame(10, (int) TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->stock_quantity));
+        $this->assertDatabaseMissing('inventory_movements', ['order_id' => $order->id]);
+    }
+
+    public function test_whatsapp_cancellation_refuses_to_overflow_inventory_stock(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-cancel-stock-overflow');
+        $order = TenantContext::runForTenant($tenant->id, function () use ($conversation, $product): Order {
+            $product->forceFill(['stock_quantity' => 100000000])->save();
+            $order = Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-STOCK-OVERFLOW',
+                'status' => 'pending',
+                'subtotal_amount' => '1000.00',
+                'total_amount' => '1000.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'quantity' => 1,
+                'unit_price' => '1000.00',
+                'line_total' => '1000.00',
+                'inventory_deducted' => true,
+            ]);
+
+            return $order;
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'cancel order', 'wamid-cancel-stock-overflow'));
+
+        $this->assertStringContainsString('has not been cancelled', strtolower($reply));
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending', 'stock_released_at' => null]);
+        $this->assertSame(100000000, (int) TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->stock_quantity));
+        $this->assertDatabaseMissing('inventory_movements', ['order_id' => $order->id]);
+    }
+
+    public function test_whatsapp_cancellation_accumulates_stock_for_multiple_order_lines_of_same_product(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-cancel-multiple-lines');
+        $order = TenantContext::runForTenant($tenant->id, function () use ($conversation, $product): Order {
+            $product->forceFill(['stock_quantity' => 7])->save();
+            $order = Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-MULTI-LINE-RESTORE',
+                'status' => 'pending',
+                'subtotal_amount' => '3000.00',
+                'total_amount' => '3000.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            foreach ([1, 2] as $quantity) {
+                OrderItem::query()->create([
+                    'order_id' => $order->id,
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'quantity' => $quantity,
+                    'unit_price' => '1000.00',
+                    'line_total' => number_format(1000 * $quantity, 2, '.', ''),
+                    'inventory_deducted' => true,
+                ]);
+            }
+
+            return $order;
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'cancel order', 'wamid-cancel-multiple-lines'));
+
+        $this->assertStringContainsString('has been cancelled', strtolower($reply));
+        $this->assertSame(10, (int) TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->stock_quantity));
+        $movements = DB::table('inventory_movements')->where('order_id', $order->id)->get(['stock_before', 'stock_after'])
+            ->map(fn ($movement): array => [(int) $movement->stock_before, (int) $movement->stock_after])
+            ->sort()
+            ->values()
+            ->all();
+        $this->assertSame([[7, 8], [8, 10]], $movements);
+    }
+
     public function test_retail_variant_inventory_is_deducted_and_restored_on_order_cancellation(): void
     {
         [$tenant, $conversation, $product] = $this->retailConversation('commerce-variant-stock');
