@@ -177,10 +177,10 @@ class GroundedFaqAssistantTest extends TestCase
     {
         Http::fake();
         $tenant = $this->tenant('faq-ai-roman-urdu');
-        $faq = $this->faq($tenant->id, 'What is your booking policy?', 'Bookings require 24 hours notice.');
+        $faq = $this->faq($tenant->id, 'Aap ki booking policy kya hai?', 'Bookings require 24 hours notice.', 'published', 'ur-Latn-PK');
 
         $result = TenantContext::runForTenant($tenant->id, fn () => app(GroundedFaqAssistant::class)->answer(
-            'Aap ki booking policy kya hai?',
+            'Booking policy batain please?',
             'ur-Latn-PK',
         ));
 
@@ -195,10 +195,10 @@ class GroundedFaqAssistantTest extends TestCase
     {
         Http::fake();
         $tenant = $this->tenant('faq-ai-urdu-script');
-        $faq = $this->faq($tenant->id, 'What is your booking policy?', 'Bookings require 24 hours notice.');
+        $faq = $this->faq($tenant->id, 'آپ کی بکنگ پالیسی کیا ہے؟', 'Bookings require 24 hours notice.', 'published', 'ur-PK');
 
         $result = TenantContext::runForTenant($tenant->id, fn () => app(GroundedFaqAssistant::class)->answer(
-            'آپ کی بکنگ پالیسی کیا ہے؟',
+            'بکنگ پالیسی بتائیں',
             'ur-PK',
         ));
 
@@ -218,12 +218,12 @@ class GroundedFaqAssistantTest extends TestCase
         ]);
     }
 
-    private function faq(string $tenantId, string $question, string $answer, string $status = 'published'): Faq
+    private function faq(string $tenantId, string $question, string $answer, string $status = 'published', string $locale = 'en'): Faq
     {
         return TenantContext::runForTenant($tenantId, fn () => Faq::query()->create([
             'question' => $question,
             'answer' => $answer,
-            'locale' => 'en',
+            'locale' => $locale,
             'status' => $status,
             'published_at' => $status === 'published' ? now() : null,
         ]));
