@@ -98,8 +98,9 @@ jobs:
           grep -Fq 'Require all denied' .htaccess
           ruby -e 'require "yaml"; YAML.load_file(".github/workflows/hostinger-package.yml"); puts "Hostinger workflow YAML parsed."'
           grep -Fq 'workflow_dispatch:' .github/workflows/hostinger-package.yml
-          grep -Fq "      - 'hostinger-package-*'" .github/workflows/hostinger-package.yml
+          grep -Fq "      - 'release/core-checkout-integrated'" .github/workflows/hostinger-package.yml
+          grep -Fq "      - '.github/hostinger-package-request.txt'" .github/workflows/hostinger-package.yml
           ! grep -Eq '^  pull_request:' .github/workflows/hostinger-package.yml
-          ! grep -Eq '^    branches:' .github/workflows/hostinger-package.yml
+          ! grep -Eq '^    tags:' .github/workflows/hostinger-package.yml
       - name: Audit PHP dependencies
         run: composer audit --locked
