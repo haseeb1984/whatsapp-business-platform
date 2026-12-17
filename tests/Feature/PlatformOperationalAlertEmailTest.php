@@ -110,6 +110,46 @@ class PlatformOperationalAlertEmailTest extends TestCase
         Notification::assertSentOnDemandTimes(PlatformOperationalAlertNotification::class, 1);
     }
 
+
+    public function test_queue_alert_includes_expired_reservations_but_ignores_active_worker_leases(): void
+    {
+        config([
+            'services.groq.alerts.emails' => ['ops@example.test'],
+            'services.groq.alerts.queue_oldest_age_minutes' => 10,
+            'queue.default' => 'database',
+            'queue.connections.database.retry_after' => 90,
+        ]);
+        Cache::flush();
+        Notification::fake();
+
+        DB::table('jobs')->insert([
+            [
+                'queue' => 'default',
+                'payload' => '{}',
+                'attempts' => 1,
+                'reserved_at' => now()->subMinutes(5)->timestamp,
+                'available_at' => now()->subMinutes(20)->timestamp,
+                'created_at' => now()->subMinutes(20)->timestamp,
+            ],
+            [
+                'queue' => 'default',
+                'payload' => '{}',
+                'attempts' => 1,
+                'reserved_at' => now()->subSeconds(30)->timestamp,
+                'available_at' => now()->subMinutes(20)->timestamp,
+                'created_at' => now()->subMinutes(25)->timestamp,
+            ],
+        ]);
+
+        Artisan::call('platform:send-operational-alerts');
+
+        Notification::assertSentOnDemand(
+            PlatformOperationalAlertNotification::class,
+            fn ($notification): bool => $notification->code === 'queue_backlog_old'
+        );
+        Notification::assertSentOnDemandTimes(PlatformOperationalAlertNotification::class, 1);
+    }
+
     private function user(string $email): User
     {
         $user = User::query()->create([

@@ -71,8 +71,18 @@ class PlatformOperationalAlertService
         }
 
         if (Schema::hasTable('jobs')) {
-            $oldestCreatedAt = DB::table('jobs')->whereNull('reserved_at')
-                ->where('available_at', '<=', now()->timestamp)->min('created_at');
+            $reservationExpiredBefore = now()->subSeconds(max(
+                1,
+                (int) config('queue.connections.'.config('queue.default').'.retry_after', 90),
+            ))->timestamp;
+
+            $oldestCreatedAt = DB::table('jobs')
+                ->where('available_at', '<=', now()->timestamp)
+                ->where(function ($query) use ($reservationExpiredBefore): void {
+                    $query->whereNull('reserved_at')
+                        ->orWhere('reserved_at', '<=', $reservationExpiredBefore);
+                })
+                ->min('created_at');
             $oldestAge = is_numeric($oldestCreatedAt)
                 ? max(0, (int) floor((now()->timestamp - (int) $oldestCreatedAt) / 60))
                 : null;

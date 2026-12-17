@@ -5,7 +5,7 @@ The platform evaluates five threshold alerts through one shared service used by 
 - AI provider success rate below its configured minimum (after the minimum sample size).
 - Elevated seven-day average AI provider latency.
 - Repeated Groq rate limits during the previous 24 hours.
-- An eligible, unreserved queue job older than the configured backlog threshold.
+- An eligible, unreserved queue job or a reservation that has expired under the active queue connection's `retry_after` setting, older than the configured backlog threshold.
 - Repeated failed jobs during the previous 24 hours.
 
 ## Optional email delivery
