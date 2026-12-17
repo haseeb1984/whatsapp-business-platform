@@ -1181,6 +1181,7 @@ class CommerceConversationHandlerTest extends TestCase
     {
         [$tenant, $conversation, $product] = $this->retailConversation('commerce-cancel-missing-product');
         $order = TenantContext::runForTenant($tenant->id, function () use ($conversation, $product): Order {
+            $product->forceFill(['stock_quantity' => 9])->save();
             $order = Order::query()->create([
                 'customer_id' => $conversation->customer_id,
                 'order_number' => 'JWA-MISSING-PRODUCT',
@@ -1209,7 +1210,7 @@ class CommerceConversationHandlerTest extends TestCase
 
         $this->assertStringContainsString('has not been cancelled', strtolower($reply));
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'pending', 'stock_released_at' => null]);
-        $this->assertSame(10, (int) TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->stock_quantity));
+        $this->assertSame(9, (int) TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->stock_quantity));
         $this->assertDatabaseMissing('inventory_movements', ['order_id' => $order->id]);
     }
 
