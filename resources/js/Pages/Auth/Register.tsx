@@ -51,7 +51,6 @@ export default function Register() {
                         <option value="salon_beauty">Salon / Beauty</option>
                         <option value="restaurant">Restaurant / Food</option>
                         <option value="professional_services">Professional Services</option>
-                        <option value="clinic">Clinic / Healthcare</option>
                     </select>
                     {form.errors.business_type && <span className="mt-1 block text-sm text-red-600">{form.errors.business_type}</span>}
                 </label>
