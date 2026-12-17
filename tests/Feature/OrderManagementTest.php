@@ -556,6 +556,69 @@ class OrderManagementTest extends TestCase
         $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->stock_released_at));
     }
 
+    public function test_cancellation_does_not_mark_stock_released_when_the_original_variant_is_missing(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-missing-variant-restock@example.test');
+        [$order, $product] = TenantContext::runForTenant($tenant->id, function (): array {
+            $product = Product::query()->create([
+                'sku' => 'MISSING-VARIANT-RESTOCK',
+                'name' => 'Variant Removed After Sale',
+                'price_amount' => '500.00',
+                'currency' => 'PKR',
+                'track_inventory' => false,
+                'stock_quantity' => null,
+                'variants' => [[
+                    'id' => '77777777-7777-4777-8777-777777777777',
+                    'name' => 'Current variant',
+                    'track_inventory' => true,
+                    'stock_quantity' => 4,
+                ]],
+                'active' => true,
+            ]);
+            $order = Order::query()->create([
+                'order_number' => 'ORD-MISSING-VARIANT-1',
+                'status' => 'pending',
+                'subtotal_amount' => '600.00',
+                'total_amount' => '600.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'variant_snapshot' => [
+                    'id' => '88888888-8888-4888-8888-888888888888',
+                    'name' => 'Original variant',
+                    'track_inventory' => true,
+                ],
+                'quantity' => 1,
+                'unit_price' => '600.00',
+                'line_total' => '600.00',
+                'inventory_deducted' => true,
+            ]);
+
+            return [$order, $product];
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->patch('/business/orders/'.$order->id.'/status', ['status' => 'cancelled'])
+            ->assertSessionHasErrors('status');
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'status' => 'pending',
+            'stock_released_at' => null,
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'variants' => json_encode([[
+            'id' => '77777777-7777-4777-8777-777777777777',
+            'name' => 'Current variant',
+            'track_inventory' => true,
+            'stock_quantity' => 4,
+        ]])]);
+        $this->assertDatabaseMissing('inventory_movements', ['order_id' => $order->id]);
+    }
+
     public function test_business_admin_cancellation_restores_variant_stock_without_changing_parent_stock(): void
     {
         [$user, $tenant] = $this->workspace('orders-variant-restock@example.test');
