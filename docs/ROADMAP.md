@@ -751,3 +751,19 @@ This roadmap distinguishes planned work from implemented work.
 - [ ] Add production acceptance only after explicit owner approval; no payment/refund processing is implied by stock return recording.
 
 **Status:** Implementation is committed to the existing draft PR branch. A return records stock only; it does not issue a refund or change the order's commercial/payment status. Consolidated CI verification is pending.
+
+
+## Configurable data retention and workspace export — 2026-12-17
+
+- [x] Store per-workspace retention periods with platform-enforced ranges and defaults: messages 365 days (30–2,555), raw webhook payloads 30 days (7–90), audit history 2,555 days (365–3,650).
+- [x] Expose retention configuration in Business Profile; keep it tenant-scoped and backward-compatible with profile updates that omit the new fields.
+- [x] Add a daily bounded retention command. Redact message body/metadata only after the conversation has been inactive for the configured period; retain conversation and message identifiers.
+- [x] Purge only processed/failed raw webhook payloads after their configured period; retain provider event keys, event IDs, status and timestamps for deduplication/diagnostics. Pending events are never purged by this job.
+- [x] Apply configured audit-history retention per tenant, including suspended workspaces.
+- [x] Add tenant-scoped streaming JSON and CSV export for customers, conversations, messages and staff conversation notes; encrypted model values are exported through decrypted accessors.
+- [x] Add one consolidated retention/export feature test group and profile policy validation coverage.
+- [ ] Verify this complete phase once through full SQLite/PostgreSQL CI, migration rollback/replay, frontend build, route chunks and dependency audits.
+- [ ] Add customer deletion-request workflow, pre-deletion notification/grace-period, per-record legal holds, and separate export coverage for orders, invoices and appointments before claiming full privacy lifecycle completion.
+- [ ] Production activation remains subject to explicit release approval; no production data has been modified.
+
+**Status:** Retention preferences, scheduled processing and workspace export are implemented on the existing draft PR branch. Automated deletion is not enabled in production. Legal holds, deletion requests and expanded commercial-record export remain outstanding.
