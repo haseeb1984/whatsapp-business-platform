@@ -47,7 +47,19 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product): RedirectResponse
     {
-        $product->fill($this->validated($request, $product))->save();
+        $validated = $this->validated($request, $product);
+        if ($product->track_inventory && (int) ($validated['stock_quantity'] ?? 0) !== (int) ($product->stock_quantity ?? 0)) {
+            throw ValidationException::withMessages(['stock_quantity' => 'Use the stock adjustment control so every inventory change is recorded.']);
+        }
+        $existingVariants = collect($product->variants ?? [])->keyBy('id');
+        foreach ($validated['variants'] ?? [] as $index => $variant) {
+            $existing = $existingVariants->get($variant['id'] ?? '');
+            if ($existing && (bool) ($existing['track_inventory'] ?? false)
+                && (int) ($variant['stock_quantity'] ?? 0) !== (int) ($existing['stock_quantity'] ?? 0)) {
+                throw ValidationException::withMessages(["variants.{$index}.stock_quantity" => 'Use the stock adjustment control so every inventory change is recorded.']);
+            }
+        }
+        $product->fill($validated)->save();
         return back()->with('success', 'Product updated.');
     }
 
