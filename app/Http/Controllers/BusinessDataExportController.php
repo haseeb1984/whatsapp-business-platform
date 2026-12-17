@@ -25,40 +25,51 @@ class BusinessDataExportController extends Controller
             TenantContext::runForTenant($tenantId, function () use ($format, $tenantId): void {
             if ($format === 'csv') {
                 $out = fopen('php://output', 'w');
-                fputcsv($out, ['record_type', 'record_id', 'customer_id', 'conversation_id', 'created_at', 'direction', 'message_type', 'body', 'delivery_status', 'customer_name', 'whatsapp_wa_id']);
+                $writeCsv = static function (array $row) use ($out): void {
+                    $safeRow = array_map(static function ($value) {
+                        if (! is_string($value)) {
+                            return $value;
+                        }
+
+                        return preg_match('/^[\\x00-\\x20]*[=+@-]/u', $value) === 1 ? "'".$value : $value;
+                    }, $row);
+
+                    fputcsv($out, $safeRow);
+                };
+                $writeCsv(['record_type', 'record_id', 'customer_id', 'conversation_id', 'created_at', 'direction', 'message_type', 'body', 'delivery_status', 'customer_name', 'whatsapp_wa_id']);
                 Customer::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($customers) use ($out): void {
                     foreach ($customers as $customer) {
-                        fputcsv($out, ['customer', $customer->id, $customer->id, '', $customer->created_at?->toIso8601String(), '', '', '', '', $customer->display_name, $customer->whatsapp_wa_id]);
+                        $writeCsv(['customer', $customer->id, $customer->id, '', $customer->created_at?->toIso8601String(), '', '', '', '', $customer->display_name, $customer->whatsapp_wa_id]);
                     }
                 });
                 Conversation::query()->with('customer')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($conversations) use ($out): void {
                     foreach ($conversations as $conversation) {
-                        fputcsv($out, ['conversation', $conversation->id, $conversation->customer_id, $conversation->id, $conversation->created_at?->toIso8601String(), '', '', '', $conversation->status, $conversation->customer?->display_name, $conversation->customer?->whatsapp_wa_id]);
+                        $writeCsv(['conversation', $conversation->id, $conversation->customer_id, $conversation->id, $conversation->created_at?->toIso8601String(), '', '', '', $conversation->status, $conversation->customer?->display_name, $conversation->customer?->whatsapp_wa_id]);
                     }
                 });
                 Message::query()->with(['conversation.customer'])->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($messages) use ($out): void {
                     foreach ($messages as $message) {
-                        fputcsv($out, ['message', $message->id, $message->conversation?->customer?->id, $message->conversation_id, $message->created_at?->toIso8601String(), $message->direction, $message->message_type, $message->body, $message->delivery_status, $message->conversation?->customer?->display_name, $message->conversation?->customer?->whatsapp_wa_id]);
+                        $writeCsv(['message', $message->id, $message->conversation?->customer?->id, $message->conversation_id, $message->created_at?->toIso8601String(), $message->direction, $message->message_type, $message->body, $message->delivery_status, $message->conversation?->customer?->display_name, $message->conversation?->customer?->whatsapp_wa_id]);
                     }
                 });
                 ConversationNote::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($notes) use ($out): void {
                     foreach ($notes as $note) {
-                        fputcsv($out, ['conversation_note', $note->id, '', $note->conversation_id, $note->created_at?->toIso8601String(), '', '', $note->body, '', '', '']);
+                        $writeCsv(['conversation_note', $note->id, '', $note->conversation_id, $note->created_at?->toIso8601String(), '', '', $note->body, '', '', '']);
                     }
                 });
                 Order::query()->with('items')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($orders) use ($out): void {
                     foreach ($orders as $order) {
-                        fputcsv($out, ['order', $order->id, $order->customer_id, '', $order->created_at?->toIso8601String(), '', '', json_encode(['order_number'=>$order->order_number,'items'=>$order->items->map(fn ($item) => ['name'=>$item->product_name,'sku'=>$item->sku,'quantity'=>$item->quantity,'unit_price'=>$item->unit_price,'line_total'=>$item->line_total])->all()], JSON_UNESCAPED_UNICODE), $order->status, $order->customer_name, $order->customer_phone]);
+                        $writeCsv(['order', $order->id, $order->customer_id, '', $order->created_at?->toIso8601String(), '', '', json_encode(['order_number'=>$order->order_number,'items'=>$order->items->map(fn ($item) => ['name'=>$item->product_name,'sku'=>$item->sku,'quantity'=>$item->quantity,'unit_price'=>$item->unit_price,'line_total'=>$item->line_total])->all()], JSON_UNESCAPED_UNICODE), $order->status, $order->customer_name, $order->customer_phone]);
                     }
                 });
                 BillingInvoice::query()->with('payments')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($invoices) use ($out): void {
                     foreach ($invoices as $invoice) {
-                        fputcsv($out, ['invoice', $invoice->id, '', '', $invoice->issued_at?->toDateString(), '', '', json_encode(['invoice_number'=>$invoice->invoice_number,'line_items'=>$invoice->line_items,'payments'=>$invoice->payments->map(fn ($payment) => ['amount'=>$payment->amount,'currency'=>$payment->currency,'status'=>$payment->status,'transaction_reference'=>$payment->transaction_reference,'submitted_at'=>$payment->created_at?->toIso8601String()])->all()], JSON_UNESCAPED_UNICODE), $invoice->status, '', '']);
+                        $writeCsv(['invoice', $invoice->id, '', '', $invoice->issued_at?->toDateString(), '', '', json_encode(['invoice_number'=>$invoice->invoice_number,'line_items'=>$invoice->line_items,'payments'=>$invoice->payments->map(fn ($payment) => ['amount'=>$payment->amount,'currency'=>$payment->currency,'status'=>$payment->status,'transaction_reference'=>$payment->transaction_reference,'submitted_at'=>$payment->created_at?->toIso8601String()])->all()], JSON_UNESCAPED_UNICODE), $invoice->status, '', '']);
                     }
                 });
                 Appointment::query()->with('customer')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($appointments) use ($out): void {
                     foreach ($appointments as $appointment) {
-                        fputcsv($out, ['appointment', $appointment->id, $appointment->customer_id, '', $appointment->created_at?->toIso8601String(), '', '', json_encode(['service_name'=>$appointment->service_name,'starts_at'=>$appointment->starts_at?->toIso8601String(),'ends_at'=>$appointment->ends_at?->toIso8601String(),'price_amount'=>$appointment->price_amount,'currency'=>$appointment->currency], JSON_UNESCAPED_UNICODE), $appointment->status, $appointment->customer?->display_name, $appointment->customer?->whatsapp_wa_id]);
+                        $writeCsv(['appointment', $appointment->id, $appointment->customer_id, '', $appointment->created_at?->toIso8601String(), '', '', json_encode(['service_name'=>$appointment->service_name,'starts_at'=>$appointment->starts_at?->toIso8601String(),'ends_at'=>$appointment->ends_at?->toIso8601String(),'price_amount'=>$appointment->price_amount,'currency'=>$appointment->currency], JSON_UNESCAPED_UNICODE), $appointment->status, $appointment->customer?->display_name, $appointment->customer?->whatsapp_wa_id]);
                     }
                 });
                 fclose($out);
