@@ -92,7 +92,7 @@ Never commit real values. Keep `.env` outside the public web root and ensure the
 
 ## 7. Build and deployment sequence
 
-The Hostinger package workflow assembles the complete `public_html/` tree, installs production Composer dependencies, compiles the frontend, and creates a ZIP. It is on-demand only: it runs after an explicit one-off `hostinger-package-*` tag or manual `workflow_dispatch`. A tag is created only when the owner explicitly requests a fresh ZIP. Ordinary code commits and PR updates do not create package artifacts.
+The Hostinger package workflow assembles the complete `public_html/` tree, installs production Composer dependencies, compiles the frontend, and creates a ZIP. It is on-demand only: it runs when `.github/hostinger-package-request.txt` changes on `release/core-checkout-integrated` or after manual `workflow_dispatch`. Update the marker only when the owner explicitly requests a fresh ZIP. Ordinary code commits and PR updates do not create package artifacts.
 
 The generated package includes `vendor/`, `public/build/`, Laravel runtime files, root and public `.htaccess` rules, and a placeholder-only `.env`. It excludes development dependencies, tests, local environment files, Node modules, and repository documentation. The archive is an upload package only; the workflow does not connect to Hostinger or Neon, run migrations, deploy files, or send provider traffic.
 
