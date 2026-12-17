@@ -760,10 +760,14 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add a daily bounded retention command. Redact message body/metadata only after the conversation has been inactive for the configured period; retain conversation and message identifiers.
 - [x] Purge only processed/failed raw webhook payloads after their configured period; retain provider event keys, event IDs, status and timestamps for deduplication/diagnostics. Pending events are never purged by this job.
 - [x] Apply configured audit-history retention per tenant, including suspended workspaces.
-- [x] Add tenant-scoped streaming JSON and CSV export for customers, conversations, messages and staff conversation notes; encrypted model values are exported through decrypted accessors.
+- [x] Add tenant-scoped streaming JSON and CSV export for customers, conversations, messages, staff conversation notes, commerce orders and line items, billing invoices and payment records, and appointments; encrypted model values are exported through decrypted accessors.
 - [x] Add one consolidated retention/export feature test group and profile policy validation coverage.
 - [ ] Verify this complete phase once through full SQLite/PostgreSQL CI, migration rollback/replay, frontend build, route chunks and dependency audits.
 - [ ] Add customer deletion-request workflow, pre-deletion notification/grace-period, per-record legal holds, and separate export coverage for orders, invoices and appointments before claiming full privacy lifecycle completion.
 - [ ] Production activation remains subject to explicit release approval; no production data has been modified.
 
-**Status:** Retention preferences, scheduled processing and workspace export are implemented on the existing draft PR branch. Automated deletion is not enabled in production. Legal holds, deletion requests and expanded commercial-record export remain outstanding.
+**Status:** Retention preferences, scheduled processing and workspace export (including commerce and appointment records) are implemented on the existing draft PR branch.
+- [x] Extend workspace export to orders, invoice line items/payment records and appointments in both JSON and CSV formats.
+- [x] Refresh the locked Guzzle dependency to 8.8.1 after the 2026-12-17 high-severity proxy-header advisory; the targeted PHP dependency refresh workflow passed.
+- [ ] Re-run exact-head CI and Hostinger package verification after the security-refresh bot commit; GitHub currently marks those two exact-head runs `action_required`.
+ Automated deletion is not enabled in production. Legal holds, deletion requests and expanded commercial-record export remain outstanding.
