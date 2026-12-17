@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Tenant;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+class ApplyDataRetention extends Command
+{
+    protected $signature = 'data-retention:apply {--tenant=}';
+
+    protected $description = 'Apply each tenant workspace data-retention policy in bounded batches';
+
+    public function handle(): int
+    {
+        $tenantId = $this->option('tenant');
+        $totals = ['messages' => 0, 'webhooks' => 0, 'audit' => 0];
+
+        $applyForTenant = function (Tenant $tenant) use (&$totals): void {
+            if ($tenant->is_internal) {
+                return;
+            }
+
+            $policy = array_merge([
+                'messages_days' => 365,
+                'webhook_payload_days' => 30,
+                'audit_days' => 2555,
+            ], is_array($tenant->settings['retention_policy'] ?? null) ? $tenant->settings['retention_policy'] : []);
+
+            $messageCutoff = now()->subDays(max(30, min(2555, (int) $policy['messages_days'])));
+            $webhookCutoff = now()->subDays(max(7, min(90, (int) $policy['webhook_payload_days'])));
+            $auditCutoff = now()->subDays(max(365, min(3650, (int) $policy['audit_days'])));
+
+            DB::table('conversations')
+                ->where('tenant_id', $tenant->id)
+                ->whereNotNull('last_message_at')
+                ->where('last_message_at', '<', $messageCutoff)
+                ->select('id')
+                ->orderBy('id')
+                ->chunk(500, function ($conversations) use (&$totals, $tenant): void {
+                    $ids = $conversations->pluck('id')->all();
+                    if ($ids === []) {
+                        return;
+                    }
+
+                    $totals['messages'] += DB::table('messages')
+                        ->where('tenant_id', $tenant->id)
+                        ->whereIn('conversation_id', $ids)
+                        ->where(function ($query): void {
+                            $query->whereNotNull('body')->orWhereNotNull('metadata');
+                        })
+                        ->update(['body' => null, 'metadata' => null]);
+                });
+
+            $totals['webhooks'] += DB::table('webhook_events')
+                ->where('tenant_id', $tenant->id)
+                ->where('received_at', '<', $webhookCutoff)
+                ->whereIn('status', ['processed', 'failed'])
+                ->whereNotNull('payload')
+                ->update(['payload' => null, 'updated_at' => now()]);
+
+            $totals['audit'] += DB::table('audit_events')
+                ->where('tenant_id', $tenant->id)
+                ->where('created_at', '<', $auditCutoff)
+                ->delete();
+        };
+
+        if (is_string($tenantId) && $tenantId !== '') {
+            $tenant = Tenant::query()->findOrFail($tenantId);
+            $applyForTenant($tenant);
+        } else {
+            Tenant::query()->where('status', 'active')->orderBy('id')->chunkById(100, function ($tenants) use ($applyForTenant): void {
+                foreach ($tenants as $tenant) {
+                    $applyForTenant($tenant);
+                }
+            });
+        }
+
+        $this->info(sprintf(
+            'Retention applied: %d message records redacted, %d webhook payloads purged, %d audit events removed.',
+            $totals['messages'],
+            $totals['webhooks'],
+            $totals['audit'],
+        ));
+
+        return self::SUCCESS;
+    }
+}
