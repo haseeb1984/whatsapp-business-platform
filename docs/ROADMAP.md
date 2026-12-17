@@ -721,7 +721,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Full CI passed on feature-branch commit `ed0d85308aae371d3b432a81eac1813fc236faae`: [run #2026](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47695202670). SQLite 456 passed / 5 skipped (2,673 assertions); PostgreSQL 16 460 passed / 1 skipped (2,706 assertions); migration rollback/replay on both databases, npm audit, Composer audit, Vite build and 36 lazy-loaded page chunks passed.
 - [ ] The feature branch remains unmerged and has diverged from `main`; reconcile the branch history before preparing a release PR. Do not merge automatically.
 - [ ] Release blockers remain: live Neon/Hostinger validation, real Meta/Google/SMTP integration acceptance, Meta Tech Provider/Embedded Signup approval, backup/restore drill, staging load/abuse tests, browser accessibility/performance review, legal review of public Terms/Privacy, and reproducible Hostinger ZIP from the reviewed release commit.
-- [ ] Remaining product gaps include staff-reviewed order changes/returns, operational stock adjustment/return workflows, multiple same-day staff availability exception intervals, broader AI locale/intent coverage, expanded field-level support diagnostics, and remaining vertical-specific security/privacy acceptance.
+- [ ] Remaining product gaps include staff-reviewed order changes/returns, operational stock adjustment/return workflows, broader AI locale/intent coverage, expanded field-level support diagnostics, and remaining vertical-specific security/privacy acceptance.
 
 **Scope note:** This checkpoint verifies the feature branch's automated CI and the assisted-onboarding audit improvement only. It does not claim production readiness, live integration success, merge, or deployment.
 
@@ -752,6 +752,9 @@ This roadmap distinguishes planned work from implemented work.
 
 **Status:** Implementation is committed to the existing draft PR branch. A return records stock only; it does not issue a refund or change the order's commercial/payment status. Consolidated CI verification is pending.
 
+
+
+- [x] Staff date-specific availability exceptions support up to eight non-overlapping intervals per date, including overnight intervals, closed-day exclusivity, previous-day overnight overlap checks, and tenant-scoped CRUD. Implemented in `StaffAvailabilityExceptionController`, interval-index migration and the staff exceptions screen.
 
 ## Configurable data retention and workspace export — 2026-12-17
 
