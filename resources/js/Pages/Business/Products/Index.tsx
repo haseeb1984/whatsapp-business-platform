@@ -5,7 +5,8 @@ import { useState } from 'react';
 type ModifierOption = { name: string; price_delta: string };
 type Modifier = { name: string; price_delta?: string; required?: boolean; min_select?: number; max_select?: number; options?: ModifierOption[] };
 type ProductVariant = { id?: string; name: string; price_amount: string; active: boolean; track_inventory?: boolean; stock_quantity?: number | null; low_stock_threshold?: number };
-type Movement = { id: string; type: string; variant_id: string | null; delta: number; before: number; after: number; reason: string; actor: string; created_at: string | null };\ntype Product = { movements: Movement[]; id: string; sku: string | null; name: string; category: string | null; description: string | null; price_amount: string; currency: string; track_inventory: boolean; stock_quantity: number | null; low_stock_threshold: number; active: boolean; modifiers: Modifier[]; allergen_notes: string | null; variants: ProductVariant[]; preparation_minutes: number | null };
+type Movement = { id: string; type: string; variant_id: string | null; delta: number; before: number; after: number; reason: string; actor: string; created_at: string | null };
+type Product = { movements: Movement[]; id: string; sku: string | null; name: string; category: string | null; description: string | null; price_amount: string; currency: string; track_inventory: boolean; stock_quantity: number | null; low_stock_threshold: number; active: boolean; modifiers: Modifier[]; allergen_notes: string | null; variants: ProductVariant[]; preparation_minutes: number | null };
 type Props = { products: Product[]; isRestaurant: boolean };
 type FormData = Omit<Product, 'id' | 'price_amount' | 'stock_quantity'> & { price_amount: string; stock_quantity: number | null };
 const initial: FormData = { sku: '', name: '', category: '', description: '', price_amount: '0.00', currency: 'PKR', track_inventory: false, stock_quantity: null, low_stock_threshold: 0, active: true, modifiers: [], allergen_notes: '', variants: [], preparation_minutes: null };
@@ -13,7 +14,8 @@ const initial: FormData = { sku: '', name: '', category: '', description: '', pr
 export default function ProductsIndex() {
     const { products, isRestaurant } = usePage<Props>().props;
     const { data, setData, post, put, processing, errors, reset } = useForm<FormData>(initial);
-    const [editingId, setEditingId] = useState<string | null>(null);\n    const [stockForms, setStockForms] = useState<Record<string, { variant_id: string; quantity_delta: string; reason: string }>>({});
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [stockForms, setStockForms] = useState<Record<string, { variant_id: string; quantity_delta: string; reason: string }>>({});
     function submit(event: FormEvent) {
         event.preventDefault();
         const options = { onSuccess: () => { reset(); setEditingId(null); } };
