@@ -54,11 +54,38 @@ class BusinessDataGovernanceController extends Controller
         ]);
         $tenantId = app(TenantContext::class)->id();
         $table = self::RECORD_TABLES[$validated['record_type']];
-        if (! DB::table($table)->where('tenant_id', $tenantId)->where('id', $validated['record_id'])->exists()) {
-            throw ValidationException::withMessages(['record_id' => 'The selected record was not found in this workspace.']);
-        }
 
-        DB::transaction(function () use ($validated, $tenantId, $request): void {
+        DB::transaction(function () use ($validated, $tenantId, $request, $table): void {
+            $record = DB::table($table)
+                ->where('tenant_id', $tenantId)
+                ->where('id', $validated['record_id'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $record) {
+                throw ValidationException::withMessages(['record_id' => 'The selected record was not found in this workspace.']);
+            }
+
+            $customerId = match ($validated['record_type']) {
+                'customer' => $record->id,
+                'conversation' => $record->customer_id,
+                'message' => DB::table('conversations')->where('tenant_id', $tenantId)->where('id', $record->conversation_id)->lockForUpdate()->value('customer_id'),
+                'order', 'appointment' => $record->customer_id,
+                default => null,
+            };
+
+            if ($customerId !== null) {
+                $customer = DB::table('customers')
+                    ->where('tenant_id', $tenantId)
+                    ->where('id', $customerId)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                    throw ValidationException::withMessages(['record_id' => 'A legal hold cannot be added to customer data that has already been anonymized.']);
+                }
+            }
+
             $hold = DataRetentionHold::query()->create([
                 'record_type' => $validated['record_type'], 'record_id' => $validated['record_id'],
                 'reason' => trim($validated['reason']), 'placed_by_user_id' => $request->user()->id,
@@ -124,18 +151,24 @@ class BusinessDataGovernanceController extends Controller
 
     public function cancelDeletionRequest(Request $request, string $requestId): RedirectResponse
     {
-        $deletion = CustomerDeletionRequest::query()->whereKey($requestId)->firstOrFail();
-        if (! in_array($deletion->status, ['scheduled', 'on_hold'], true)) return back()->with('success', 'This deletion request can no longer be cancelled.');
+        $cancelled = DB::transaction(function () use ($requestId, $request): bool {
+            $deletion = CustomerDeletionRequest::query()->whereKey($requestId)->lockForUpdate()->firstOrFail();
 
-        DB::transaction(function () use ($deletion, $request): void {
+            if (! in_array($deletion->status, ['scheduled', 'on_hold'], true)) {
+                return false;
+            }
+
             $deletion->forceFill(['status' => 'cancelled', 'cancelled_at' => now()])->save();
             AuditEvent::query()->create([
                 'tenant_id' => $deletion->tenant_id, 'actor_user_id' => $request->user()->id,
                 'event' => 'customer_data.deletion_cancelled', 'subject_type' => 'customer', 'subject_id' => $deletion->customer_id,
                 'metadata' => ['request_id' => $deletion->id], 'created_at' => now(),
             ]);
+
+            return true;
         });
-        return back()->with('success', 'Customer deletion request cancelled.');
+
+        return back()->with('success', $cancelled ? 'Customer deletion request cancelled.' : 'This deletion request can no longer be cancelled.');
     }
 
     private function notifyAdmins(string $tenantId, string $title, string $message, string $url): void
