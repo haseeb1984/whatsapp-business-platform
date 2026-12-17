@@ -19,6 +19,7 @@ class BusinessProfileController extends Controller
             'profile' => BusinessProfile::query()->first(),
             'businessType' => app(TenantContext::class)->tenant()->business_type,
             'deliveryZones' => app(TenantContext::class)->tenant()->settings['delivery_zones'] ?? [],
+            'retentionPolicy' => array_merge(['messages_days' => 365, 'webhook_payload_days' => 30, 'audit_days' => 2555], app(TenantContext::class)->tenant()->settings['retention_policy'] ?? []),
             'timezones' => timezone_identifiers_list(),
         ]);
     }
@@ -42,6 +43,10 @@ class BusinessProfileController extends Controller
             'delivery_zones.*.fee_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
             'delivery_zones.*.minimum_order_amount' => ['required', 'numeric', 'min:0', 'max:9999999999.99', 'decimal:0,2'],
             'delivery_zones.*.active' => ['required', 'boolean'],
+            'retention_policy' => ['required', 'array'],
+            'retention_policy.messages_days' => ['required', 'integer', 'min:30', 'max:2555'],
+            'retention_policy.webhook_payload_days' => ['required', 'integer', 'min:7', 'max:90'],
+            'retention_policy.audit_days' => ['required', 'integer', 'min:365', 'max:3650'],
         ]);
 
         DB::transaction(function () use ($validated): void {
@@ -55,6 +60,11 @@ class BusinessProfileController extends Controller
 
             $tenant = app(TenantContext::class)->tenant();
             $settings = $tenant->settings ?? [];
+            $settings['retention_policy'] = [
+                'messages_days' => (int) $validated['retention_policy']['messages_days'],
+                'webhook_payload_days' => (int) $validated['retention_policy']['webhook_payload_days'],
+                'audit_days' => (int) $validated['retention_policy']['audit_days'],
+            ];
             if (in_array($validated['business_type'], ['retail', 'restaurant'], true)) {
                 $settings['delivery_zones'] = collect($validated['delivery_zones'] ?? [])
                     ->map(fn (array $zone): array => [
