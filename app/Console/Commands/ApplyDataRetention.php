@@ -18,10 +18,6 @@ class ApplyDataRetention extends Command
         $totals = ['messages' => 0, 'webhooks' => 0, 'audit' => 0];
 
         $applyForTenant = function (Tenant $tenant) use (&$totals): void {
-            if ($tenant->is_internal) {
-                return;
-            }
-
             $policy = array_merge([
                 'messages_days' => 365,
                 'webhook_payload_days' => 30,
