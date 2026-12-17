@@ -89,4 +89,21 @@ class RegistrationVerificationCheckoutTest extends TestCase
             ->get('/dashboard')
             ->assertRedirect(route('verification.notice'));
     }
+
+    public function test_public_registration_rejects_clinic_until_privacy_and_safety_review_is_complete(): void
+    {
+        $this->post('/register', [
+            'name' => 'Clinic Owner',
+            'email' => 'clinic-owner@example.test',
+            'business_name' => 'Restricted Clinic',
+            'business_type' => 'clinic',
+            'timezone' => 'Asia/Karachi',
+            'password' => 'StrongPassword123',
+            'password_confirmation' => 'StrongPassword123',
+        ])->assertSessionHasErrors('business_type');
+
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('tenants', 0);
+    }
+
 }
