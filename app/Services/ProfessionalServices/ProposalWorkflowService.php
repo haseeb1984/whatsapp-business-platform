@@ -6,7 +6,6 @@ use App\Models\ProfessionalServiceLead;
 use App\Models\ProfessionalServiceProposal;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
-use InvalidArgumentException;
 
 class ProposalWorkflowService
 {
@@ -85,6 +84,7 @@ class ProposalWorkflowService
         return DB::transaction(function () use ($proposal, $userId): ProfessionalServiceProposal {
             $locked = $this->lockProposal($proposal);
             $this->requireStatus($locked, 'draft');
+            $this->ensureLeadIsOpen($locked);
             $locked->forceFill([
                 'status' => 'approved',
                 'approved_by_user_id' => $userId,
@@ -100,6 +100,7 @@ class ProposalWorkflowService
         return DB::transaction(function () use ($proposal): ProfessionalServiceProposal {
             $locked = $this->lockProposal($proposal);
             $this->requireStatus($locked, 'approved');
+            $this->ensureLeadIsOpen($locked);
             if ($locked->valid_until !== null && $locked->valid_until->isPast()) {
                 throw ValidationException::withMessages(['proposal' => 'An expired proposal cannot be sent.']);
             }
@@ -138,6 +139,7 @@ class ProposalWorkflowService
         return DB::transaction(function () use ($proposal, $decision): ProfessionalServiceProposal {
             $locked = $this->lockProposal($proposal);
             $this->requireStatus($locked, 'sent');
+            $this->ensureLeadIsOpen($locked);
             if ($locked->valid_until !== null && $locked->valid_until->isPast()) {
                 $locked->forceFill(['status' => 'expired'])->save();
                 $lead = $locked->lead()->lockForUpdate()->firstOrFail();
@@ -167,6 +169,14 @@ class ProposalWorkflowService
     private function lockProposal(ProfessionalServiceProposal $proposal): ProfessionalServiceProposal
     {
         return ProfessionalServiceProposal::query()->lockForUpdate()->findOrFail($proposal->id);
+    }
+
+    private function ensureLeadIsOpen(ProfessionalServiceProposal $proposal): void
+    {
+        $lead = $proposal->lead()->lockForUpdate()->firstOrFail();
+        if (in_array($lead->status, ['converted', 'lost'], true)) {
+            throw ValidationException::withMessages(['lead' => 'This lead is closed and its proposal cannot progress.']);
+        }
     }
 
     private function requireStatus(ProfessionalServiceProposal $proposal, string $status): void
