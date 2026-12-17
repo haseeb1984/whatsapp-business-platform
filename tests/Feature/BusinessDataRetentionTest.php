@@ -119,7 +119,7 @@ class BusinessDataRetentionTest extends TestCase
 
     private function createConversationData(Tenant $tenant, string $waId, string $body, int $ageDays = 0): void
     {
-        TenantContext::runForTenant($tenant->id, function () use ($waId, $body): void {
+        TenantContext::runForTenant($tenant->id, function () use ($waId, $body, $ageDays): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => $waId, 'display_name' => 'Export Customer']);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
