@@ -819,6 +819,70 @@ class OrderManagementTest extends TestCase
         $this->assertDatabaseCount('inventory_movements', 2);
     }
 
+
+    public function test_staff_can_change_preparation_order_quantities_with_atomic_stock_and_total_updates(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-post-placement-edit@example.test');
+        [$product, $order, $item] = TenantContext::runForTenant($tenant->id, function () {
+            $product = Product::query()->create([
+                'name' => 'Editable stock item', 'price_amount' => '100.00', 'currency' => 'PKR',
+                'track_inventory' => true, 'stock_quantity' => 8, 'low_stock_threshold' => 0, 'active' => true,
+            ]);
+            $order = Order::query()->create([
+                'order_number' => 'ORD-EDIT-001', 'status' => 'pending',
+                'subtotal_amount' => '200.00', 'shipping_amount' => '50.00',
+                'total_amount' => '250.00', 'currency' => 'PKR',
+            ]);
+            $item = OrderItem::query()->create([
+                'order_id' => $order->id, 'product_id' => $product->id, 'product_name' => $product->name,
+                'quantity' => 2, 'unit_price' => '100.00', 'base_unit_price' => '100.00',
+                'line_total' => '200.00', 'inventory_deducted' => true,
+            ]);
+            return [$product, $order, $item];
+        });
+
+        Notification::fake();
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $url = '/business/orders/'.$order->id.'/items';
+
+        $this->patch($url, [
+            'items' => [['id' => $item->id, 'quantity' => 4]],
+            'reason' => 'Customer requested two additional units',
+        ])->assertRedirect();
+
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 6]);
+        $this->assertDatabaseHas('order_items', ['id' => $item->id, 'quantity' => 4, 'line_total' => '400.00']);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'subtotal_amount' => '400.00', 'total_amount' => '450.00']);
+        $this->assertDatabaseHas('inventory_movements', [
+            'tenant_id' => $tenant->id, 'order_item_id' => $item->id,
+            'movement_type' => 'order_change_adjustment', 'quantity_delta' => -2,
+            'stock_before' => 8, 'stock_after' => 6,
+        ]);
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id, 'event' => 'order.items_updated', 'subject_id' => $order->id,
+        ]);
+
+        $this->patch($url, [
+            'items' => [['id' => $item->id, 'quantity' => 1]],
+            'reason' => 'Customer reduced the requested quantity',
+        ])->assertRedirect();
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 9]);
+        $this->assertDatabaseHas('inventory_movements', [
+            'tenant_id' => $tenant->id, 'order_item_id' => $item->id,
+            'movement_type' => 'order_change_adjustment', 'quantity_delta' => 3,
+            'stock_before' => 6, 'stock_after' => 9,
+        ]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'subtotal_amount' => '100.00', 'total_amount' => '150.00']);
+
+        TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->forceFill(['status' => 'processing'])->save());
+        $this->patch($url, [
+            'items' => [['id' => $item->id, 'quantity' => 2]],
+            'reason' => 'Attempt to edit after preparation started',
+        ])->assertSessionHasErrors('items');
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 9]);
+        $this->assertDatabaseCount('inventory_movements', 2);
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create(['name' => 'Order User', 'email' => $email, 'password' => 'StrongPassword123']);

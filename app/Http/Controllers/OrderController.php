@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuditEvent;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\InventoryMovement;
@@ -79,6 +80,144 @@ class OrderController extends Controller
                     ])->all(),
                 ])->all(),
         ]);
+    }
+
+
+    public function updateItems(Request $request, Order $order): RedirectResponse
+    {
+        $validated = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.id' => ['required', 'uuid', 'distinct'],
+            'items.*.quantity' => ['required', 'integer', 'min:0', 'max:100000000'],
+            'reason' => ['required', 'string', 'min:3', 'max:500'],
+        ]);
+
+        $updatedOrder = DB::transaction(function () use ($order, $validated, $request): Order {
+            $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+            if (! in_array($lockedOrder->status, ['pending', 'confirmed'], true)) {
+                throw ValidationException::withMessages([
+                    'items' => 'Order items can only be changed while the order is pending or confirmed and before preparation starts.',
+                ]);
+            }
+
+            $requested = collect($validated['items'])->keyBy('id');
+            $existingIds = $lockedOrder->items->pluck('id')->sort()->values();
+            $requestedIds = $requested->keys()->sort()->values();
+            if ($existingIds->all() !== $requestedIds->all()) {
+                throw ValidationException::withMessages([
+                    'items' => 'Submit the complete current order item list. New products must be added through a new customer order.',
+                ]);
+            }
+
+            $beforeTotal = (string) $lockedOrder->total_amount;
+            $beforeSubtotal = (string) $lockedOrder->subtotal_amount;
+            $changes = [];
+            foreach ($lockedOrder->items as $item) {
+                $oldQuantity = (int) $item->quantity;
+                $newQuantity = (int) $requested->get($item->id)['quantity'];
+                if ($oldQuantity === $newQuantity) {
+                    continue;
+                }
+
+                $delta = $newQuantity - $oldQuantity;
+                if ($delta !== 0 && $item->inventory_deducted) {
+                    $product = Product::query()->lockForUpdate()->find($item->product_id);
+                    if (! $product) {
+                        throw ValidationException::withMessages([
+                            'items' => 'Inventory for '.$item->product_name.' can no longer be adjusted. Review this order manually.',
+                        ]);
+                    }
+
+                    $variantSnapshot = $item->variant_snapshot ?? [];
+                    $variantId = ! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false)
+                        ? (string) $variantSnapshot['id']
+                        : null;
+
+                    if ($variantId !== null) {
+                        $variants = collect($product->variants ?? []);
+                        $index = $variants->search(fn (array $variant): bool => (string) ($variant['id'] ?? '') === $variantId);
+                        if ($index === false) {
+                            throw ValidationException::withMessages(['items' => 'The selected stock variant for '.$item->product_name.' no longer exists.']);
+                        }
+                        $rows = $variants->values()->all();
+                        $before = (int) ($rows[$index]['stock_quantity'] ?? 0);
+                        $after = $before - $delta;
+                        if ($after < 0 || $after > 100000000) {
+                            throw ValidationException::withMessages(['items' => 'Insufficient or invalid stock for '.$item->product_name.'.']);
+                        }
+                        $rows[$index]['stock_quantity'] = $after;
+                        $product->forceFill(['variants' => $rows])->save();
+                    } else {
+                        if (! $product->track_inventory) {
+                            throw ValidationException::withMessages(['items' => 'Inventory tracking changed for '.$item->product_name.'. Review this order manually.']);
+                        }
+                        $before = (int) ($product->stock_quantity ?? 0);
+                        $after = $before - $delta;
+                        if ($after < 0 || $after > 100000000) {
+                            throw ValidationException::withMessages(['items' => 'Insufficient or invalid stock for '.$item->product_name.'.']);
+                        }
+                        $product->forceFill(['stock_quantity' => $after])->save();
+                    }
+
+                    InventoryMovement::query()->create([
+                        'product_id' => $product->id,
+                        'order_id' => $lockedOrder->id,
+                        'order_item_id' => $item->id,
+                        'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                        'movement_type' => 'order_change_adjustment',
+                        'variant_id' => $variantId,
+                        'quantity_delta' => -$delta,
+                        'stock_before' => $before,
+                        'stock_after' => $after,
+                        'reason' => substr('Order quantity changed from '.$oldQuantity.' to '.$newQuantity.'. '.trim($validated['reason']), 0, 500),
+                    ]);
+                }
+
+                $lineTotal = number_format((float) $item->unit_price * $newQuantity, 2, '.', '');
+                $item->forceFill(['quantity' => $newQuantity, 'line_total' => $lineTotal])->save();
+                $changes[] = [
+                    'order_item_id' => $item->id,
+                    'product_name' => $item->product_name,
+                    'quantity_before' => $oldQuantity,
+                    'quantity_after' => $newQuantity,
+                    'unit_price' => (string) $item->unit_price,
+                    'line_total_after' => $lineTotal,
+                ];
+            }
+
+            if ($changes === []) {
+                throw ValidationException::withMessages(['items' => 'No order item quantities were changed.']);
+            }
+
+            $subtotal = number_format((float) $lockedOrder->items()->sum('line_total'), 2, '.', '');
+            $total = number_format((float) $subtotal + (float) $lockedOrder->shipping_amount, 2, '.', '');
+            $lockedOrder->forceFill(['subtotal_amount' => $subtotal, 'total_amount' => $total])->save();
+
+            AuditEvent::query()->create([
+                'tenant_id' => app(TenantContext::class)->id(),
+                'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                'event' => 'order.items_updated',
+                'subject_type' => Order::class,
+                'subject_id' => $lockedOrder->id,
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                'metadata' => [
+                    'reason' => trim($validated['reason']),
+                    'items' => $changes,
+                    'subtotal_before' => $beforeSubtotal,
+                    'subtotal_after' => $subtotal,
+                    'total_before' => $beforeTotal,
+                    'total_after' => $total,
+                ],
+                'created_at' => now(),
+            ]);
+
+            return $lockedOrder->fresh(['items']);
+        });
+
+        app(OrderActivityNotificationService::class)->notifyBusinessTeam($updatedOrder, 'updated');
+
+        return back()->with('success', 'Order quantities, totals, and inventory have been updated. Contact the customer to confirm the revised order.');
     }
 
     public function updateDeliveryFee(Request $request, Order $order): RedirectResponse
