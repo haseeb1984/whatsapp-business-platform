@@ -759,3 +759,18 @@ Schedule::command('orders:reconcile-stale-status-notifications')
     ->everyMinute()
     ->withoutOverlapping();
 
+
+Artisan::command('platform:send-operational-alerts', function (): int {
+    $service = app(\\App\\Services\\Platform\\PlatformOperationalAlertService::class);
+    $alerts = $service->evaluate();
+    $queued = $service->dispatchEmails($alerts);
+
+    $this->info('Evaluated '.count($alerts).' active operational alert(s); queued '.$queued.' email notification(s).');
+
+    return self::SUCCESS;
+})->purpose('Evaluate platform health thresholds and queue deduplicated operational alert emails');
+
+Schedule::command('platform:send-operational-alerts')
+    ->everyMinute()
+    ->withoutOverlapping();
+

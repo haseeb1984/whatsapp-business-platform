@@ -76,6 +76,39 @@ class PlatformOperationalAlertEmailTest extends TestCase
         Notification::assertNothingSent();
     }
 
+
+    public function test_scheduled_alert_command_queues_alerts_without_a_dashboard_visit(): void
+    {
+        config([
+            'services.groq.alerts.emails' => ['ops@example.test'],
+            'services.groq.alerts.email_cooldown_minutes' => 30,
+            'services.groq.alerts.failed_jobs_24h' => 2,
+        ]);
+        Cache::flush();
+        Notification::fake();
+
+        foreach (range(1, 2) as $index) {
+            DB::table('failed_jobs')->insert([
+                'uuid' => (string) Str::uuid(),
+                'connection' => 'database',
+                'queue' => 'default',
+                'payload' => '{}',
+                'exception' => 'Test failure',
+                'failed_at' => now()->subMinutes($index),
+            ]);
+        }
+
+        Artisan::call('platform:send-operational-alerts');
+
+        Notification::assertSentOnDemand(
+            PlatformOperationalAlertNotification::class,
+            fn ($notification, $channels, $notifiable): bool =>
+                $notifiable->routes['mail'] === 'ops@example.test'
+                && $notification->code === 'failed_jobs_high'
+        );
+        Notification::assertSentOnDemandTimes(PlatformOperationalAlertNotification::class, 1);
+    }
+
     private function user(string $email): User
     {
         $user = User::query()->create([
