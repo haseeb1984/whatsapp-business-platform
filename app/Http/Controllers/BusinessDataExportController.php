@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Conversation;
+use App\Models\Customer;
+use App\Models\Message;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class BusinessDataExportController extends Controller
+{
+    public function __invoke(Request $request): StreamedResponse
+    {
+        $format = $request->validate(['format' => ['nullable', 'in:json,csv']])['format'] ?? 'json';
+        $tenantId = app(TenantContext::class)->id();
+        $filename = 'business-data-'.$tenantId.'-'.now()->format('Ymd-His').'.'.($format === 'csv' ? 'csv' : 'json');
+
+        return response()->streamDownload(function () use ($format, $tenantId): void {
+            if ($format === 'csv') {
+                $out = fopen('php://output', 'w');
+                fputcsv($out, ['record_type', 'record_id', 'customer_id', 'conversation_id', 'created_at', 'direction', 'message_type', 'body', 'delivery_status', 'customer_name', 'whatsapp_wa_id']);
+                Customer::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($customers) use ($out): void {
+                    foreach ($customers as $customer) {
+                        fputcsv($out, ['customer', $customer->id, $customer->id, '', $customer->created_at?->toIso8601String(), '', '', '', '', $customer->display_name, $customer->whatsapp_wa_id]);
+                    }
+                });
+                Message::query()->with(['conversation.customer'])->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($messages) use ($out): void {
+                    foreach ($messages as $message) {
+                        fputcsv($out, ['message', $message->id, $message->conversation?->customer?->id, $message->conversation_id, $message->created_at?->toIso8601String(), $message->direction, $message->message_type, $message->body, $message->delivery_status, $message->conversation?->customer?->display_name, $message->conversation?->customer?->whatsapp_wa_id]);
+                    }
+                });
+                fclose($out);
+                return;
+            }
+
+            $stream = fopen('php://output', 'w');
+            fwrite($stream, "{\"exported_at\":".json_encode(now()->toIso8601String()).",\"customers\":[");
+            $first = true;
+            Customer::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($customers) use ($stream, &$first): void {
+                foreach ($customers as $customer) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode($customer->only(['id', 'display_name', 'whatsapp_wa_id', 'profile_metadata', 'created_at', 'updated_at']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"conversations\":[");
+            $first = true;
+            Conversation::query()->with('customer:id,display_name,whatsapp_wa_id')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($conversations) use ($stream, &$first): void {
+                foreach ($conversations as $conversation) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode([
+                        'id' => $conversation->id,
+                        'customer_id' => $conversation->customer_id,
+                        'customer' => $conversation->customer?->only(['id', 'display_name', 'whatsapp_wa_id']),
+                        'status' => $conversation->status,
+                        'automation_state' => $conversation->automation_state,
+                        'last_message_at' => $conversation->last_message_at?->toIso8601String(),
+                        'created_at' => $conversation->created_at?->toIso8601String(),
+                    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"messages\":[");
+            $first = true;
+            Message::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($messages) use ($stream, &$first): void {
+                foreach ($messages as $message) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode($message->only(['id', 'conversation_id', 'direction', 'message_type', 'body', 'provider_message_id', 'delivery_status', 'metadata', 'sent_at', 'created_at']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "]}");
+            fclose($stream);
+        }, $filename, ['Content-Type' => $format === 'csv' ? 'text/csv; charset=UTF-8' : 'application/json']);
+    }
+}
