@@ -233,9 +233,11 @@ class BusinessDataRetentionTest extends TestCase
         });
 
         $this->delete('/business/data-governance/holds/'.$holdId)->assertRedirect();
+        $this->delete('/business/data-governance/holds/'.$holdId)->assertRedirect();
         TenantContext::runForTenant($tenant->id, function () use ($holdId): void {
             $this->assertNotNull(DataRetentionHold::query()->findOrFail($holdId)->released_at);
         });
+        $this->assertSame(1, DB::table('audit_events')->where('event', 'data_retention.hold_released')->where('subject_id', $holdId)->count());
 
         $this->post('/business/data-governance/holds', [
             'record_type' => 'customer',
