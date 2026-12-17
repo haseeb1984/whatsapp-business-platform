@@ -25,7 +25,11 @@ class ProposalWorkflowService
 
             $currency = $attributes['currency'] ?? null;
             $items = $attributes['line_items'] ?? null;
-            if (! is_string($currency) || preg_match('/^[A-Z]{3}$/', $currency) !== 1
+            $title = $attributes['title'] ?? null;
+            $scope = $attributes['scope_summary'] ?? null;
+            if (! is_string($title) || trim($title) === '' || mb_strlen(trim($title)) > 180
+                || ! is_string($scope) || trim($scope) === '' || mb_strlen(trim($scope)) > 10000
+                || ! is_string($currency) || preg_match('/^[A-Z]{3}$/', $currency) !== 1
                 || ! is_array($items) || count($items) < 1 || count($items) > 50) {
                 throw ValidationException::withMessages(['proposal' => 'A valid currency and between 1 and 50 line items are required.']);
             }
@@ -63,8 +67,8 @@ class ProposalWorkflowService
             return $lockedLead->proposals()->create([
                 'revision' => $revision,
                 'created_by_user_id' => $userId,
-                'title' => trim((string) ($attributes['title'] ?? '')),
-                'scope_summary' => trim((string) ($attributes['scope_summary'] ?? '')),
+                'title' => trim($title),
+                'scope_summary' => trim($scope),
                 'line_items' => $snapshot,
                 'subtotal_amount' => $this->fromCents($subtotal),
                 'tax_amount' => $this->fromCents($tax),
@@ -136,6 +140,10 @@ class ProposalWorkflowService
             $this->requireStatus($locked, 'sent');
             if ($locked->valid_until !== null && $locked->valid_until->isPast()) {
                 $locked->forceFill(['status' => 'expired'])->save();
+                $lead = $locked->lead()->lockForUpdate()->firstOrFail();
+                if (! $lead->proposals()->where('status', 'sent')->exists()) {
+                    $lead->forceFill(['status' => 'qualified'])->save();
+                }
                 return $locked->refresh();
             }
 
