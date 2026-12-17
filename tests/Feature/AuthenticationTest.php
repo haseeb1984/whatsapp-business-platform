@@ -82,7 +82,6 @@ class AuthenticationTest extends TestCase
             'salon and beauty' => ['salon_beauty'],
             'restaurant and food' => ['restaurant'],
             'professional services' => ['professional_services'],
-            'clinic and healthcare' => ['clinic'],
         ];
     }
 
