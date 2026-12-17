@@ -160,6 +160,8 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
         Route::get('/business/data-governance', [BusinessDataGovernanceController::class, 'index'])->name('business.data-governance.index');
         Route::post('/business/data-governance/holds', [BusinessDataGovernanceController::class, 'storeHold'])->middleware('throttle:20,1')->name('business.data-governance.holds.store');
         Route::delete('/business/data-governance/holds/{holdId}', [BusinessDataGovernanceController::class, 'releaseHold'])->middleware('throttle:20,1')->name('business.data-governance.holds.release');
+        Route::post('/business/data-governance/deletion-requests', [BusinessDataGovernanceController::class, 'storeDeletionRequest'])->middleware('throttle:10,60')->name('business.data-governance.deletions.store');
+        Route::delete('/business/data-governance/deletion-requests/{requestId}', [BusinessDataGovernanceController::class, 'cancelDeletionRequest'])->middleware('throttle:10,60')->name('business.data-governance.deletions.cancel');
         Route::put('/business/profile', [BusinessProfileController::class, 'update'])->name('business.profile.update');
         Route::get('/business/hours', [BusinessHoursController::class, 'edit'])->name('business.hours.edit');
         Route::put('/business/hours', [BusinessHoursController::class, 'update'])->name('business.hours.update');

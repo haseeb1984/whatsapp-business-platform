@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withSchedule(function (Schedule $schedule): void {
         $schedule->command('restaurant-reservations:reconcile-stale-processing')->everyMinute()->withoutOverlapping();
         $schedule->command('data-retention:apply')->dailyAt('03:10')->withoutOverlapping();
+        $schedule->command('customer-deletions:process')->dailyAt('03:25')->withoutOverlapping();
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
