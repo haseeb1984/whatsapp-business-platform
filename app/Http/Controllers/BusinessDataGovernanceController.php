@@ -130,10 +130,12 @@ class BusinessDataGovernanceController extends Controller
 
     public function releaseHold(Request $request, string $holdId): RedirectResponse
     {
-        $hold = DataRetentionHold::query()->whereKey($holdId)->firstOrFail();
-        if ($hold->released_at !== null) return back()->with('success', 'Legal hold was already released.');
+        $released = DB::transaction(function () use ($holdId, $request): bool {
+            $hold = DataRetentionHold::query()->whereKey($holdId)->lockForUpdate()->firstOrFail();
+            if ($hold->released_at !== null) {
+                return false;
+            }
 
-        DB::transaction(function () use ($hold, $request): void {
             $hold->forceFill(['released_at' => now(), 'released_by_user_id' => $request->user()->id])->save();
             AuditEvent::query()->create([
                 'tenant_id' => $hold->tenant_id, 'actor_user_id' => $request->user()->id,
@@ -141,9 +143,11 @@ class BusinessDataGovernanceController extends Controller
                 'subject_id' => $hold->id, 'metadata' => ['record_type' => $hold->record_type, 'record_id' => $hold->record_id],
                 'created_at' => now(),
             ]);
+
+            return true;
         });
 
-        return back()->with('success', 'Legal hold released.');
+        return back()->with('success', $released ? 'Legal hold released.' : 'Legal hold was already released.');
     }
 
     public function storeDeletionRequest(Request $request): RedirectResponse
