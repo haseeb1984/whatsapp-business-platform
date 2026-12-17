@@ -1011,6 +1011,8 @@ class CommerceConversationHandler
                     }
 
                     $variantRows[$index]['stock_quantity'] = $after;
+                    // Carry planned changes forward when multiple order lines reference the same product.
+                    $product->setAttribute('variants', $variantRows);
                     $restorePlan[] = [
                         'item' => $item,
                         'product' => $product,
@@ -1027,6 +1029,7 @@ class CommerceConversationHandler
                         break;
                     }
 
+                    $product->setAttribute('stock_quantity', $after);
                     $restorePlan[] = [
                         'item' => $item,
                         'product' => $product,
