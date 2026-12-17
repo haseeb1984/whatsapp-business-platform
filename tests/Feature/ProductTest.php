@@ -77,7 +77,7 @@ class ProductTest extends TestCase
         ]);
 
         $this->delete('/business/products/'.$product->id)->assertRedirect();
-        $this->assertDatabaseMissing('products', ['id' => $product->id]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'active' => false]);
     }
 
     public function test_business_admin_can_manage_priced_product_modifiers_with_validation(): void
