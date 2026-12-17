@@ -19,7 +19,7 @@ class Product extends Model
 
     public function inventoryMovements(): HasMany
     {
-        return $this->hasMany(InventoryMovement::class)->latest();
+        return $this->hasMany(InventoryMovement::class)->latest()->limit(10);
     }
 
     protected function casts(): array
