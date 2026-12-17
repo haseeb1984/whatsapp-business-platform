@@ -113,6 +113,9 @@ class BusinessDataRetentionTest extends TestCase
         $response->assertHeader('content-disposition');
         $body = $response->streamedContent();
         $this->assertStringContainsString('Visible export message', $body);
+        $this->assertStringContainsString('"orders"', $body);
+        $this->assertStringContainsString('"invoices"', $body);
+        $this->assertStringContainsString('"appointments"', $body);
         $this->assertStringNotContainsString('Other tenant secret', $body);
         $this->assertStringNotContainsString('eyJpdiI6', $body);
     }
