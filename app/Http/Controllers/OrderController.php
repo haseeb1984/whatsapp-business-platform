@@ -354,7 +354,7 @@ class OrderController extends Controller
             }
 
             if ($validated['status'] === 'cancelled' && $lockedOrder->stock_released_at === null) {
-                $inventoryProblem = app(\\App\\Services\\Commerce\\OrderInventoryRestorationService::class)
+                $inventoryProblem = app(\App\Services\Commerce\OrderInventoryRestorationService::class)
                     ->restoreForCancellation($lockedOrder, 'Stock released after business order cancellation.');
 
                 if ($inventoryProblem !== null) {
