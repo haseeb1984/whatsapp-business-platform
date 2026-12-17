@@ -101,7 +101,34 @@ class ProductController extends Controller
                 throw ValidationException::withMessages(["variants.{$index}.stock_quantity" => 'Use the stock adjustment control so every inventory change is recorded.']);
             }
         }
-        $product->fill($validated)->save();
+        $wasTrackingProduct = (bool) $product->track_inventory;
+        $previousVariants = collect($product->variants ?? [])->keyBy('id');
+        DB::transaction(function () use ($request, $product, $validated, $wasTrackingProduct, $previousVariants): void {
+            $product->fill($validated)->save();
+            if (! $wasTrackingProduct && $product->track_inventory && (int) $product->stock_quantity > 0) {
+                InventoryMovement::query()->create([
+                    'product_id' => $product->id, 'movement_type' => 'opening_balance',
+                    'quantity_delta' => (int) $product->stock_quantity, 'stock_before' => 0,
+                    'stock_after' => (int) $product->stock_quantity, 'reason' => 'Opening stock recorded when inventory tracking was enabled.',
+                    'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                ]);
+            }
+            foreach ($product->variants ?? [] as $variant) {
+                $previous = $previousVariants->get($variant['id'] ?? '');
+                if ((bool) ($variant['track_inventory'] ?? false)
+                    && ! (bool) ($previous['track_inventory'] ?? false)
+                    && (int) ($variant['stock_quantity'] ?? 0) > 0) {
+                    InventoryMovement::query()->create([
+                        'product_id' => $product->id, 'movement_type' => 'opening_balance',
+                        'variant_id' => (string) $variant['id'],
+                        'quantity_delta' => (int) $variant['stock_quantity'],
+                        'stock_before' => 0, 'stock_after' => (int) $variant['stock_quantity'],
+                        'reason' => 'Opening variant stock recorded when inventory tracking was enabled.',
+                        'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                    ]);
+                }
+            }
+        });
         return back()->with('success', 'Product updated.');
     }
 
