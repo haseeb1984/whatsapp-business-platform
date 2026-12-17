@@ -1,14 +1,14 @@
 <?php
 
-namespace App\Console\Commands;
+namespace App\\Console\\Commands;
 
-use App\Models\AuditEvent;
-use App\Models\Tenant;
-use App\Models\User;
-use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Crypt;
-use Illuminate\Support\Str;
+use App\\Models\\AuditEvent;
+use App\\Models\\Tenant;
+use App\\Models\\User;
+use Illuminate\\Console\\Command;
+use Illuminate\\Support\\Facades\\DB;
+use Illuminate\\Support\\Facades\\Crypt;
+use Illuminate\\Support\\Str;
 
 class ProcessCustomerDeletionRequests extends Command
 {
@@ -30,9 +30,18 @@ class ProcessCustomerDeletionRequests extends Command
             ->orderBy('id')
             ->chunkById(100, function ($requests) use (&$notified): void {
                 foreach ($requests as $request) {
-                    DB::table('customer_deletion_requests')->where('id', $request->id)->update(['advance_notified_at' => now(), 'updated_at' => now()]);
-                    $this->notifyAdmins($request->tenant_id, 'Customer data deletion in 7 days', 'A customer data deletion request is scheduled in 7 days. Export required records before the scheduled date.', '/business/data-governance');
-                    $notified++;
+                    $claimed = DB::table('customer_deletion_requests')
+                        ->where('id', $request->id)
+                        ->where('status', 'scheduled')
+                        ->whereNull('advance_notified_at')
+                        ->where('scheduled_for', '>', now())
+                        ->where('scheduled_for', '<=', now()->addDays(7))
+                        ->update(['advance_notified_at' => now(), 'updated_at' => now()]);
+
+                    if ($claimed === 1) {
+                        $this->notifyAdmins($request->tenant_id, 'Customer data deletion in 7 days', 'A customer data deletion request is scheduled in 7 days. Export required records before the scheduled date.', '/business/data-governance');
+                        $notified++;
+                    }
                 }
             });
 
@@ -41,51 +50,68 @@ class ProcessCustomerDeletionRequests extends Command
             ->where('scheduled_for', '<=', now())
             ->orderBy('id')
             ->chunkById(100, function ($requests) use (&$held, &$completed): void {
-                foreach ($requests as $request) {
-                    $conversationIds = DB::table('conversations')
-                        ->select('id')
-                        ->where('tenant_id', $request->tenant_id)
-                        ->where('customer_id', $request->customer_id);
-                    $orderIds = DB::table('orders')
-                        ->select('id')
-                        ->where('tenant_id', $request->tenant_id)
-                        ->where('customer_id', $request->customer_id);
-                    $appointmentIds = DB::table('appointments')
-                        ->select('id')
-                        ->where('tenant_id', $request->tenant_id)
-                        ->where('customer_id', $request->customer_id);
-                    $messageIds = DB::table('messages')
-                        ->select('id')
-                        ->where('tenant_id', $request->tenant_id)
-                        ->whereIn('conversation_id', clone $conversationIds);
+                foreach ($requests as $candidate) {
+                    $outcome = DB::transaction(function () use ($candidate): string {
+                        $request = DB::table('customer_deletion_requests')
+                            ->where('id', $candidate->id)
+                            ->lockForUpdate()
+                            ->first();
 
-                    $hasHold = DB::table('data_retention_holds')
-                        ->where('tenant_id', $request->tenant_id)
-                        ->whereNull('released_at')
-                        ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-                        ->where(function ($query) use ($request, $conversationIds, $orderIds, $appointmentIds, $messageIds): void {
-                            $query->where(fn ($q) => $q->where('record_type', 'customer')->where('record_id', $request->customer_id))
-                                ->orWhere(fn ($q) => $q->where('record_type', 'conversation')->whereIn('record_id', clone $conversationIds))
-                                ->orWhere(fn ($q) => $q->where('record_type', 'message')->whereIn('record_id', clone $messageIds))
-                                ->orWhere(fn ($q) => $q->where('record_type', 'order')->whereIn('record_id', clone $orderIds))
-                                ->orWhere(fn ($q) => $q->where('record_type', 'appointment')->whereIn('record_id', clone $appointmentIds));
-                        })
-                        ->exists();
-
-                    if ($hasHold) {
-                        DB::table('customer_deletion_requests')->where('id', $request->id)->update(['status' => 'on_hold', 'hold_notified_at' => now(), 'updated_at' => now()]);
-                        if ($request->hold_notified_at === null) {
-                            $this->notifyAdmins($request->tenant_id, 'Customer deletion paused by legal hold', 'A legal hold prevents this scheduled customer data deletion. Release the hold before processing can continue.', '/business/data-governance');
+                        if (! $request || ! in_array($request->status, ['scheduled', 'on_hold'], true) || $request->scheduled_for > now()) {
+                            return 'skipped';
                         }
-                        $held++;
-                        continue;
-                    }
 
-                    DB::transaction(function () use ($request): void {
+                        // Serialize legal-hold placement and deletion on the same tenant-owned customer row.
+                        $customer = DB::table('customers')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->where('id', $request->customer_id)
+                            ->lockForUpdate()
+                            ->first();
+
+                        if (! $customer) {
+                            return 'skipped';
+                        }
+
                         $conversationIds = DB::table('conversations')
                             ->select('id')
                             ->where('tenant_id', $request->tenant_id)
                             ->where('customer_id', $request->customer_id);
+                        $orderIds = DB::table('orders')
+                            ->select('id')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->where('customer_id', $request->customer_id);
+                        $appointmentIds = DB::table('appointments')
+                            ->select('id')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->where('customer_id', $request->customer_id);
+                        $messageIds = DB::table('messages')
+                            ->select('messages.id')
+                            ->join('conversations', 'conversations.id', '=', 'messages.conversation_id')
+                            ->where('messages.tenant_id', $request->tenant_id)
+                            ->where('conversations.tenant_id', $request->tenant_id)
+                            ->where('conversations.customer_id', $request->customer_id);
+
+                        $hasHold = DB::table('data_retention_holds')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereNull('released_at')
+                            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                            ->where(function ($query) use ($request, $conversationIds, $orderIds, $appointmentIds, $messageIds): void {
+                                $query->where(fn ($q) => $q->where('record_type', 'customer')->where('record_id', $request->customer_id))
+                                    ->orWhere(fn ($q) => $q->where('record_type', 'conversation')->whereIn('record_id', clone $conversationIds))
+                                    ->orWhere(fn ($q) => $q->where('record_type', 'message')->whereIn('record_id', clone $messageIds))
+                                    ->orWhere(fn ($q) => $q->where('record_type', 'order')->whereIn('record_id', clone $orderIds))
+                                    ->orWhere(fn ($q) => $q->where('record_type', 'appointment')->whereIn('record_id', clone $appointmentIds));
+                            })
+                            ->exists();
+
+                        if ($hasHold) {
+                            $shouldNotify = $request->hold_notified_at === null;
+                            DB::table('customer_deletion_requests')
+                                ->where('id', $request->id)
+                                ->update(['status' => 'on_hold', 'hold_notified_at' => $request->hold_notified_at ?? now(), 'updated_at' => now()]);
+
+                            return $shouldNotify ? 'held_notify' : 'held';
+                        }
 
                         DB::table('messages')
                             ->where('tenant_id', $request->tenant_id)
@@ -112,7 +138,9 @@ class ProcessCustomerDeletionRequests extends Command
                                 'updated_at' => now(),
                             ]);
 
-                        DB::table('customer_deletion_requests')->where('id', $request->id)->update(['status' => 'completed', 'completed_at' => now(), 'updated_at' => now()]);
+                        DB::table('customer_deletion_requests')
+                            ->where('id', $request->id)
+                            ->update(['status' => 'completed', 'completed_at' => now(), 'updated_at' => now()]);
 
                         AuditEvent::query()->create([
                             'tenant_id' => $request->tenant_id,
@@ -122,10 +150,19 @@ class ProcessCustomerDeletionRequests extends Command
                             'metadata' => ['request_id' => $request->id, 'retained_financial_records' => true],
                             'created_at' => now(),
                         ]);
+
+                        return 'completed';
                     });
 
-                    $this->notifyAdmins($request->tenant_id, 'Customer data anonymized', 'The scheduled customer data deletion has been completed. Financial, order and appointment records were retained with customer identifiers anonymized.', '/business/data-governance');
-                    $completed++;
+                    if ($outcome === 'held' || $outcome === 'held_notify') {
+                        $held++;
+                        if ($outcome === 'held_notify') {
+                            $this->notifyAdmins($candidate->tenant_id, 'Customer deletion paused by legal hold', 'A legal hold prevents this scheduled customer data deletion. Release the hold before processing can continue.', '/business/data-governance');
+                        }
+                    } elseif ($outcome === 'completed') {
+                        $this->notifyAdmins($candidate->tenant_id, 'Customer data anonymized', 'The scheduled customer data deletion has been completed. Financial, order and appointment records were retained with customer identifiers anonymized.', '/business/data-governance');
+                        $completed++;
+                    }
                 }
             });
 
