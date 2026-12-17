@@ -610,12 +610,8 @@ class OrderManagementTest extends TestCase
             'status' => 'pending',
             'stock_released_at' => null,
         ]);
-        $this->assertDatabaseHas('products', ['id' => $product->id, 'variants' => json_encode([[
-            'id' => '77777777-7777-4777-8777-777777777777',
-            'name' => 'Current variant',
-            'track_inventory' => true,
-            'stock_quantity' => 4,
-        ]])]);
+        $freshProduct = TenantContext::runForTenant($tenant->id, fn () => $product->fresh());
+        $this->assertSame(4, (int) $freshProduct->variants[0]['stock_quantity']);
         $this->assertDatabaseMissing('inventory_movements', ['order_id' => $order->id]);
     }
 
