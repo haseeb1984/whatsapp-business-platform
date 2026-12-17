@@ -59,6 +59,38 @@ class MetaAccountUpdateWebhookTest extends TestCase
         ]);
     }
 
+    public function test_account_reconnected_does_not_disable_an_active_connection(): void
+    {
+        $tenant = $this->tenant('meta-account-reconnected-active');
+        $connection = $this->connection($tenant, '555555555555555');
+        $event = $this->event($tenant, '555555555555555', ['event' => 'ACCOUNT_RECONNECTED']);
+
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $this->assertDatabaseHas('whatsapp_connections', [
+            'id' => $connection->id,
+            'status' => 'active',
+            'meta_account_event' => 'ACCOUNT_RECONNECTED',
+            'meta_account_attention' => false,
+        ]);
+    }
+
+    public function test_account_reconnected_does_not_reactivate_a_disabled_connection_or_clear_its_attention(): void
+    {
+        $tenant = $this->tenant('meta-account-reconnected-disabled');
+        $connection = $this->connection($tenant, '666666666666666', 'disabled');
+        $event = $this->event($tenant, '666666666666666', ['event' => 'ACCOUNT_RECONNECTED']);
+
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $this->assertDatabaseHas('whatsapp_connections', [
+            'id' => $connection->id,
+            'status' => 'disabled',
+            'meta_account_event' => 'ACCOUNT_RECONNECTED',
+            'meta_account_attention' => true,
+        ]);
+    }
+
     public function test_partner_app_uninstalled_pauses_the_tenant_waba_connection(): void
     {
         $tenant = $this->tenant('meta-partner-uninstalled');
