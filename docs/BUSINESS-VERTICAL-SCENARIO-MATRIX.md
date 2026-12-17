@@ -135,7 +135,7 @@ The current baseline has a shared product/order model and a separate service/app
 
 ## Current implementation snapshot (evidence, not a release sign-off)
 
-Business type is now selected during registration (with all five supported options validated server-side) and can be updated later from the business profile. Dashboard actions are filtered/labeled by vertical; retail and restaurant retain opening hours and holiday settings, while appointment-only cards and Google Calendar are shown only for appointment-led types. Server-side route middleware also blocks commerce routes for appointment-led businesses and appointment/staff/calendar routes for retail and restaurant tenants.
+Business type is selected during public registration from four enabled options (retail, salon/beauty, restaurant/food and professional services) and can be updated later from the business profile. Clinic/healthcare is deliberately excluded from public registration and new type changes pending independent privacy, retention and clinical-safety review; existing clinic workspaces are retained only for restricted review/testing. Dashboard actions are filtered/labeled by vertical; retail and restaurant retain opening hours and holiday settings, while appointment-only cards and Google Calendar are shown only for appointment-led types. Server-side route middleware also blocks commerce routes for appointment-led businesses and appointment/staff/calendar routes for retail and restaurant tenants.
 
 
 The following are present in the current branch or are being covered by the in-progress vertical tests. Anything listed as a gap remains a release blocker for that vertical.
