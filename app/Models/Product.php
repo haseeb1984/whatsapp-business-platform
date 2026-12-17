@@ -16,7 +16,7 @@ class Product extends Model
         'track_inventory', 'stock_quantity', 'low_stock_threshold', 'active', 'modifiers', 'allergen_notes', 'variants', 'preparation_minutes',
     ];
 
-    protected function casts(): array
+    public function inventoryMovements(): HasMany\n    {\n        return $this->hasMany(InventoryMovement::class)->latest();\n    }\n\n    protected function casts(): array
     {
         return [
             'price_amount' => 'decimal:2',
