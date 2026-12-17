@@ -244,6 +244,44 @@ class BusinessDataRetentionTest extends TestCase
         ])->assertSessionHasErrors('record_id');
     }
 
+    public function test_business_admin_cannot_place_a_customer_related_hold_after_anonymization(): void
+    {
+        [$user, $tenant] = $this->workspace('legal-hold-after-deletion@example.test');
+        $message = null;
+        TenantContext::runForTenant($tenant->id, function () use (&$message): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'closed',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now(),
+            ]);
+            $message = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'already anonymized content',
+            ]);
+            $customer->forceFill([
+                'display_name' => 'Deleted customer',
+                'whatsapp_wa_id' => 'deleted-'.$customer->id,
+                'profile_metadata' => null,
+            ])->save();
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/data-governance/holds', [
+                'record_type' => 'message',
+                'record_id' => $message->id,
+                'reason' => 'Attempt to retroactively hold anonymized customer data',
+            ])->assertSessionHasErrors('record_id');
+
+        $this->assertDatabaseMissing('data_retention_holds', [
+            'tenant_id' => $tenant->id,
+            'record_id' => $message->id,
+        ]);
+    }
+
     public function test_business_admin_can_schedule_cancel_and_receive_pre_deletion_notice(): void
     {
         [$user, $tenant] = $this->workspace('customer-deletion-admin@example.test');
