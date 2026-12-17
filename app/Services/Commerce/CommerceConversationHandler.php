@@ -848,7 +848,7 @@ class CommerceConversationHandler
                 InventoryMovement::query()->create([
                     'product_id' => $p->id,
                     'order_id' => $order->id,
-                    'order_item_id' => OrderItem::query()->where('order_id', $order->id)->where('product_id', $p->id)->latest('created_at')->value('id'),
+                    'order_item_id' => $orderItem->id,
                     'movement_type' => 'order_deduction',
                     'variant_id' => $tracksVariant ? (string) $item->selected_variant['id'] : null,
                     'quantity_delta' => -$quantity,
@@ -966,18 +966,22 @@ class CommerceConversationHandler
                 $product = Product::query()->lockForUpdate()->find($item->product_id);
                 if ($product) {
                     $variantSnapshot = $item->variant_snapshot ?? [];
-                    if (! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false)) {
-                        $variants = collect($product->variants ?? [])->map(function (array $variant) use ($variantSnapshot, $item): array {
-                            if (($variant['id'] ?? null) === $variantSnapshot['id']) {
-                                $variant['stock_quantity'] = (int) ($variant['stock_quantity'] ?? 0) + (int) $item->quantity;
-                            }
-                            return $variant;
-                        })->values()->all();
-                        $product->forceFill(['variants' => $variants])->save();
+                    $variantId = ! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false) ? (string) $variantSnapshot['id'] : null;
+                    if ($variantId !== null) {
+                        $variants = collect($product->variants ?? []);
+                        $index = $variants->search(fn (array $variant): bool => (string) ($variant['id'] ?? '') === $variantId);
+                        if ($index !== false) {
+                            $before = (int) ($variants[$index]['stock_quantity'] ?? 0);
+                            $after = $before + (int) $item->quantity;
+                            $variants[$index]['stock_quantity'] = $after;
+                            $product->forceFill(['variants' => $variants->values()->all()])->save();
+                            InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $order->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'variant_id' => $variantId, 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after customer order cancellation.']);
+                        }
                     } else {
-                        $product->forceFill([
-                            'stock_quantity' => (int) ($product->stock_quantity ?? 0) + (int) $item->quantity,
-                        ])->save();
+                        $before = (int) ($product->stock_quantity ?? 0);
+                        $after = $before + (int) $item->quantity;
+                        $product->forceFill(['stock_quantity' => $after])->save();
+                        InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $order->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after customer order cancellation.']);
                     }
                 }
             }
