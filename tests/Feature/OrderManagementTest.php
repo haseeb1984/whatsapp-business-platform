@@ -783,6 +783,42 @@ class OrderManagementTest extends TestCase
         ]);
     }
 
+    public function test_inventory_return_is_partial_audited_and_cannot_exceed_original_quantity(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-inventory-return@example.test');
+        [$product, $order, $item] = TenantContext::runForTenant($tenant->id, function () {
+            $product = Product::query()->create([
+                'name' => 'Returnable stock', 'price_amount' => '100.00', 'currency' => 'PKR',
+                'track_inventory' => true, 'stock_quantity' => 5, 'low_stock_threshold' => 0, 'active' => true,
+            ]);
+            $order = Order::query()->create([
+                'order_number' => 'ORD-RETURN-001', 'status' => 'fulfilled',
+                'subtotal_amount' => '500.00', 'total_amount' => '500.00', 'currency' => 'PKR',
+            ]);
+            $item = OrderItem::query()->create([
+                'order_id' => $order->id, 'product_id' => $product->id, 'product_name' => $product->name,
+                'quantity' => 5, 'unit_price' => '100.00', 'line_total' => '500.00', 'inventory_deducted' => true,
+            ]);
+            return [$product, $order, $item];
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $url = '/business/orders/'.$order->id.'/items/'.$item->id.'/returns';
+        $this->post($url, ['quantity' => 2, 'reason' => 'Customer returned two unused units'])->assertRedirect();
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 7]);
+        $this->assertDatabaseHas('inventory_movements', [
+            'tenant_id' => $tenant->id, 'product_id' => $product->id, 'order_id' => $order->id,
+            'order_item_id' => $item->id, 'movement_type' => 'customer_return',
+            'quantity_delta' => 2, 'stock_before' => 5, 'stock_after' => 7,
+        ]);
+
+        $this->post($url, ['quantity' => 4, 'reason' => 'Attempt to return more than remaining'])->assertSessionHasErrors('quantity');
+        $this->post($url, ['quantity' => 3, 'reason' => 'Remaining units returned'])->assertRedirect();
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 10]);
+        $this->post($url, ['quantity' => 1, 'reason' => 'Duplicate return attempt'])->assertSessionHasErrors('quantity');
+        $this->assertDatabaseCount('inventory_movements', 2);
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create(['name' => 'Order User', 'email' => $email, 'password' => 'StrongPassword123']);
