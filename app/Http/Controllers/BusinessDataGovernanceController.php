@@ -56,10 +56,10 @@ class BusinessDataGovernanceController extends Controller
         $table = self::RECORD_TABLES[$validated['record_type']];
 
         DB::transaction(function () use ($validated, $tenantId, $request, $table): void {
+            // Read the parent relation first, then acquire locks in the same customer-first order as retention/deletion workers.
             $record = DB::table($table)
                 ->where('tenant_id', $tenantId)
                 ->where('id', $validated['record_id'])
-                ->lockForUpdate()
                 ->first();
 
             if (! $record) {
@@ -69,7 +69,7 @@ class BusinessDataGovernanceController extends Controller
             $customerId = match ($validated['record_type']) {
                 'customer' => $record->id,
                 'conversation' => $record->customer_id,
-                'message' => DB::table('conversations')->where('tenant_id', $tenantId)->where('id', $record->conversation_id)->lockForUpdate()->value('customer_id'),
+                'message' => DB::table('conversations')->where('tenant_id', $tenantId)->where('id', $record->conversation_id)->value('customer_id'),
                 'order', 'appointment' => $record->customer_id,
                 default => null,
             };
@@ -84,6 +84,32 @@ class BusinessDataGovernanceController extends Controller
                 if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
                     throw ValidationException::withMessages(['record_id' => 'A legal hold cannot be added to customer data that has already been anonymized.']);
                 }
+            }
+
+            $lockedRecord = DB::table($table)
+                ->where('tenant_id', $tenantId)
+                ->where('id', $validated['record_id'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lockedRecord) {
+                throw ValidationException::withMessages(['record_id' => 'The selected record is no longer available in this workspace.']);
+            }
+
+            $lockedCustomerId = match ($validated['record_type']) {
+                'customer' => $lockedRecord->id,
+                'conversation' => $lockedRecord->customer_id,
+                'message' => DB::table('conversations')->where('tenant_id', $tenantId)->where('id', $lockedRecord->conversation_id)->value('customer_id'),
+                'order', 'appointment' => $lockedRecord->customer_id,
+                default => null,
+            };
+
+            if ($lockedCustomerId !== $customerId) {
+                throw ValidationException::withMessages(['record_id' => 'The selected record changed while the legal hold was being placed. Please retry.']);
+            }
+
+            if ($validated['record_type'] === 'message' && $lockedRecord->body === null && $lockedRecord->metadata === null) {
+                throw ValidationException::withMessages(['record_id' => 'This message has already been redacted and cannot be restored by a legal hold.']);
             }
 
             $hold = DataRetentionHold::query()->create([
