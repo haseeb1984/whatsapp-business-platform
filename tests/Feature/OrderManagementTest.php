@@ -556,6 +556,53 @@ class OrderManagementTest extends TestCase
         $this->assertNotNull(TenantContext::runForTenant($tenant->id, fn () => $order->fresh()->stock_released_at));
     }
 
+    public function test_cancellation_refuses_to_overflow_the_stock_limit(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-stock-overflow@example.test');
+        [$order, $product] = TenantContext::runForTenant($tenant->id, function (): array {
+            $product = Product::query()->create([
+                'sku' => 'STOCK-OVERFLOW-1',
+                'name' => 'Maximum Stock Product',
+                'price_amount' => '10.00',
+                'currency' => 'PKR',
+                'track_inventory' => true,
+                'stock_quantity' => 100000000,
+                'active' => true,
+            ]);
+            $order = Order::query()->create([
+                'order_number' => 'ORD-STOCK-OVERFLOW-1',
+                'status' => 'pending',
+                'subtotal_amount' => '10.00',
+                'total_amount' => '10.00',
+                'currency' => 'PKR',
+                'placed_at' => now(),
+            ]);
+            OrderItem::query()->create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'quantity' => 1,
+                'unit_price' => '10.00',
+                'line_total' => '10.00',
+                'inventory_deducted' => true,
+            ]);
+
+            return [$order, $product];
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->patch('/business/orders/'.$order->id.'/status', ['status' => 'cancelled'])
+            ->assertSessionHasErrors('status');
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'status' => 'pending',
+            'stock_released_at' => null,
+        ]);
+        $this->assertSame(100000000, (int) TenantContext::runForTenant($tenant->id, fn () => $product->fresh()->stock_quantity));
+        $this->assertDatabaseMissing('inventory_movements', ['order_id' => $order->id]);
+    }
+
     public function test_cancellation_does_not_mark_stock_released_when_the_original_variant_is_missing(): void
     {
         [$user, $tenant] = $this->workspace('orders-missing-variant-restock@example.test');
