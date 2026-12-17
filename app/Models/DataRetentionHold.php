@@ -24,6 +24,7 @@ class DataRetentionHold extends Model
     protected function casts(): array
     {
         return [
+            'reason' => 'encrypted',
             'expires_at' => 'immutable_datetime',
             'released_at' => 'immutable_datetime',
         ];

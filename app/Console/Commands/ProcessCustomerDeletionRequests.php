@@ -7,6 +7,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 
 class ProcessCustomerDeletionRequests extends Command
@@ -94,7 +95,7 @@ class ProcessCustomerDeletionRequests extends Command
                         DB::table('conversation_notes')
                             ->where('tenant_id', $request->tenant_id)
                             ->whereIn('conversation_id', clone $conversationIds)
-                            ->update(['body' => null, 'updated_at' => now()]);
+                            ->update(['body' => Crypt::encryptString(''), 'updated_at' => now()]);
 
                         DB::table('orders')
                             ->where('tenant_id', $request->tenant_id)

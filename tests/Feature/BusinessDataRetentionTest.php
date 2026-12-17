@@ -8,6 +8,8 @@ use App\Models\ConversationNote;
 use App\Models\Customer;
 use App\Models\DataRetentionHold;
 use App\Models\Message;
+use App\Models\Order;
+use App\Models\CustomerDeletionRequest;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WebhookEvent;
@@ -210,6 +212,110 @@ class BusinessDataRetentionTest extends TestCase
             'record_id' => $otherCustomer->id,
             'reason' => 'Attempt to hold another workspace record',
         ])->assertSessionHasErrors('record_id');
+    }
+
+    public function test_business_admin_can_schedule_cancel_and_receive_pre_deletion_notice(): void
+    {
+        [$user, $tenant] = $this->workspace('customer-deletion-admin@example.test');
+        $customer = null;
+        TenantContext::runForTenant($tenant->id, function () use (&$customer): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567', 'display_name' => 'Deletion Customer']);
+        });
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/data-governance/deletion-requests', [
+            'customer_id' => $customer->id,
+            'reason' => 'Customer requested erasure of personal information',
+        ])->assertRedirect();
+
+        $requestId = TenantContext::runForTenant($tenant->id, function () use ($customer): string {
+            $request = CustomerDeletionRequest::query()->where('customer_id', $customer->id)->firstOrFail();
+            $this->assertSame('scheduled', $request->status);
+            $this->assertSame('Customer requested erasure of personal information', $request->reason);
+            $this->assertEquals(30, now()->diffInDays($request->scheduled_for));
+
+            return $request->id;
+        });
+        $this->assertDatabaseHas('notifications', ['notifiable_id' => $user->id, 'type' => 'customer_deletion_notice']);
+
+        $this->travel(24)->days();
+        Artisan::call('customer-deletions:process');
+        $this->assertNotNull(DB::table('customer_deletion_requests')->where('id', $requestId)->value('advance_notified_at'));
+
+        $this->delete('/business/data-governance/deletion-requests/'.$requestId)->assertRedirect();
+        $this->assertDatabaseHas('customer_deletion_requests', ['id' => $requestId, 'status' => 'cancelled']);
+    }
+
+    public function test_due_customer_deletion_waits_for_legal_hold_then_anonymizes_without_deleting_orders(): void
+    {
+        [$user, $tenant] = $this->workspace('customer-deletion-hold@example.test');
+        $customer = null;
+        $conversation = null;
+        $message = null;
+        $order = null;
+        $hold = null;
+        $deletion = null;
+
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$hold, &$deletion): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'closed',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now()->subDays(40),
+            ]);
+            $message = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'private conversation content',
+            ]);
+            ConversationNote::query()->create([
+                'conversation_id' => $conversation->id,
+                'created_by_user_id' => $user->id,
+                'body' => 'private staff note',
+            ]);
+            $order = Order::query()->create([
+                'customer_id' => $customer->id,
+                'order_number' => 'DEL-1001',
+                'status' => 'fulfilled',
+                'customer_name' => 'Private Customer',
+                'customer_phone' => '+923009998877',
+                'shipping_address' => 'Private delivery address',
+                'customer_note' => 'Private order note',
+            ]);
+            $hold = DataRetentionHold::query()->create([
+                'record_type' => 'order',
+                'record_id' => $order->id,
+                'reason' => 'Retain this order for a dispute',
+            ]);
+            $deletion = CustomerDeletionRequest::query()->create([
+                'customer_id' => $customer->id,
+                'requested_by_user_id' => $user->id,
+                'reason' => 'Customer erasure request',
+                'status' => 'scheduled',
+                'requested_at' => now()->subDays(31),
+                'scheduled_for' => now()->subDay(),
+            ]);
+        });
+
+        Artisan::call('customer-deletions:process');
+        $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'on_hold']);
+
+        TenantContext::runForTenant($tenant->id, function () use ($hold): void {
+            $hold->forceFill(['released_at' => now()])->save();
+        });
+        Artisan::call('customer-deletions:process');
+
+        $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'display_name' => 'Deleted customer', 'whatsapp_wa_id' => 'deleted-'.$customer->id]);
+        $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            $note = ConversationNote::query()->where('conversation_id', $conversation->id)->firstOrFail();
+            $this->assertSame('', $note->body);
+        });
     }
 
     private function createConversationData(Tenant $tenant, string $waId, string $body, int $ageDays = 0): void
