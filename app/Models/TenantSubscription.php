@@ -30,12 +30,19 @@ class TenantSubscription extends Model
 
         return $query->where(function (\Illuminate\Database\Eloquent\Builder $paid) use ($at): void {
             $paid->where(function (\Illuminate\Database\Eloquent\Builder $active) use ($at): void {
-                $active->whereIn('status', ['active', 'past_due'])
+                $active->where('status', 'active')
                     ->where(function ($starts) use ($at): void {
                         $starts->whereNull('starts_at')->orWhere('starts_at', '<=', $at);
                     })
                     ->where(function ($ends) use ($at): void {
                         $ends->whereNull('ends_at')->orWhere('ends_at', '>', $at);
+                    });
+            })->orWhere(function (\Illuminate\Database\Eloquent\Builder $pastDue) use ($at): void {
+                $pastDue->where('status', 'past_due')
+                    ->whereNotNull('ends_at')
+                    ->where('ends_at', '>', $at)
+                    ->where(function ($starts) use ($at): void {
+                        $starts->whereNull('starts_at')->orWhere('starts_at', '<=', $at);
                     });
             })->orWhere(function (\Illuminate\Database\Eloquent\Builder $cancelled) use ($at): void {
                 $cancelled->where('status', 'cancelled')
