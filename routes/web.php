@@ -251,9 +251,9 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
         Route::post('/business/notifications/{notification}/read', [NotificationInboxController::class, 'markRead'])->middleware('throttle:30,1')->name('business.notifications.read');
         Route::get('/conversations', [ConversationController::class, 'index'])->name('conversations.index');
         Route::get('/conversations/{conversation}', [ConversationController::class, 'show'])->name('conversations.show');
-        Route::post('/conversations/{conversation}/take', [ConversationController::class, 'take'])->middleware('throttle:30,1')->name('conversations.take');
-        Route::post('/conversations/{conversation}/release', [ConversationController::class, 'release'])->middleware('throttle:30,1')->name('conversations.release');
-        Route::post('/conversations/{conversation}/handover', [ConversationController::class, 'requestHandover'])->middleware('throttle:30,1')->name('conversations.handover');
+        Route::post('/conversations/{conversation}/take', [ConversationController::class, 'take'])->middleware('throttle:tenant-admin-write')->name('conversations.take');
+        Route::post('/conversations/{conversation}/release', [ConversationController::class, 'release'])->middleware('throttle:tenant-admin-write')->name('conversations.release');
+        Route::post('/conversations/{conversation}/handover', [ConversationController::class, 'requestHandover'])->middleware('throttle:tenant-admin-write')->name('conversations.handover');
         Route::post('/conversations/{conversation}/reply', [ConversationController::class, 'reply'])->middleware('throttle:60,1')->name('conversations.reply');
         Route::post('/conversations/{conversation}/notes', [ConversationController::class, 'addNote'])->middleware('throttle:30,1')->name('conversations.notes.store');
         Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
@@ -276,9 +276,9 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
             Route::delete('/business/staff/{staff}/exceptions/{exception}', [StaffAvailabilityExceptionController::class, 'destroy'])->middleware('throttle:tenant-admin-write')->name('business.staff.exceptions.destroy');
         });
         Route::middleware('tenant.role:business_admin')->group(function (): void {
-            Route::put('/conversations/{conversation}/assign', [ConversationController::class, 'assign'])->middleware('throttle:30,1')->name('conversations.assign');
-            Route::post('/conversations/{conversation}/close', [ConversationController::class, 'close'])->middleware('throttle:30,1')->name('conversations.close');
-            Route::post('/conversations/{conversation}/reopen', [ConversationController::class, 'reopen'])->middleware('throttle:30,1')->name('conversations.reopen');
+            Route::put('/conversations/{conversation}/assign', [ConversationController::class, 'assign'])->middleware('throttle:tenant-admin-write')->name('conversations.assign');
+            Route::post('/conversations/{conversation}/close', [ConversationController::class, 'close'])->middleware('throttle:tenant-admin-write')->name('conversations.close');
+            Route::post('/conversations/{conversation}/reopen', [ConversationController::class, 'reopen'])->middleware('throttle:tenant-admin-write')->name('conversations.reopen');
         });
     });
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
