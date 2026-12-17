@@ -63,8 +63,18 @@ class ProductTest extends TestCase
         $this->assertSame(12, $product->stock_quantity);
         $this->assertTrue($product->track_inventory);
 
-        $this->put('/business/products/'.$product->id, [...$payload, 'name' => 'Black Running Sneakers', 'stock_quantity' => 8])->assertRedirect();
+        $this->put('/business/products/'.$product->id, [...$payload, 'name' => 'Black Running Sneakers', 'stock_quantity' => 8])
+            ->assertSessionHasErrors('stock_quantity');
+        $this->put('/business/products/'.$product->id, [...$payload, 'name' => 'Black Running Sneakers', 'stock_quantity' => 12])->assertRedirect();
+        $this->post('/business/products/'.$product->id.'/inventory-adjustments', [
+            'quantity_delta' => -4, 'reason' => 'Physical stock count correction',
+        ])->assertRedirect();
         $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'name' => 'Black Running Sneakers', 'stock_quantity' => 8]);
+        $this->assertDatabaseHas('inventory_movements', [
+            'tenant_id' => $tenant->id, 'product_id' => $product->id, 'movement_type' => 'adjustment',
+            'quantity_delta' => -4, 'stock_before' => 12, 'stock_after' => 8,
+            'reason' => 'Physical stock count correction',
+        ]);
 
         $this->delete('/business/products/'.$product->id)->assertRedirect();
         $this->assertDatabaseMissing('products', ['id' => $product->id]);
@@ -148,13 +158,20 @@ class ProductTest extends TestCase
         $this->assertNull($product->variants[1]['stock_quantity']);
 
         $this->put('/business/products/'.$product->id, [...$payload, 'variants' => [
-            ['id' => $product->variants[0]['id'], 'name' => 'Small', 'price_amount' => '950.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 6, 'low_stock_threshold' => 1],
+            ['id' => $product->variants[0]['id'], 'name' => 'Small', 'price_amount' => '950.00', 'active' => true, 'track_inventory' => true, 'stock_quantity' => 8, 'low_stock_threshold' => 1],
             ['id' => $product->variants[1]['id'], 'name' => 'Large', 'price_amount' => '1100.00', 'active' => true, 'track_inventory' => false],
         ]])->assertRedirect();
+        $this->post('/business/products/'.$product->id.'/inventory-adjustments', [
+            'variant_id' => $product->variants[0]['id'], 'quantity_delta' => -2, 'reason' => 'Damaged small-size units',
+        ])->assertRedirect();
 
         $updated = TenantContext::runForTenant($tenant->id, fn () => $product->fresh());
         $this->assertSame(6, $updated->variants[0]['stock_quantity']);
         $this->assertSame(1, $updated->variants[0]['low_stock_threshold']);
+        $this->assertDatabaseHas('inventory_movements', [
+            'tenant_id' => $tenant->id, 'product_id' => $product->id, 'variant_id' => $product->variants[0]['id'],
+            'movement_type' => 'adjustment', 'quantity_delta' => -2, 'stock_before' => 8, 'stock_after' => 6,
+        ]);
     }
 
     public function test_business_admin_can_save_grouped_required_and_optional_modifiers(): void
