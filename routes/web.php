@@ -162,18 +162,18 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
         Route::delete('/business/data-governance/holds/{holdId}', [BusinessDataGovernanceController::class, 'releaseHold'])->middleware('throttle:20,1')->name('business.data-governance.holds.release');
         Route::post('/business/data-governance/deletion-requests', [BusinessDataGovernanceController::class, 'storeDeletionRequest'])->middleware('throttle:10,60')->name('business.data-governance.deletions.store');
         Route::delete('/business/data-governance/deletion-requests/{requestId}', [BusinessDataGovernanceController::class, 'cancelDeletionRequest'])->middleware('throttle:10,60')->name('business.data-governance.deletions.cancel');
-        Route::put('/business/profile', [BusinessProfileController::class, 'update'])->name('business.profile.update');
+        Route::put('/business/profile', [BusinessProfileController::class, 'update'])->middleware('throttle:30,1')->name('business.profile.update');
         Route::get('/business/hours', [BusinessHoursController::class, 'edit'])->name('business.hours.edit');
-        Route::put('/business/hours', [BusinessHoursController::class, 'update'])->name('business.hours.update');
+        Route::put('/business/hours', [BusinessHoursController::class, 'update'])->middleware('throttle:30,1')->name('business.hours.update');
         Route::get('/business/holidays', [BusinessHolidayController::class, 'index'])->name('business.holidays.index');
-        Route::post('/business/holidays', [BusinessHolidayController::class, 'store'])->name('business.holidays.store');
-        Route::put('/business/holidays/{holiday}', [BusinessHolidayController::class, 'update'])->name('business.holidays.update');
-        Route::delete('/business/holidays/{holiday}', [BusinessHolidayController::class, 'destroy'])->name('business.holidays.destroy');
+        Route::post('/business/holidays', [BusinessHolidayController::class, 'store'])->middleware('throttle:30,1')->name('business.holidays.store');
+        Route::put('/business/holidays/{holiday}', [BusinessHolidayController::class, 'update'])->middleware('throttle:30,1')->name('business.holidays.update');
+        Route::delete('/business/holidays/{holiday}', [BusinessHolidayController::class, 'destroy'])->middleware('throttle:30,1')->name('business.holidays.destroy');
         Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
             Route::get('/business/services', [ServiceController::class, 'index'])->name('business.services.index');
-            Route::post('/business/services', [ServiceController::class, 'store'])->name('business.services.store');
-            Route::put('/business/services/{service}', [ServiceController::class, 'update'])->name('business.services.update');
-            Route::delete('/business/services/{service}', [ServiceController::class, 'destroy'])->name('business.services.destroy');
+            Route::post('/business/services', [ServiceController::class, 'store'])->middleware('throttle:30,1')->name('business.services.store');
+            Route::put('/business/services/{service}', [ServiceController::class, 'update'])->middleware('throttle:30,1')->name('business.services.update');
+            Route::delete('/business/services/{service}', [ServiceController::class, 'destroy'])->middleware('throttle:30,1')->name('business.services.destroy');
         });
         Route::middleware('business.type:restaurant')->group(function (): void {
             Route::get('/business/restaurant-reservations', [RestaurantReservationController::class, 'index'])->name('business.restaurant-reservations.index');
@@ -181,43 +181,43 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
             Route::post('/business/restaurant-reservations/{reservationId}/confirm', [RestaurantReservationController::class, 'confirm'])->middleware('throttle:20,1')->name('business.restaurant-reservations.confirm');
             Route::post('/business/restaurant-reservations/{reservationId}/cancel', [RestaurantReservationController::class, 'cancel'])->middleware('throttle:20,1')->name('business.restaurant-reservations.cancel');
             Route::get('/business/restaurant-tables', [RestaurantTableController::class, 'index'])->name('business.restaurant-tables.index');
-            Route::post('/business/restaurant-tables', [RestaurantTableController::class, 'store'])->name('business.restaurant-tables.store');
-            Route::put('/business/restaurant-tables/{restaurantTable}', [RestaurantTableController::class, 'update'])->name('business.restaurant-tables.update');
-            Route::delete('/business/restaurant-tables/{restaurantTable}', [RestaurantTableController::class, 'destroy'])->name('business.restaurant-tables.destroy');
+            Route::post('/business/restaurant-tables', [RestaurantTableController::class, 'store'])->middleware('throttle:30,1')->name('business.restaurant-tables.store');
+            Route::put('/business/restaurant-tables/{restaurantTable}', [RestaurantTableController::class, 'update'])->middleware('throttle:30,1')->name('business.restaurant-tables.update');
+            Route::delete('/business/restaurant-tables/{restaurantTable}', [RestaurantTableController::class, 'destroy'])->middleware('throttle:30,1')->name('business.restaurant-tables.destroy');
         });
         Route::middleware('business.type:retail,restaurant')->group(function (): void {
             Route::get('/business/products', [ProductController::class, 'index'])->name('business.products.index');
-            Route::post('/business/products', [ProductController::class, 'store'])->name('business.products.store');
-            Route::put('/business/products/{product}', [ProductController::class, 'update'])->name('business.products.update');
-            Route::delete('/business/products/{product}', [ProductController::class, 'destroy'])->name('business.products.destroy');
+            Route::post('/business/products', [ProductController::class, 'store'])->middleware('throttle:30,1')->name('business.products.store');
+            Route::put('/business/products/{product}', [ProductController::class, 'update'])->middleware('throttle:30,1')->name('business.products.update');
+            Route::delete('/business/products/{product}', [ProductController::class, 'destroy'])->middleware('throttle:30,1')->name('business.products.destroy');
             Route::post('/business/products/{product}/inventory-adjustments', [InventoryController::class, 'adjust'])->middleware('throttle:30,1')->name('business.products.inventory-adjustments.store');
             Route::post('/business/orders/{order}/items/{item}/returns', [InventoryController::class, 'returnItem'])->middleware('throttle:20,1')->name('business.orders.items.returns.store');
             Route::get('/business/orders', [OrderController::class, 'index'])->name('business.orders.index');
-            Route::patch('/business/orders/{order}/status', [OrderController::class, 'updateStatus'])->name('business.orders.status');
+            Route::patch('/business/orders/{order}/status', [OrderController::class, 'updateStatus'])->middleware('throttle:30,1')->name('business.orders.status');
             Route::patch('/business/orders/{order}/items', [OrderController::class, 'updateItems'])->middleware('throttle:20,1')->name('business.orders.items.update');
             Route::patch('/business/orders/{order}/items/{item}/kitchen-status', [OrderController::class, 'updateKitchenItemStatus'])->middleware('throttle:30,1')->name('business.orders.items.kitchen-status');
-            Route::patch('/business/orders/{order}/delivery-fee', [OrderController::class, 'updateDeliveryFee'])->name('business.orders.delivery-fee');
+            Route::patch('/business/orders/{order}/delivery-fee', [OrderController::class, 'updateDeliveryFee'])->middleware('throttle:30,1')->name('business.orders.delivery-fee');
         });
         Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
             Route::get('/business/staff', [StaffController::class, 'index'])->name('business.staff.index');
         });
         Route::post('/business/invitations', [TenantInvitationController::class, 'store'])->middleware('throttle:10,1')->name('business.invitations.store');
-        Route::delete('/business/invitations/{invitation}', [TenantInvitationController::class, 'destroy'])->name('business.invitations.destroy');
-        Route::patch('/business/members/{user}/role', [TenantMembershipController::class, 'updateRole'])->name('business.members.role');
-        Route::post('/business/members/{user}/suspend', [TenantMembershipController::class, 'suspend'])->name('business.members.suspend');
-        Route::post('/business/members/{user}/reactivate', [TenantMembershipController::class, 'reactivate'])->name('business.members.reactivate');
-        Route::delete('/business/members/{user}', [TenantMembershipController::class, 'destroy'])->name('business.members.destroy');
+        Route::delete('/business/invitations/{invitation}', [TenantInvitationController::class, 'destroy'])->middleware('throttle:30,1')->name('business.invitations.destroy');
+        Route::patch('/business/members/{user}/role', [TenantMembershipController::class, 'updateRole'])->middleware('throttle:30,1')->name('business.members.role');
+        Route::post('/business/members/{user}/suspend', [TenantMembershipController::class, 'suspend'])->middleware('throttle:30,1')->name('business.members.suspend');
+        Route::post('/business/members/{user}/reactivate', [TenantMembershipController::class, 'reactivate'])->middleware('throttle:30,1')->name('business.members.reactivate');
+        Route::delete('/business/members/{user}', [TenantMembershipController::class, 'destroy'])->middleware('throttle:30,1')->name('business.members.destroy');
         Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
-            Route::post('/business/staff', [StaffController::class, 'store'])->name('business.staff.store');
-            Route::put('/business/staff/{staff}', [StaffController::class, 'update'])->name('business.staff.update');
-            Route::delete('/business/staff/{staff}', [StaffController::class, 'destroy'])->name('business.staff.destroy');
+            Route::post('/business/staff', [StaffController::class, 'store'])->middleware('throttle:30,1')->name('business.staff.store');
+            Route::put('/business/staff/{staff}', [StaffController::class, 'update'])->middleware('throttle:30,1')->name('business.staff.update');
+            Route::delete('/business/staff/{staff}', [StaffController::class, 'destroy'])->middleware('throttle:30,1')->name('business.staff.destroy');
             Route::get('/business/staff/{staff}/hours', [StaffWorkingHoursController::class, 'edit'])->name('business.staff.hours.edit');
-            Route::put('/business/staff/{staff}/hours', [StaffWorkingHoursController::class, 'update'])->name('business.staff.hours.update');
+            Route::put('/business/staff/{staff}/hours', [StaffWorkingHoursController::class, 'update'])->middleware('throttle:30,1')->name('business.staff.hours.update');
         });
         Route::get('/business/faqs', [FaqController::class, 'index'])->name('business.faqs.index');
-        Route::post('/business/faqs', [FaqController::class, 'store'])->name('business.faqs.store');
-        Route::put('/business/faqs/{faq}', [FaqController::class, 'update'])->name('business.faqs.update');
-        Route::delete('/business/faqs/{faq}', [FaqController::class, 'destroy'])->name('business.faqs.destroy');
+        Route::post('/business/faqs', [FaqController::class, 'store'])->middleware('throttle:30,1')->name('business.faqs.store');
+        Route::put('/business/faqs/{faq}', [FaqController::class, 'update'])->middleware('throttle:30,1')->name('business.faqs.update');
+        Route::delete('/business/faqs/{faq}', [FaqController::class, 'destroy'])->middleware('throttle:30,1')->name('business.faqs.destroy');
         Route::get('/business/integrations/email', [SmtpSettingsController::class, 'index'])->name('business.integrations.email.index');
         Route::put('/business/integrations/email/smtp', [SmtpSettingsController::class, 'update'])->middleware('throttle:10,1')->name('business.integrations.email.smtp.update');
         Route::post('/business/integrations/email/smtp/test', [SmtpSettingsController::class, 'test'])->middleware('throttle:3,1')->name('business.integrations.email.smtp.test');
@@ -264,16 +264,16 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
         });
         Route::middleware('tenant.role:business_admin')->group(function (): void {
         Route::get('/business/appointments/policy', [BookingPolicyController::class, 'edit'])->name('business.appointments.policy.edit');
-        Route::put('/business/appointments/policy', [BookingPolicyController::class, 'update'])->name('business.appointments.policy.update');
+        Route::put('/business/appointments/policy', [BookingPolicyController::class, 'update'])->middleware('throttle:30,1')->name('business.appointments.policy.update');
     });
     Route::middleware(['tenant.role:business_admin', 'business.type:salon_beauty,professional_services,clinic'])->group(function (): void {
             Route::post('/business/appointments/{appointment}/confirm-calendar', [AppointmentController::class, 'confirmCalendar'])->middleware('throttle:10,1')->name('business.appointments.confirm-calendar');
             Route::post('/business/appointments/{appointment}/cancel', [AppointmentController::class, 'cancelConfirmed'])->middleware('throttle:10,1')->name('business.appointments.cancel');
             Route::post('/business/appointments/{appointment}/reschedule', [AppointmentController::class, 'reschedule'])->middleware('throttle:10,1')->name('business.appointments.reschedule');
             Route::get('/business/staff/{staff}/exceptions', [StaffAvailabilityExceptionController::class, 'index'])->name('business.staff.exceptions.index');
-            Route::post('/business/staff/{staff}/exceptions', [StaffAvailabilityExceptionController::class, 'store'])->name('business.staff.exceptions.store');
-            Route::put('/business/staff/{staff}/exceptions/{exception}', [StaffAvailabilityExceptionController::class, 'update'])->name('business.staff.exceptions.update');
-            Route::delete('/business/staff/{staff}/exceptions/{exception}', [StaffAvailabilityExceptionController::class, 'destroy'])->name('business.staff.exceptions.destroy');
+            Route::post('/business/staff/{staff}/exceptions', [StaffAvailabilityExceptionController::class, 'store'])->middleware('throttle:30,1')->name('business.staff.exceptions.store');
+            Route::put('/business/staff/{staff}/exceptions/{exception}', [StaffAvailabilityExceptionController::class, 'update'])->middleware('throttle:30,1')->name('business.staff.exceptions.update');
+            Route::delete('/business/staff/{staff}/exceptions/{exception}', [StaffAvailabilityExceptionController::class, 'destroy'])->middleware('throttle:30,1')->name('business.staff.exceptions.destroy');
         });
         Route::middleware('tenant.role:business_admin')->group(function (): void {
             Route::put('/conversations/{conversation}/assign', [ConversationController::class, 'assign'])->middleware('throttle:30,1')->name('conversations.assign');

@@ -19,6 +19,44 @@ class SensitiveRouteRateLimitTest extends TestCase
         ]);
     }
 
+    public function test_business_configuration_catalog_and_membership_mutations_are_rate_limited(): void
+    {
+        $this->assertRoutesHaveRateLimits([
+            'business.profile.update' => 'throttle:30,1',
+            'business.hours.update' => 'throttle:30,1',
+            'business.holidays.store' => 'throttle:30,1',
+            'business.holidays.update' => 'throttle:30,1',
+            'business.holidays.destroy' => 'throttle:30,1',
+            'business.services.store' => 'throttle:30,1',
+            'business.services.update' => 'throttle:30,1',
+            'business.services.destroy' => 'throttle:30,1',
+            'business.restaurant-tables.store' => 'throttle:30,1',
+            'business.restaurant-tables.update' => 'throttle:30,1',
+            'business.restaurant-tables.destroy' => 'throttle:30,1',
+            'business.products.store' => 'throttle:30,1',
+            'business.products.update' => 'throttle:30,1',
+            'business.products.destroy' => 'throttle:30,1',
+            'business.orders.status' => 'throttle:30,1',
+            'business.orders.delivery-fee' => 'throttle:30,1',
+            'business.invitations.destroy' => 'throttle:30,1',
+            'business.members.role' => 'throttle:30,1',
+            'business.members.suspend' => 'throttle:30,1',
+            'business.members.reactivate' => 'throttle:30,1',
+            'business.members.destroy' => 'throttle:30,1',
+            'business.staff.store' => 'throttle:30,1',
+            'business.staff.update' => 'throttle:30,1',
+            'business.staff.destroy' => 'throttle:30,1',
+            'business.staff.hours.update' => 'throttle:30,1',
+            'business.faqs.store' => 'throttle:30,1',
+            'business.faqs.update' => 'throttle:30,1',
+            'business.faqs.destroy' => 'throttle:30,1',
+            'business.appointments.policy.update' => 'throttle:30,1',
+            'business.staff.exceptions.store' => 'throttle:30,1',
+            'business.staff.exceptions.update' => 'throttle:30,1',
+            'business.staff.exceptions.destroy' => 'throttle:30,1',
+        ]);
+    }
+
     public function test_conversation_and_appointment_state_changes_are_rate_limited(): void
     {
         $this->assertRoutesHaveRateLimits([
