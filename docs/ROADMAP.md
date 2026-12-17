@@ -737,3 +737,17 @@ This roadmap distinguishes planned work from implemented work.
 - [ ] Feature branch remains unmerged and diverged from `main`; branch-history reconciliation, live Neon/Hostinger/Meta/Google/SMTP acceptance, backup/restore, load/abuse, browser accessibility/performance, legal review and reviewed-commit Hostinger packaging remain release gates.
 
 **Scope note:** CI verifies automated behavior only. No assisted-access impersonation, live provider traffic, payment collection, merge or deployment was enabled by this change.
+
+
+## Inventory movement ledger and order returns — 2026-12-17
+
+- [x] Add tenant-scoped append-only inventory movement records with actor, reason, movement type, variant, related order/item, signed quantity delta and before/after stock balances.
+- [x] Record opening balances, manual adjustments, WhatsApp order deductions, business/customer cancellation releases and customer returns.
+- [x] Prevent ordinary product editing from silently changing tracked stock; use the dedicated adjustment workflow instead.
+- [x] Expose recent movement history in the product catalogue and provide staff controls for adjustments.
+- [x] Support partial returns for eligible fulfilled/shipped/ready order items; lock the order while checking remaining returnable quantity and restoring stock to prevent duplicate/over-return.
+- [x] Protect historical variants from removal while order items reference their inventory.
+- [ ] Verify this complete phase once through full SQLite/PostgreSQL CI, migration rollback/replay, frontend build, route chunks and dependency audits.
+- [ ] Add production acceptance only after explicit owner approval; no payment/refund processing is implied by stock return recording.
+
+**Status:** Implementation is committed to the existing draft PR branch. A return records stock only; it does not issue a refund or change the order's commercial/payment status. Consolidated CI verification is pending.
