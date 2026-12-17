@@ -4,7 +4,7 @@ This is an evidence-based release gate for the Hostinger Business + Neon Postgre
 
 ## Release decision
 
-- Release candidate commit: `<record exact main SHA>`
+- Release candidate: PR #70, head branch `release/core-checkout-integrated` (record the exact head SHA from the PR before each acceptance run).
 - Environment: `staging` / `production`
 - Test window (UTC): `<start> — <end>`
 - Operator / reviewer: `<names>`
@@ -13,12 +13,13 @@ This is an evidence-based release gate for the Hostinger Business + Neon Postgre
 
 ## 1. Repository and CI
 
-- [ ] `main` contains the reviewed release commit; `work` is synchronized to it.
-- [ ] No unintended open pull requests or temporary working branches remain.
-- [ ] Full CI is green on the exact release commit: SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both, Composer validation/audit, npm production audit, `npm ci`, Vite production build, and route-chunk guard.
+- [ ] PR #70 is open, draft, targets `main`, and points from `release/core-checkout-integrated`; do not merge it without the owner's explicit approval.
+- [ ] Only the intended branches `main` and `release/core-checkout-integrated` remain; obsolete branches are handled by the owner.
+- [ ] Full CI is green on the exact current PR head SHA: SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both, Composer validation/audit, npm production audit, `npm ci`, Vite production build, and route-chunk guard.
 - [ ] Dependency lockfiles are committed and clean locked installs succeed.
 - [ ] Review the release diff for secrets, debug code, test-only bypasses, and unexpected generated files.
-- Evidence: PR URL, merge SHA, Actions run URL, and reviewed diff.
+- [ ] Hostinger ZIP generation is manual/on-demand only; no ZIP is generated on every code commit. Build it only after the owner requests a fresh package.
+- Evidence: PR #70 URL, exact head SHA, Actions run URLs, and reviewed diff.
 
 ## 2. Neon PostgreSQL
 
@@ -26,7 +27,7 @@ Perform against a non-production/staging Neon branch first, then repeat the conn
 
 - [ ] Create a least-privilege application role; do not use the Neon owner/admin role for runtime traffic.
 - [ ] Store the connection string only in the hosting secret/environment manager. Never paste it into tickets, chat, logs, screenshots, or Git.
-- [ ] Confirm `DB_CONNECTION=pgsql`, `DB_URL` is set, and `DB_SSLMODE=require` (or a stricter verified mode).
+- [ ] Confirm `DB_CONNECTION=pgsql` and `DB_SSLMODE=require`. Use either a complete `DB_URL` connection URI or the explicit `DB_HOST` / `DB_PORT` / `DB_DATABASE` / `DB_USERNAME` / `DB_PASSWORD` fields; do not leave conflicting values in both forms.
 - [ ] From the actual Hostinger runtime, verify DNS/network connectivity and TLS-authenticated database access using the application configuration.
 - [ ] Run `php artisan migrate:status`; review pending migrations before applying any.
 - [ ] Take a database backup/snapshot before migration; run `php artisan migrate --force` only after approval and record output.
@@ -39,8 +40,9 @@ Perform against a non-production/staging Neon branch first, then repeat the conn
 
 - [ ] Confirm the exact hosting plan, PHP CLI version (8.3+), PHP-FPM version, memory/time limits, process limits, disk quota, inode quota and cron frequency.
 - [ ] Confirm required PHP extensions: `pdo_pgsql`, `curl`, `openssl`, `mbstring`, `xml`, `ctype`, `fileinfo`, `tokenizer`, `bcmath`, `intl` if required by locale behavior.
-- [ ] Confirm application code is outside the public document root and only Laravel's `public/` directory is web-accessible.
-- [ ] Confirm `.env` is outside public access, permissions are restrictive, and `APP_KEY` is stable and backed up securely.
+- [ ] For the supplied Hostinger ZIP layout, keep the domain document root at `public_html/`; the root `.htaccess` internally rewrites requests into Laravel's `public/` directory. Do not change the document root to `public_html/public`.
+- [ ] Confirm the root rewrite and `public/.htaccess` are active; direct requests to `/public/...`, `/.env`, application source, `vendor/`, `storage/` internals and configuration files must not expose private content.
+- [ ] Confirm `.env` is not directly reachable over HTTP, permissions are restrictive, and `APP_KEY` is stable and backed up securely.
 - [ ] Confirm `APP_ENV=production`, `APP_DEBUG=false`, HTTPS `APP_URL`, secure session cookies, persistent session/cache drivers, and SMTP configuration.
 - [ ] Run `php artisan platform:preflight --strict` from the deployed application directory. Resolve every warning; do not paste environment values into the evidence.
 - [ ] Run `php artisan route:list`, `php artisan schedule:list`, and `php artisan about`; verify expected routes, scheduled tasks and runtime configuration.
@@ -135,28 +137,18 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 - [ ] Confirm backup completion after release and record final release SHA.
 - [ ] If any critical check fails, stop onboarding and follow the rollback/incident plan.
 
-## Current known state (2026-11-26)
+## Current release-candidate checkpoint (2026-12-18)
 
-- Repository-level CI and SQLite/PostgreSQL 16 migration rollback/replay verification are implemented; latest merged main commit `cf1b0ef5e2619aebc2cb1cd13051584ffee0a8a5` (PR #63) records the PR #62 exact post-merge CI evidence. PR #63 head CI [run 45759112244](https://github.com/actions/runs/45759112244) passed the full pipeline, including SQLite and PostgreSQL 16 suites, migration rollback/replay, dependency audits, frontend production build and route-chunk verification. This is PR-head CI evidence; a separate workflow run on the squash-merge commit has not been confirmed.
-- Cross-tenant authorization and foreign-ID mutation regression coverage has passed CI.
-- PostgreSQL 16 multi-process regression coverage now includes concurrent outbox dispatch lease claims (PR #56), competing appointment-slot holds (PR #58), and two distinct first-contact webhook events from one previously unknown sender (PR #59). The first-contact test verifies one customer, one conversation and two messages after the race; it does not simulate live Meta traffic.
-- Production readiness endpoint and strict configuration preflight command exist.
-- AI supports a strict read-only business-tool allowlist including appointment availability; outbound reply race guards are regression-tested. Groq telemetry excludes prompts/completions; shared 429 cooldown honors integer-second and HTTP-date provider `Retry-After` values when valid and remains bounded to one hour. Tenant-scoped usage metadata, workspace/platform dashboards, configurable atomic daily request and token quotas, seven-day provider success/latency indicators, configurable dashboard-only threshold alerts (all five conditions covered by regression tests), accurate available/unreserved queue-age measurement and bounded retention are implemented. Groq 429 cooldown respects both integer-second and HTTP-date `Retry-After` values. Daily request and token caps remain disabled by default until an operator configures an appropriate value. Urdu and Roman Urdu deterministic intent coverage includes pricing, services, hours and configured contact facts.
-- Calendar OAuth errors and calendar-list loading failures are surfaced safely in the settings UI. Staff notification preferences cover database notifications and configurable email channels.
-- Actual Neon connectivity/TLS, Hostinger plan/runtime/cron, live Meta and Google acceptance, production-like load/abuse testing, browser profiling, backup/restore drill and production deployment have **not** been verified by this checklist. PR #57's k6 staging smoke and throttle scripts are committed but have not been run against a supplied staging environment. Dashboard alerts are indicators only; operator paging/escalation and automatic recovery remain unimplemented.
-- No production deployment is authorized by this document.
-
-
-## Current branch checkpoint (2026-12-07)
-
-- Active implementation branch: `feature/client-owned-integrations-onboarding-pricing`.
-- Latest verified feature-branch commit: `a5dee86b41676d06c5b9799d215ba6ac7fc71089`; full CI [run #2028](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47696285656) passed.
-- SQLite: 456 passed / 5 skipped (2,691 assertions). PostgreSQL 16: 460 passed / 1 skipped (2,724 assertions).
-- Both database migration rollback/replay checks passed. npm audit reported 0 vulnerabilities; Composer audit reported no advisories; Vite production build passed; 36 lazy-loaded Inertia page chunks were verified.
-- Public assisted-onboarding creation, Platform Owner package-catalog edits and Platform Owner assisted-request updates now write transactional domain audit events. Metadata excludes contact email, phone and internal-note content; admin changes include before/after status or price metadata.
-- This is feature-branch CI evidence only. The feature branch remains unmerged; repository comparison reports it has diverged from and is behind `main`. Reconcile branch history before a release PR; no merge or production deployment is authorized or performed.
-- Junction Systems internal tenant has not been provisioned. Provisioning requires explicit owner confirmation and deliberate Platform Owner action.
-- Live Neon/Hostinger checks, cron/queue rehearsal, Meta Tech Provider/Embedded Signup approval and real-account acceptance, Google OAuth live acceptance, backup/restore drill, load/abuse testing, browser accessibility/performance review, legal review of Terms/Privacy, and a Hostinger ZIP built from the reviewed release commit remain outstanding.
+- Active release branch: `release/core-checkout-integrated`; PR #70 targets `main` and remains **open + draft**. It has not been merged. The owner retains control of merge and production authorization.
+- The repository currently contains only `main` and `release/core-checkout-integrated`. Branch deletion is owner-operated; the assistant does not delete branches.
+- Last fully verified code checkpoint: `fadf8eabb02e17d96dff3417335df59c8bf6dafb`. Exact PR CI run [#2760](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/50143656980) passed all configured steps: SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both engines, Composer validation/install/audit, npm locked install and production audit, Vite build, and lazy-loaded route chunk verification.
+- At that checkpoint, the Hostinger package workflow [run #447](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/50143657004) succeeded and produced a 7,315,610-byte artifact. This is historical artifact evidence only; it is not the fresh ZIP for a later release commit.
+- Hostinger ZIP generation is now explicitly on-demand through `workflow_dispatch`; ordinary pushes and PR commits must not build a ZIP. Generate a new archive only after the owner requests it, using the latest reviewed branch head.
+- The package layout is intentionally `public_html/` as the document root, with root `.htaccess` internally routing requests to `public/`. The application root, `vendor/`, `storage/`, and placeholder-only `.env` remain in `public_html/`; rewrite protection and private-file checks are mandatory.
+- The Hostinger environment sample uses the direct Neon endpoint because project metadata showed pooling disabled. It requires PDO_PGSQL linked against libpq 14+ for Neon TLS SNI. This repository-side configuration does not prove the actual Hostinger PHP client or Neon connection.
+- CI does not prove live Hostinger PHP/PDO behavior, Neon connectivity/migrations, cron execution, Meta webhook/send acceptance, Google OAuth/Calendar, tenant SMTP, backup/restore, real browser accessibility/performance, or production-like load/abuse behavior. These remain separate post-deployment acceptance gates.
+- Dashboard threshold evaluation and email notification dispatch are implemented; external on-call paging/escalation and automatic remediation are not claimed as complete.
+- No production deployment, production database mutation, provider traffic, paid service activation, or PR merge is authorized by this checklist.
 
 ## Business vertical acceptance (mandatory)
 
