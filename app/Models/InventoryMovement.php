@@ -17,7 +17,7 @@ class InventoryMovement extends Model
         'stock_before', 'stock_after', 'reason',
     ];
 
-    protected function casts(): array
+    public function actor(): BelongsTo\n    {\n        return $this->belongsTo(User::class, 'actor_user_id');\n    }\n\n    protected function casts(): array
     {
         return [
             'quantity_delta' => 'integer',
