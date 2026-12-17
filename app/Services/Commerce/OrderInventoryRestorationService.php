@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Services\\Commerce;
+namespace App\Services\Commerce;
 
-use App\\Models\\InventoryMovement;
-use App\\Models\\Order;
-use App\\Models\\OrderItem;
-use App\\Models\\Product;
+use App\Models\InventoryMovement;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
 
 class OrderInventoryRestorationService
 {
