@@ -99,7 +99,7 @@ class ProductController extends Controller
 
     public function destroy(Product $product): RedirectResponse
     {
-        if (OrderItem::query()->where('product_id', $product->id)->exists()) {
+        if (OrderItem::query()->where('product_id', $product->id)->exists() || InventoryMovement::query()->where('product_id', $product->id)->exists()) {
             $product->forceFill(['active' => false])->save();
             return back()->with('success', 'Product archived because it is referenced by order history.');
         }
