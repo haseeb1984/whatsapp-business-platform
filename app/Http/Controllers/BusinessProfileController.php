@@ -55,7 +55,7 @@ class BusinessProfileController extends Controller
             if ($profile) {
                 $profile->fill(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true, 'retention_policy' => true]))->save();
             } else {
-                BusinessProfile::query()->create(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true]));
+                BusinessProfile::query()->create(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true, 'retention_policy' => true]));
             }
 
             $tenant = app(TenantContext::class)->tenant();
