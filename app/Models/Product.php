@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
@@ -16,7 +17,12 @@ class Product extends Model
         'track_inventory', 'stock_quantity', 'low_stock_threshold', 'active', 'modifiers', 'allergen_notes', 'variants', 'preparation_minutes',
     ];
 
-    public function inventoryMovements(): HasMany\n    {\n        return $this->hasMany(InventoryMovement::class)->latest();\n    }\n\n    protected function casts(): array
+    public function inventoryMovements(): HasMany\n    {\n        return $this->hasMany(InventoryMovement::class)->latest();\n    }\n\n    public function inventoryMovements(): HasMany
+    {
+        return $this->hasMany(InventoryMovement::class)->latest();
+    }
+
+    protected function casts(): array
     {
         return [
             'price_amount' => 'decimal:2',
