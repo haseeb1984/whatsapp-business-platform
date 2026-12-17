@@ -747,7 +747,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Expose recent movement history in the product catalogue and provide staff controls for adjustments.
 - [x] Support partial returns for eligible fulfilled/shipped/ready order items; lock the order while checking remaining returnable quantity and restoring stock to prevent duplicate/over-return.
 - [x] Protect historical variants from removal while order items reference their inventory.
-- [ ] Verify this complete phase once through full SQLite/PostgreSQL CI, migration rollback/replay, frontend build, route chunks and dependency audits.
+- [ ] Verify the complete deletion-request and legal-hold phase through one full SQLite/PostgreSQL CI run, migration rollback/replay, frontend build, route chunks and dependency audits.
 - [ ] Add production acceptance only after explicit owner approval; no payment/refund processing is implied by stock return recording.
 
 **Status:** Implementation is committed to the existing draft PR branch. A return records stock only; it does not issue a refund or change the order's commercial/payment status. Consolidated CI verification is pending.
@@ -763,11 +763,14 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add tenant-scoped streaming JSON and CSV export for customers, conversations, messages, staff conversation notes, commerce orders and line items, billing invoices and payment records, and appointments; encrypted model values are exported through decrypted accessors.
 - [x] Add one consolidated retention/export feature test group and profile policy validation coverage.
 - [ ] Verify this complete phase once through full SQLite/PostgreSQL CI, migration rollback/replay, frontend build, route chunks and dependency audits.
-- [ ] Add customer deletion-request workflow, pre-deletion notification/grace-period, per-record legal holds, and separate export coverage for orders, invoices and appointments before claiming full privacy lifecycle completion.
+- [x] Add tenant-admin customer deletion requests with a 30-day grace period, immediate in-app notice, 7-day advance notice, cancellation, and scheduled anonymization.
+- [x] Retain order, invoice and appointment business records while anonymizing customer identifiers and order contact/address fields after an eligible deletion request.
+- [x] Add per-record legal holds with optional expiry, audited placement/release, and hold-aware retention/deletion processing.
 - [ ] Production activation remains subject to explicit release approval; no production data has been modified.
 
-**Status:** Retention preferences, scheduled processing and workspace export (including commerce and appointment records) are implemented on the existing draft PR branch.
+**Status:** Retention preferences, scheduled processing, tenant-scoped exports, legal holds, and the 30-day customer deletion workflow are implemented on the existing draft PR branch. The scheduled deletion command anonymizes customer/message/order PII but preserves business records and pauses when any related legal hold is active.
 - [x] Extend workspace export to orders, invoice line items/payment records and appointments in both JSON and CSV formats.
 - [x] Refresh the locked Guzzle dependency to 8.8.1 after the 2026-12-17 high-severity proxy-header advisory; the targeted PHP dependency refresh workflow passed.
-- [ ] Re-run exact-head CI and Hostinger package verification after the security-refresh bot commit; GitHub currently marks those two exact-head runs `action_required`.
- Automated deletion is not enabled in production. Legal holds, deletion requests and expanded commercial-record export remain outstanding.
+- [x] Full CI passed on commit `bfdd09ec9066bd926e5465af43816cd40b10d473`: SQLite 549 passed / 5 skipped; PostgreSQL 553 passed / 1 skipped; migrations, frontend build, route chunks, Composer and npm audits passed. Hostinger package also passed.
+- [ ] Re-run full CI and Hostinger package verification for the new customer-deletion workflow before marking this privacy phase verified.
+ Automated deletion is not enabled in production. The deletion scheduler and retention scheduler only run after an approved deployment; no production data has been modified.

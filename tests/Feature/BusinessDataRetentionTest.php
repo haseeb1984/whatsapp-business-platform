@@ -16,6 +16,7 @@ use App\Models\WebhookEvent;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class BusinessDataRetentionTest extends TestCase
@@ -232,7 +233,7 @@ class BusinessDataRetentionTest extends TestCase
             $request = CustomerDeletionRequest::query()->where('customer_id', $customer->id)->firstOrFail();
             $this->assertSame('scheduled', $request->status);
             $this->assertSame('Customer requested erasure of personal information', $request->reason);
-            $this->assertEquals(30, now()->diffInDays($request->scheduled_for));
+            $this->assertEquals(30, $request->requested_at->diffInDays($request->scheduled_for));
 
             return $request->id;
         });
