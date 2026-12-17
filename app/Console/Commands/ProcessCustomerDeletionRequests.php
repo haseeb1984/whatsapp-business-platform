@@ -30,16 +30,23 @@ class ProcessCustomerDeletionRequests extends Command
             ->orderBy('id')
             ->chunkById(100, function ($requests) use (&$notified): void {
                 foreach ($requests as $request) {
-                    $claimed = DB::table('customer_deletion_requests')
-                        ->where('id', $request->id)
-                        ->where('status', 'scheduled')
-                        ->whereNull('advance_notified_at')
-                        ->where('scheduled_for', '>', now())
-                        ->where('scheduled_for', '<=', now()->addDays(7))
-                        ->update(['advance_notified_at' => now(), 'updated_at' => now()]);
+                    $claimed = DB::transaction(function () use ($request): bool {
+                        $updated = DB::table('customer_deletion_requests')
+                            ->where('id', $request->id)
+                            ->where('status', 'scheduled')
+                            ->whereNull('advance_notified_at')
+                            ->where('scheduled_for', '>', now())
+                            ->where('scheduled_for', '<=', now()->addDays(7))
+                            ->update(['advance_notified_at' => now(), 'updated_at' => now()]);
 
-                    if ($claimed === 1) {
-                        $this->notifyAdmins($request->tenant_id, 'Customer data deletion in 7 days', 'A customer data deletion request is scheduled in 7 days. Export required records before the scheduled date.', '/business/data-governance');
+                        if ($updated === 1) {
+                            $this->notifyAdmins($request->tenant_id, 'Customer data deletion in 7 days', 'A customer data deletion request is scheduled in 7 days. Export required records before the scheduled date.', '/business/data-governance');
+                        }
+
+                        return $updated === 1;
+                    });
+
+                    if ($claimed) {
                         $notified++;
                     }
                 }
@@ -112,7 +119,11 @@ class ProcessCustomerDeletionRequests extends Command
                                 ->where('id', $request->id)
                                 ->update(['status' => 'on_hold', 'hold_notified_at' => $request->hold_notified_at ?? now(), 'updated_at' => now()]);
 
-                            return $shouldNotify ? 'held_notify' : 'held';
+                            if ($shouldNotify) {
+                                $this->notifyAdmins($request->tenant_id, 'Customer deletion paused by legal hold', 'A legal hold prevents this scheduled customer data deletion. Release the hold before processing can continue.', '/business/data-governance');
+                            }
+
+                            return 'held';
                         }
 
                         DB::table('messages')
@@ -153,16 +164,14 @@ class ProcessCustomerDeletionRequests extends Command
                             'created_at' => now(),
                         ]);
 
+                        $this->notifyAdmins($request->tenant_id, 'Customer data anonymized', 'The scheduled customer data deletion has been completed. Financial, order and appointment records were retained with customer identifiers anonymized.', '/business/data-governance');
+
                         return 'completed';
                     });
 
-                    if ($outcome === 'held' || $outcome === 'held_notify') {
+                    if ($outcome === 'held') {
                         $held++;
-                        if ($outcome === 'held_notify') {
-                            $this->notifyAdmins($candidate->tenant_id, 'Customer deletion paused by legal hold', 'A legal hold prevents this scheduled customer data deletion. Release the hold before processing can continue.', '/business/data-governance');
-                        }
                     } elseif ($outcome === 'completed') {
-                        $this->notifyAdmins($candidate->tenant_id, 'Customer data anonymized', 'The scheduled customer data deletion has been completed. Financial, order and appointment records were retained with customer identifiers anonymized.', '/business/data-governance');
                         $completed++;
                     }
                 }
