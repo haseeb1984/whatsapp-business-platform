@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Models\\AuditEvent;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Crypt;
-use Illuminate\\Support\\Str;
+use App\Models\AuditEvent;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Str;
 
 class ProcessCustomerDeletionRequests extends Command
 {
