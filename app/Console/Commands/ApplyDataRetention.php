@@ -100,11 +100,39 @@ class ApplyDataRetention extends Command
                 ->whereNotNull('payload')
                 ->update(['payload' => null, 'updated_at' => now()]);
 
-            $totals['audit'] += DB::table('audit_events')
+            DB::table('audit_events')
                 ->where('tenant_id', $tenant->id)
                 ->where('created_at', '<', $auditCutoff)
-                ->whereNotIn('id', $activeHolds('audit_event'))
-                ->delete();
+                ->orderBy('id')
+                ->chunkById(500, function ($events) use (&$totals, $tenant, $activeHolds): void {
+                    $ids = $events->pluck('id')->all();
+                    if ($ids === []) {
+                        return;
+                    }
+
+                    DB::transaction(function () use (&$totals, $tenant, $activeHolds, $ids): void {
+                        // Legal-hold creation locks the audit row before inserting the hold.
+                        // Lock and recheck in a fresh statement before deleting old audit data.
+                        $lockedIds = DB::table('audit_events')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('id', $ids)
+                            ->orderBy('id')
+                            ->lockForUpdate()
+                            ->pluck('id')
+                            ->all();
+
+                        if ($lockedIds === []) {
+                            return;
+                        }
+
+                        $totals['audit'] += DB::table('audit_events')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('id', $lockedIds)
+                            ->where('created_at', '<', now()->subDays(365))
+                            ->whereNotIn('id', $activeHolds('audit_event'))
+                            ->delete();
+                    });
+                });
         };
 
         if (is_string($tenantId) && $tenantId !== '') {
