@@ -66,7 +66,7 @@ class ApplyDataRetention extends Command
             $tenant = Tenant::query()->findOrFail($tenantId);
             $applyForTenant($tenant);
         } else {
-            Tenant::query()->where('status', 'active')->orderBy('id')->chunkById(100, function ($tenants) use ($applyForTenant): void {
+            Tenant::query()->orderBy('id')->chunkById(100, function ($tenants) use ($applyForTenant): void {
                 foreach ($tenants as $tenant) {
                     $applyForTenant($tenant);
                 }
