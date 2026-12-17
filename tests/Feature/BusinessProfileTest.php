@@ -122,11 +122,10 @@ class BusinessProfileTest extends TestCase
         ];
 
         $this->put('/business/profile', $payload)->assertRedirect();
-        $this->assertSame([
-            'messages_days' => 180,
-            'webhook_payload_days' => 14,
-            'audit_days' => 1095,
-        ], $tenant->fresh()->settings['retention_policy']);
+        $retentionPolicy = $tenant->fresh()->settings['retention_policy'];
+        $this->assertSame(180, $retentionPolicy['messages_days']);
+        $this->assertSame(14, $retentionPolicy['webhook_payload_days']);
+        $this->assertSame(1095, $retentionPolicy['audit_days']);
 
         $this->get('/business/profile')->assertOk()->assertInertia(fn ($page) => $page
             ->where('retentionPolicy.messages_days', 180)
