@@ -104,6 +104,54 @@ class BusinessProfileTest extends TestCase
         ])->assertSessionHasErrors('delivery_zones.1.name');
     }
 
+    public function test_business_admin_can_configure_workspace_retention_periods(): void
+    {
+        [$user, $tenant] = $this->workspace('profile-retention@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $payload = [
+            'business_type' => 'professional_services',
+            'display_name' => 'Retention Services',
+            'timezone' => 'Asia/Karachi',
+            'locale' => 'en',
+            'retention_policy' => [
+                'messages_days' => 180,
+                'webhook_payload_days' => 14,
+                'audit_days' => 1095,
+            ],
+        ];
+
+        $this->put('/business/profile', $payload)->assertRedirect();
+        $this->assertSame([
+            'messages_days' => 180,
+            'webhook_payload_days' => 14,
+            'audit_days' => 1095,
+        ], $tenant->fresh()->settings['retention_policy']);
+
+        $this->get('/business/profile')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('retentionPolicy.messages_days', 180)
+            ->where('retentionPolicy.webhook_payload_days', 14)
+            ->where('retentionPolicy.audit_days', 1095));
+    }
+
+    public function test_retention_periods_outside_platform_safeguards_are_rejected(): void
+    {
+        [$user, $tenant] = $this->workspace('profile-retention-invalid@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->put('/business/profile', [
+            'business_type' => 'professional_services',
+            'display_name' => 'Retention Services',
+            'timezone' => 'Asia/Karachi',
+            'locale' => 'en',
+            'retention_policy' => [
+                'messages_days' => 1,
+                'webhook_payload_days' => 14,
+                'audit_days' => 1095,
+            ],
+        ])->assertSessionHasErrors('retention_policy.messages_days');
+    }
+
     public function test_profile_records_are_isolated_between_tenants(): void
     {
         [, $tenantA] = $this->workspace('profile-a@example.test');
