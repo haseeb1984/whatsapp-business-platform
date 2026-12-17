@@ -54,10 +54,12 @@ class ProcessCustomerDeletionRequests extends Command
                     $outcome = DB::transaction(function () use ($candidate): string {
                         $request = DB::table('customer_deletion_requests')
                             ->where('id', $candidate->id)
+                            ->whereIn('status', ['scheduled', 'on_hold'])
+                            ->where('scheduled_for', '<=', now())
                             ->lockForUpdate()
                             ->first();
 
-                        if (! $request || ! in_array($request->status, ['scheduled', 'on_hold'], true) || $request->scheduled_for > now()) {
+                        if (! $request) {
                             return 'skipped';
                         }
 
