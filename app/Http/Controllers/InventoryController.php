@@ -74,7 +74,7 @@ class InventoryController extends Controller
             $product = Product::query()->lockForUpdate()->findOrFail($lockedItem->product_id);
             $variant = $lockedItem->variant_snapshot ?? [];
             $variantId = ! empty($variant['id']) && (bool) ($variant['track_inventory'] ?? false) ? (string) $variant['id'] : null;
-            [$before, $after, $variantId] = $this->changeStock($product, $variantId, $quantity);
+            [$before, $after, $variantId] = $this->changeStock($product, $variantId, $quantity, true);
 
             InventoryMovement::query()->create([
                 'product_id' => $product->id,
@@ -93,12 +93,12 @@ class InventoryController extends Controller
         return back()->with('success', 'Returned quantity added back to stock and recorded.');
     }
 
-    private function changeStock(Product $product, ?string $variantId, int $delta): array
+    private function changeStock(Product $product, ?string $variantId, int $delta, bool $restoreHistoricalTracking = false): array
     {
         if ($variantId !== null) {
             $variants = collect($product->variants ?? []);
             $index = $variants->search(fn (array $variant): bool => (string) ($variant['id'] ?? '') === $variantId);
-            if ($index === false || ! (bool) ($variants[$index]['track_inventory'] ?? false)) {
+            if ($index === false || (! $restoreHistoricalTracking && ! (bool) ($variants[$index]['track_inventory'] ?? false))) {
                 throw ValidationException::withMessages(['variant_id' => 'The selected inventory-tracked variant was not found.']);
             }
             $before = (int) ($variants[$index]['stock_quantity'] ?? 0);
@@ -106,13 +106,14 @@ class InventoryController extends Controller
             if ($after < 0) {
                 throw ValidationException::withMessages(['quantity_delta' => 'Stock cannot become negative.']);
             }
+            $variants[$index]['track_inventory'] = true;
             $variants[$index]['stock_quantity'] = $after;
             $product->forceFill(['variants' => $variants->values()->all()])->save();
 
             return [$before, $after, $variantId];
         }
 
-        if (! $product->track_inventory) {
+        if (! $product->track_inventory && ! $restoreHistoricalTracking) {
             throw ValidationException::withMessages(['quantity_delta' => 'Inventory tracking is not enabled for this product.']);
         }
         $before = (int) ($product->stock_quantity ?? 0);
@@ -120,7 +121,7 @@ class InventoryController extends Controller
         if ($after < 0) {
             throw ValidationException::withMessages(['quantity_delta' => 'Stock cannot become negative.']);
         }
-        $product->forceFill(['stock_quantity' => $after])->save();
+        $product->forceFill(['track_inventory' => true, 'stock_quantity' => $after])->save();
 
         return [$before, $after, null];
     }
