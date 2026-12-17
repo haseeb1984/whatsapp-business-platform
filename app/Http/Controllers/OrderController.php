@@ -380,12 +380,22 @@ class OrderController extends Controller
                         $variantRows = $variants->values()->all();
                         $before = (int) ($variantRows[$index]['stock_quantity'] ?? 0);
                         $after = $before + (int) $item->quantity;
+                        if ($after > 100000000) {
+                            throw ValidationException::withMessages([
+                                'status' => 'Restoring '.$item->product_name.' would exceed the maximum supported stock. Review inventory manually.',
+                            ]);
+                        }
                         $variantRows[$index]['stock_quantity'] = $after;
                         $product->forceFill(['variants' => $variantRows])->save();
                         InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $lockedOrder->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'variant_id' => $variantId, 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after business order cancellation.']);
                     } else {
                         $before = (int) ($product->stock_quantity ?? 0);
                         $after = $before + (int) $item->quantity;
+                        if ($after > 100000000) {
+                            throw ValidationException::withMessages([
+                                'status' => 'Restoring '.$item->product_name.' would exceed the maximum supported stock. Review inventory manually.',
+                            ]);
+                        }
                         $product->forceFill(['stock_quantity' => $after])->save();
                         InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $lockedOrder->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after business order cancellation.']);
                     }
