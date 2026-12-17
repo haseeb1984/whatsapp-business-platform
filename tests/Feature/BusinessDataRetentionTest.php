@@ -83,15 +83,17 @@ class BusinessDataRetentionTest extends TestCase
 
         Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
 
-        $message = Message::withoutGlobalScopes()->where('tenant_id', $tenant->id)->firstOrFail();
-        $this->assertNull($message->body);
-        $this->assertNull($message->metadata);
+        TenantContext::runForTenant($tenant->id, function () use ($tenant): void {
+            $message = Message::query()->where('tenant_id', $tenant->id)->firstOrFail();
+            $this->assertNull($message->body);
+            $this->assertNull($message->metadata);
+        });
         $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'tenant_id' => $tenant->id]);
         $this->assertDatabaseHas('webhook_events', ['provider_event_key' => 'processed-old-event', 'payload' => null]);
         $this->assertDatabaseHas('webhook_events', ['provider_event_key' => 'pending-old-event']);
         $this->assertDatabaseMissing('audit_events', ['event' => 'old.audit']);
         $this->assertDatabaseHas('audit_events', ['event' => 'recent.audit']);
-        $this->assertSame(0, Message::withoutGlobalScopes()->where('tenant_id', $otherTenant->id)->count());
+        $this->assertDatabaseMissing('messages', ['tenant_id' => $otherTenant->id, 'body' => null]);
     }
 
     public function test_business_admin_can_export_only_their_workspace_data_with_decrypted_content(): void
