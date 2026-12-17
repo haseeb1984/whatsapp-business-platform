@@ -6,6 +6,7 @@ use App\Models\AuditEvent;
 use App\Models\Conversation;
 use App\Models\ConversationNote;
 use App\Models\Customer;
+use App\Models\DataRetentionHold;
 use App\Models\Message;
 use App\Models\Tenant;
 use App\Models\User;
@@ -118,6 +119,87 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertStringContainsString('"appointments"', $body);
         $this->assertStringNotContainsString('Other tenant secret', $body);
         $this->assertStringNotContainsString('eyJpdiI6', $body);
+    }
+
+    public function test_active_legal_holds_exempt_held_conversations_and_audit_events_from_retention(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Legal Hold Workspace',
+            'slug' => 'legal-hold-workspace',
+            'settings' => ['retention_policy' => ['messages_days' => 30, 'audit_days' => 365]],
+        ]);
+        $ids = [];
+        TenantContext::runForTenant($tenant->id, function () use (&$ids): void {
+            foreach (['held', 'unheld'] as $label) {
+                $customer = Customer::query()->create(['whatsapp_wa_id' => '92300'.($label === 'held' ? '111111' : '222222')]);
+                $conversation = Conversation::query()->create([
+                    'customer_id' => $customer->id,
+                    'status' => 'closed',
+                    'automation_state' => 'AUTO_ACTIVE',
+                    'last_message_at' => now()->subDays(40),
+                ]);
+                $message = Message::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'direction' => 'inbound',
+                    'message_type' => 'text',
+                    'body' => $label.' private message',
+                ]);
+                $ids[$label] = ['conversation' => $conversation->id, 'message' => $message->id];
+            }
+        });
+
+        $heldAudit = AuditEvent::query()->create(['tenant_id' => $tenant->id, 'event' => 'held.audit', 'created_at' => now()->subDays(400)]);
+        AuditEvent::query()->create(['tenant_id' => $tenant->id, 'event' => 'unheld.audit', 'created_at' => now()->subDays(400)]);
+        TenantContext::runForTenant($tenant->id, function () use ($tenant, $ids, $heldAudit): void {
+            DataRetentionHold::query()->create([
+                'record_type' => 'conversation',
+                'record_id' => $ids['held']['conversation'],
+                'reason' => 'Preserve during legal dispute',
+            ]);
+            DataRetentionHold::query()->create([
+                'record_type' => 'audit_event',
+                'record_id' => $heldAudit->id,
+                'reason' => 'Required for active investigation',
+            ]);
+        });
+
+        Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
+
+        TenantContext::runForTenant($tenant->id, function () use ($ids): void {
+            $this->assertSame('held private message', Message::query()->findOrFail($ids['held']['message'])->body);
+            $this->assertNull(Message::query()->findOrFail($ids['unheld']['message'])->body);
+        });
+        $this->assertDatabaseHas('audit_events', ['id' => $heldAudit->id, 'event' => 'held.audit']);
+        $this->assertDatabaseMissing('audit_events', ['event' => 'unheld.audit']);
+    }
+
+    public function test_business_admin_can_place_and_release_only_workspace_legal_holds(): void
+    {
+        [$user, $tenant] = $this->workspace('legal-hold-admin@example.test');
+        [, $otherTenant] = $this->workspace('legal-hold-other@example.test');
+        $customer = null;
+        TenantContext::runForTenant($tenant->id, function () use (&$customer): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+        });
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/data-governance/holds', [
+            'record_type' => 'customer',
+            'record_id' => $customer->id,
+            'reason' => 'Customer has an active legal dispute',
+        ])->assertRedirect();
+
+        $hold = DataRetentionHold::query()->where('record_id', $customer->id)->firstOrFail();
+        $this->assertNull($hold->released_at);
+
+        $this->delete('/business/data-governance/holds/'.$hold->id)->assertRedirect();
+        $this->assertNotNull($hold->fresh()->released_at);
+
+        $this->post('/business/data-governance/holds', [
+            'record_type' => 'customer',
+            'record_id' => $otherTenant->id,
+            'reason' => 'Attempt to hold another workspace record',
+        ])->assertSessionHasErrors('record_id');
     }
 
     private function createConversationData(Tenant $tenant, string $waId, string $body, int $ageDays = 0): void
