@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Conversation;
+use App\Models\ConversationNote;
 use App\Models\Customer;
 use App\Models\Message;
 use App\Support\Tenancy\TenantContext;
@@ -26,9 +27,19 @@ class BusinessDataExportController extends Controller
                         fputcsv($out, ['customer', $customer->id, $customer->id, '', $customer->created_at?->toIso8601String(), '', '', '', '', $customer->display_name, $customer->whatsapp_wa_id]);
                     }
                 });
+                Conversation::query()->with('customer')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($conversations) use ($out): void {
+                    foreach ($conversations as $conversation) {
+                        fputcsv($out, ['conversation', $conversation->id, $conversation->customer_id, $conversation->id, $conversation->created_at?->toIso8601String(), '', '', '', $conversation->status, $conversation->customer?->display_name, $conversation->customer?->whatsapp_wa_id]);
+                    }
+                });
                 Message::query()->with(['conversation.customer'])->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($messages) use ($out): void {
                     foreach ($messages as $message) {
                         fputcsv($out, ['message', $message->id, $message->conversation?->customer?->id, $message->conversation_id, $message->created_at?->toIso8601String(), $message->direction, $message->message_type, $message->body, $message->delivery_status, $message->conversation?->customer?->display_name, $message->conversation?->customer?->whatsapp_wa_id]);
+                    }
+                });
+                ConversationNote::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($notes) use ($out): void {
+                    foreach ($notes as $note) {
+                        fputcsv($out, ['conversation_note', $note->id, '', $note->conversation_id, $note->created_at?->toIso8601String(), '', '', $note->body, '', '', '']);
                     }
                 });
                 fclose($out);
@@ -68,6 +79,15 @@ class BusinessDataExportController extends Controller
                 foreach ($messages as $message) {
                     if (! $first) fwrite($stream, ',');
                     fwrite($stream, json_encode($message->only(['id', 'conversation_id', 'direction', 'message_type', 'body', 'provider_message_id', 'delivery_status', 'metadata', 'sent_at', 'created_at']), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\\"conversation_notes\\":[");
+            $first = true;
+            ConversationNote::query()->where("tenant_id", $tenantId)->orderBy("id")->chunkById(500, function ($notes) use ($stream, &$first): void {
+                foreach ($notes as $note) {
+                    if (! $first) fwrite($stream, ",");
+                    fwrite($stream, json_encode($note->only(["id", "conversation_id", "created_by_user_id", "body", "created_at", "updated_at"]), JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                     $first = false;
                 }
             });
