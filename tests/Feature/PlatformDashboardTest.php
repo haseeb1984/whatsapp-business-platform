@@ -388,7 +388,7 @@ class PlatformDashboardTest extends TestCase
                 ->where('alerts.2.code', 'ai_rate_limits_high')
                 ->where('alerts.3.code', 'queue_backlog_old')
                 ->where('alerts.3.severity', 'critical')
-                ->where('alerts.3.detail', 'Oldest queued job is 20 minutes old; threshold 10 minutes.')
+                ->where('alerts.3.detail', 'Oldest queued job is 180 minutes old; threshold 10 minutes.')
                 ->where('alerts.4.code', 'failed_jobs_high')
             );
     }
