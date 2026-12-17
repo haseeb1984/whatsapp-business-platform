@@ -124,6 +124,35 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertStringNotContainsString('eyJpdiI6', $body);
     }
 
+    public function test_csv_export_neutralizes_spreadsheet_formulas_in_customer_and_message_fields(): void
+    {
+        [$user, $tenant] = $this->workspace('csv-formula-export@example.test');
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $customer = Customer::query()->create([
+                'whatsapp_wa_id' => '923001234567',
+                'display_name' => '=HYPERLINK("https://example.invalid","open")',
+            ]);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now(),
+            ]);
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => '+SUM(1,1)',
+            ]);
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $csv = $this->get('/business/data-export?format=csv')->assertOk()->streamedContent();
+
+        $this->assertStringContainsString("'=HYPERLINK", $csv);
+        $this->assertStringContainsString("'+SUM(1,1)", $csv);
+    }
+
     public function test_active_legal_holds_exempt_held_conversations_and_audit_events_from_retention(): void
     {
         $tenant = Tenant::query()->create([
