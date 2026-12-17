@@ -10,6 +10,8 @@ class FaqRetrievalService
         'a', 'an', 'and', 'are', 'can', 'do', 'does', 'for', 'how', 'i', 'in', 'is',
         'it', 'me', 'my', 'of', 'on', 'or', 'our', 'please', 'the', 'to', 'we',
         'what', 'when', 'where', 'which', 'who', 'with', 'you', 'your',
+        'ap', 'aap', 'aapki', 'aapka', 'aapke', 'ki', 'ka', 'ke', 'kya', 'hai', 'hain', 'ho', 'hum', 'hamari', 'hamara', 'hamaray', 'mera', 'meri', 'please', 'batain', 'bataein', 'batao',
+        'آپ', 'آپکی', 'آپکا', 'آپکے', 'کی', 'کا', 'کے', 'کیا', 'ہے', 'ہیں', 'میں', 'سے', 'کو', 'پر', 'ہمارے', 'ہماری', 'ہمارا', 'براہ', 'کرم', 'بتائیں',
     ];
 
     /**
