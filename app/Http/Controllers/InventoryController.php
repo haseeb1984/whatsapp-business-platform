@@ -103,7 +103,7 @@ class InventoryController extends Controller
             }
             $before = (int) ($variants[$index]['stock_quantity'] ?? 0);
             $after = $before + $delta;
-            if ($after < 0) {
+            if ($after < 0 || $after > 100000000) {
                 throw ValidationException::withMessages(['quantity_delta' => 'Stock cannot become negative.']);
             }
             $variants[$index]['track_inventory'] = true;
