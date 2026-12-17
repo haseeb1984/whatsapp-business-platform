@@ -38,6 +38,7 @@ class TenantSubscriptionPaidAccessTest extends TestCase
         ]);
 
         $activeWithoutEnd = $this->subscription($tenant, $plan, 'active', null);
+        $pastDueWithoutEnd = $this->subscription($tenant, $plan, 'past_due', null);
         $cancelledWithoutEnd = $this->subscription($tenant, $plan, 'cancelled', null);
         $cancelledStillPaid = $this->subscription($tenant, $plan, 'cancelled', now()->addDay());
         $cancelledExpired = $this->subscription($tenant, $plan, 'cancelled', now()->subSecond());
@@ -49,6 +50,7 @@ class TenantSubscriptionPaidAccessTest extends TestCase
             ->all();
 
         $this->assertContains($activeWithoutEnd->id, $paidIds);
+        $this->assertContains($pastDueWithoutEnd->id, $paidIds);
         $this->assertNotContains($cancelledWithoutEnd->id, $paidIds);
         $this->assertContains($cancelledStillPaid->id, $paidIds);
         $this->assertNotContains($cancelledExpired->id, $paidIds);
