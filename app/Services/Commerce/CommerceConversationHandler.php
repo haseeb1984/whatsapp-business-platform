@@ -10,6 +10,7 @@ use App\Models\CommerceOrderSessionItem;
 use App\Models\Conversation;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\InventoryMovement;
 use App\Models\Product;
 use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
@@ -806,7 +807,7 @@ class CommerceConversationHandler
             $selectedModifiers = $item->selected_modifiers ?? [];
             $unitPrice = $this->modifierUnitPrice($p, $selectedModifiers, $item->unit_price_snapshot);
             $line = number_format($unitPrice * (int) $item->quantity, 2, '.', '');
-            OrderItem::query()->create([
+            $orderItem = OrderItem::query()->create([
                 'order_id' => $order->id,
                 'product_id' => $p->id,
                 'product_name' => $p->name,
