@@ -26,8 +26,16 @@ class BusinessProfileController extends Controller
 
     public function update(Request $request): RedirectResponse
     {
+        $tenant = app(TenantContext::class)->tenant();
+        $allowedBusinessTypes = ['retail', 'salon_beauty', 'restaurant', 'professional_services'];
+        if ($tenant->business_type === 'clinic') {
+            // Existing clinic workspaces may maintain their profile, but new
+            // workspaces cannot switch into clinic until the safety review passes.
+            $allowedBusinessTypes[] = 'clinic';
+        }
+
         $validated = $request->validate([
-            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic'])],
+            'business_type' => ['required', Rule::in($allowedBusinessTypes)],
             'display_name' => ['required', 'string', 'max:160'],
             'description' => ['nullable', 'string', 'max:5000'],
             'email' => ['nullable', 'email', 'max:254'],
