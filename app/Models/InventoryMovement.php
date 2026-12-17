@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToTenant;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class InventoryMovement extends Model
 {
@@ -17,7 +18,8 @@ class InventoryMovement extends Model
         'stock_before', 'stock_after', 'reason',
     ];
 
-    public function actor(): BelongsTo\n    {\n        return $this->belongsTo(User::class, 'actor_user_id');\n    }\n\n    protected function casts(): array
+    public function actor(): BelongsTo
+     {\n        return $this->belongsTo(User::class, 'actor_user_id');\n    }\n\n    protected function casts(): array
     {
         return [
             'quantity_delta' => 'integer',
