@@ -173,6 +173,42 @@ class GroundedFaqAssistantTest extends TestCase
         $this->assertNull($result->answer);
     }
 
+    public function test_roman_urdu_question_retrieves_matching_english_faq_after_language_stop_words_are_removed(): void
+    {
+        Http::fake();
+        $tenant = $this->tenant('faq-ai-roman-urdu');
+        $faq = $this->faq($tenant->id, 'What is your booking policy?', 'Bookings require 24 hours notice.');
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(GroundedFaqAssistant::class)->answer(
+            'Aap ki booking policy kya hai?',
+            'ur-Latn-PK',
+        ));
+
+        $this->assertSame('answered', $result->status);
+        $this->assertSame('Bookings require 24 hours notice.', $result->answer);
+        $this->assertSame([$faq->id], $result->faqIds);
+        $this->assertSame('exact_faq', $result->source);
+        Http::assertNothingSent();
+    }
+
+    public function test_urdu_script_question_retrieves_matching_english_faq_after_language_stop_words_are_removed(): void
+    {
+        Http::fake();
+        $tenant = $this->tenant('faq-ai-urdu-script');
+        $faq = $this->faq($tenant->id, 'What is your booking policy?', 'Bookings require 24 hours notice.');
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(GroundedFaqAssistant::class)->answer(
+            'آپ کی بکنگ پالیسی کیا ہے؟',
+            'ur-PK',
+        ));
+
+        $this->assertSame('answered', $result->status);
+        $this->assertSame('Bookings require 24 hours notice.', $result->answer);
+        $this->assertSame([$faq->id], $result->faqIds);
+        $this->assertSame('exact_faq', $result->source);
+        Http::assertNothingSent();
+    }
+
     private function tenant(string $slug): Tenant
     {
         return Tenant::query()->create([
