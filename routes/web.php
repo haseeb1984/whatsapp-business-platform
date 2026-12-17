@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PlatformMfaController;
 use App\Http\Middleware\EnsurePlatformMfa;
 use App\Http\Controllers\BusinessProfileController;
+use App\Http\Controllers\BusinessDataExportController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Platform\DashboardController as PlatformDashboardController;
 use App\Http\Controllers\Platform\InternalWorkspaceController;
