@@ -747,7 +747,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Expose recent movement history in the product catalogue and provide staff controls for adjustments.
 - [x] Support partial returns for eligible fulfilled/shipped/ready order items; lock the order while checking remaining returnable quantity and restoring stock to prevent duplicate/over-return.
 - [x] Protect historical variants from removal while order items reference their inventory.
-- [ ] Verify the complete deletion-request and legal-hold phase through one full SQLite/PostgreSQL CI run, migration rollback/replay, frontend build, route chunks and dependency audits.
+- [x] Verify the complete deletion-request and legal-hold phase on commit `457cd17fbe13efd2ac55c5eeaf6c9971733f5b77`: SQLite 551 passed / 5 skipped; PostgreSQL 555 passed / 1 skipped; migration rollback/replay on both databases, frontend build, route chunks, Composer audit and npm audit passed (CI run 50079825922). Hostinger package run 50079825955 passed.
 - [ ] Add production acceptance only after explicit owner approval; no payment/refund processing is implied by stock return recording.
 
 **Status:** Implementation is committed to the existing draft PR branch. A return records stock only; it does not issue a refund or change the order's commercial/payment status. Consolidated CI verification is pending.
@@ -768,9 +768,9 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add per-record legal holds with optional expiry, audited placement/release, and hold-aware retention/deletion processing.
 - [ ] Production activation remains subject to explicit release approval; no production data has been modified.
 
-**Status:** Retention preferences, scheduled processing, tenant-scoped exports, legal holds, and the 30-day customer deletion workflow are implemented on the existing draft PR branch. The scheduled deletion command anonymizes customer/message/order PII but preserves business records and pauses when any related legal hold is active.
+**Status:** Retention preferences, scheduled processing, tenant-scoped exports, legal holds, and the 30-day customer deletion workflow are implemented on the existing draft PR branch. The scheduled deletion command anonymizes customer/message/order PII but preserves business records and pauses when any related legal hold is active. The complete phase passed consolidated SQLite/PostgreSQL CI and Hostinger package generation on commit `457cd17`; automated deletion remains scheduled code only and has not been activated against production data.
 - [x] Extend workspace export to orders, invoice line items/payment records and appointments in both JSON and CSV formats.
 - [x] Refresh the locked Guzzle dependency to 8.8.1 after the 2026-12-17 high-severity proxy-header advisory; the targeted PHP dependency refresh workflow passed.
 - [x] Full CI passed on commit `bfdd09ec9066bd926e5465af43816cd40b10d473`: SQLite 549 passed / 5 skipped; PostgreSQL 553 passed / 1 skipped; migrations, frontend build, route chunks, Composer and npm audits passed. Hostinger package also passed.
-- [ ] Re-run full CI and Hostinger package verification for the new customer-deletion workflow before marking this privacy phase verified.
+- [x] Re-run full CI and Hostinger package verification for the new customer-deletion workflow before marking this privacy phase verified.
  Automated deletion is not enabled in production. The deletion scheduler and retention scheduler only run after an approved deployment; no production data has been modified.
