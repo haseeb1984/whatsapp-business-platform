@@ -136,7 +136,6 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             'PARTNER_APP_UNINSTALLED',
             'PARTNER_REMOVED',
             'ACCOUNT_OFFBOARDED',
-            'ACCOUNT_RECONNECTED',
         ];
 
         $connectionQuery = \App\Models\WhatsAppConnection::query();
@@ -158,7 +157,6 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             'PARTNER_APP_UNINSTALLED',
             'PARTNER_REMOVED',
             'ACCOUNT_OFFBOARDED',
-            'ACCOUNT_RECONNECTED',
         ], true);
 
         foreach ($connections as $connection) {
@@ -166,7 +164,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                 'status' => $mustDisable ? 'disabled' : $connection->status,
                 'meta_account_event' => $event,
                 'meta_account_event_at' => now(),
-                'meta_account_attention' => $mustDisable,
+                'meta_account_attention' => $mustDisable || $connection->status === 'disabled',
             ])->save();
         }
     }
