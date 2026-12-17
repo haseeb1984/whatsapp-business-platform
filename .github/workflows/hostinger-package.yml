@@ -136,22 +136,3 @@ jobs:
           path: junction-wa-hostinger.zip
           if-no-files-found: error
           retention-days: 14
- hostinger-package/.env
-          grep -Fq 'RewriteCond %{THE_REQUEST} \s/+public(?:/|\s) [NC]' hostinger-package/.htaccess
-          grep -Fq 'DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech' hostinger-package/.env
-          ! grep -q '^PGOPTIONS=' hostinger-package/.env
-          grep -q 'libpq 14+' hostinger-package/DEPLOYMENT-README.txt
-          grep -q 'do not change it to public_html/public' hostinger-package/DEPLOYMENT-README.txt
-
-      - name: Create deployment ZIP
-        run: |
-          cd hostinger-package
-          zip -qr ../junction-wa-hostinger.zip .
-
-      - name: Upload deployment artifact
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: junction-wa-hostinger
-          path: junction-wa-hostinger.zip
-          if-no-files-found: error
-          retention-days: 14
