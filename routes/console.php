@@ -761,7 +761,7 @@ Schedule::command('orders:reconcile-stale-status-notifications')
 
 
 Artisan::command('platform:send-operational-alerts', function (): int {
-    $service = app(\\App\Services\Platform\PlatformOperationalAlertService::class);
+    $service = app(\App\Services\Platform\PlatformOperationalAlertService::class);
     $alerts = $service->evaluate();
     $queued = $service->dispatchEmails($alerts);
 

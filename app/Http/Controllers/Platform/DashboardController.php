@@ -186,7 +186,7 @@ class DashboardController extends Controller
                 ])->all()
             : [];
 
-        $alertService = app(\\App\Services\Platform\PlatformOperationalAlertService::class);
+        $alertService = app(\App\Services\Platform\PlatformOperationalAlertService::class);
         $operationalAlerts = $alertService->evaluate();
         $alertService->dispatchEmails($operationalAlerts);
 
