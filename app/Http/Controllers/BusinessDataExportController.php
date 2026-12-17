@@ -82,7 +82,7 @@ class BusinessDataExportController extends Controller
                     $first = false;
                 }
             });
-            fwrite($stream, "],\\"conversation_notes\\":[");
+            fwrite($stream, "],\"conversation_notes\":[");
             $first = true;
             ConversationNote::query()->where("tenant_id", $tenantId)->orderBy("id")->chunkById(500, function ($notes) use ($stream, &$first): void {
                 foreach ($notes as $note) {
