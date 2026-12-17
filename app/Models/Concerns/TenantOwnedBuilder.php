@@ -56,6 +56,16 @@ class TenantOwnedBuilder extends Builder
         return parent::delete();
     }
 
+
+    /**
+     * TRUNCATE cannot carry a tenant predicate and would erase every tenant's rows.
+     */
+    public function truncate(): void
+    {
+        throw new LogicException('Truncating tenant-owned tables is disabled; delete through a tenant-scoped query instead.');
+    }
+
+
     /**
      * Preserve efficient bulk writes while binding every row to the active tenant.
      * Query-builder inserts bypass model events, so tenant ownership must be enforced here.

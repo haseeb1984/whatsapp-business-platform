@@ -109,6 +109,15 @@ class TenantOwnedModelTest extends TestCase
         $this->assertSame('A', TenantOwnedTestRecord::query()->findOrFail($recordA->id)->value);
     }
 
+    public function test_truncate_is_blocked_for_tenant_owned_models(): void
+    {
+        $tenant = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a']);
+        $this->setTenant($tenant);
+
+        $this->expectException(LogicException::class);
+        TenantOwnedTestRecord::query()->truncate();
+    }
+
     public function test_it_assigns_the_context_tenant_and_rejects_tenant_id_tampering(): void
     {
         $tenantA = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a']);
