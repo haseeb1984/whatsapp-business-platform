@@ -86,6 +86,14 @@ class ProductController extends Controller
             throw ValidationException::withMessages(['stock_quantity' => 'Use the stock adjustment control so every inventory change is recorded.']);
         }
         $existingVariants = collect($product->variants ?? [])->keyBy('id');
+        $submittedVariantIds = collect($validated['variants'] ?? [])->pluck('id')->filter()->all();
+        $historicalVariantIds = OrderItem::query()->where('product_id', $product->id)->where('inventory_deducted', true)
+            ->get()->map(fn (OrderItem $item): ?string => $item->variant_snapshot['id'] ?? null)->filter()->unique();
+        foreach ($historicalVariantIds as $historicalVariantId) {
+            if (! in_array($historicalVariantId, $submittedVariantIds, true)) {
+                throw ValidationException::withMessages(['variants' => 'A variant referenced by tracked order history cannot be removed; archive the product instead.']);
+            }
+        }
         foreach ($validated['variants'] ?? [] as $index => $variant) {
             $existing = $existingVariants->get($variant['id'] ?? '');
             if ($existing && (bool) ($existing['track_inventory'] ?? false)
