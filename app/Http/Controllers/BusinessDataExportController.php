@@ -19,6 +19,7 @@ class BusinessDataExportController extends Controller
         $filename = 'business-data-'.$tenantId.'-'.now()->format('Ymd-His').'.'.($format === 'csv' ? 'csv' : 'json');
 
         return response()->streamDownload(function () use ($format, $tenantId): void {
+            TenantContext::runForTenant($tenantId, function () use ($format, $tenantId): void {
             if ($format === 'csv') {
                 $out = fopen('php://output', 'w');
                 fputcsv($out, ['record_type', 'record_id', 'customer_id', 'conversation_id', 'created_at', 'direction', 'message_type', 'body', 'delivery_status', 'customer_name', 'whatsapp_wa_id']);
@@ -93,6 +94,7 @@ class BusinessDataExportController extends Controller
             });
             fwrite($stream, "]}");
             fclose($stream);
+            });
         }, $filename, ['Content-Type' => $format === 'csv' ? 'text/csv; charset=UTF-8' : 'application/json']);
     }
 }
