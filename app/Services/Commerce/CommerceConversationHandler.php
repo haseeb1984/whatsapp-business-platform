@@ -959,33 +959,124 @@ class CommerceConversationHandler
         }
 
         if ($order->stock_released_at === null) {
-            foreach ($order->items()->lockForUpdate()->get() as $item) {
-                if (! $item->product_id || ! $item->inventory_deducted) {
+            $items = $order->items()->orderBy('id')->lockForUpdate()->get();
+            $productIds = $items
+                ->filter(fn (OrderItem $item): bool => $item->inventory_deducted)
+                ->pluck('product_id')
+                ->filter()
+                ->unique()
+                ->sort()
+                ->values();
+
+            $products = collect();
+            foreach ($productIds as $productId) {
+                $product = Product::query()->lockForUpdate()->find($productId);
+                if ($product) {
+                    $products->put($productId, $product);
+                }
+            }
+
+            $restorePlan = [];
+            $inventoryProblem = null;
+
+            foreach ($items as $item) {
+                if (! $item->inventory_deducted) {
                     continue;
                 }
 
-                $product = Product::query()->lockForUpdate()->find($item->product_id);
-                if ($product) {
-                    $variantSnapshot = $item->variant_snapshot ?? [];
-                    $variantId = ! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false) ? (string) $variantSnapshot['id'] : null;
-                    if ($variantId !== null) {
-                        $variants = collect($product->variants ?? []);
-                        $index = $variants->search(fn (array $variant): bool => (string) ($variant['id'] ?? '') === $variantId);
-                        if ($index !== false) {
-                            $variantRows = $variants->values()->all();
-                            $before = (int) ($variantRows[$index]['stock_quantity'] ?? 0);
-                            $after = $before + (int) $item->quantity;
-                            $variantRows[$index]['stock_quantity'] = $after;
-                            $product->forceFill(['variants' => $variantRows])->save();
-                            InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $order->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'variant_id' => $variantId, 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after customer order cancellation.']);
-                        }
-                    } else {
-                        $before = (int) ($product->stock_quantity ?? 0);
-                        $after = $before + (int) $item->quantity;
-                        $product->forceFill(['stock_quantity' => $after])->save();
-                        InventoryMovement::query()->create(['product_id' => $product->id, 'order_id' => $order->id, 'order_item_id' => $item->id, 'movement_type' => 'order_cancellation_release', 'quantity_delta' => (int) $item->quantity, 'stock_before' => $before, 'stock_after' => $after, 'reason' => 'Stock released after customer order cancellation.']);
-                    }
+                $product = $item->product_id ? $products->get($item->product_id) : null;
+                if (! $product) {
+                    $inventoryProblem = 'The original product stock record for '.$item->product_name.' is missing.';
+                    break;
                 }
+
+                $variantSnapshot = $item->variant_snapshot ?? [];
+                $variantId = ! empty($variantSnapshot['id']) && (bool) ($variantSnapshot['track_inventory'] ?? false)
+                    ? (string) $variantSnapshot['id']
+                    : null;
+
+                if ($variantId !== null) {
+                    $variantRows = collect($product->variants ?? [])->values()->all();
+                    $index = collect($variantRows)->search(fn (array $variant): bool => (string) ($variant['id'] ?? '') === $variantId);
+                    if ($index === false) {
+                        $inventoryProblem = 'The original stock option for '.$item->product_name.' is missing.';
+                        break;
+                    }
+
+                    $before = (int) ($variantRows[$index]['stock_quantity'] ?? 0);
+                    $after = $before + (int) $item->quantity;
+                    if ($after > 100000000) {
+                        $inventoryProblem = 'Restoring '.$item->product_name.' would exceed the supported stock limit.';
+                        break;
+                    }
+
+                    $variantRows[$index]['stock_quantity'] = $after;
+                    $restorePlan[] = [
+                        'item' => $item,
+                        'product' => $product,
+                        'variant_id' => $variantId,
+                        'variant_rows' => $variantRows,
+                        'before' => $before,
+                        'after' => $after,
+                    ];
+                } else {
+                    $before = (int) ($product->stock_quantity ?? 0);
+                    $after = $before + (int) $item->quantity;
+                    if ($after > 100000000) {
+                        $inventoryProblem = 'Restoring '.$item->product_name.' would exceed the supported stock limit.';
+                        break;
+                    }
+
+                    $restorePlan[] = [
+                        'item' => $item,
+                        'product' => $product,
+                        'variant_id' => null,
+                        'variant_rows' => null,
+                        'before' => $before,
+                        'after' => $after,
+                    ];
+                }
+            }
+
+            if ($inventoryProblem !== null) {
+                ConversationNote::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'created_by_user_id' => null,
+                    'body' => 'Customer requested order cancellation for '.$order->order_number.'. Automatic cancellation was blocked because inventory could not be restored safely: '.$inventoryProblem.' Staff must review the order and stock ledger. No cancellation or stock changes were made.',
+                ]);
+                $conversation->forceFill([
+                    'automation_state' => 'WAITING_FOR_STAFF',
+                    'handover_requested_at' => now(),
+                    'handover_reason' => 'Order cancellation requires inventory reconciliation',
+                ])->save();
+                app(ConversationNotificationService::class)->handover($conversation->id);
+
+                return 'I have sent your cancellation request to the business team for review because the original inventory record needs checking. Your order has not been cancelled and no stock changes were made yet.';
+            }
+
+            foreach ($restorePlan as $entry) {
+                /** @var OrderItem $item */
+                $item = $entry['item'];
+                /** @var Product $product */
+                $product = $entry['product'];
+
+                if ($entry['variant_id'] !== null) {
+                    $product->forceFill(['variants' => $entry['variant_rows']])->save();
+                } else {
+                    $product->forceFill(['stock_quantity' => $entry['after']])->save();
+                }
+
+                InventoryMovement::query()->create([
+                    'product_id' => $product->id,
+                    'order_id' => $order->id,
+                    'order_item_id' => $item->id,
+                    'movement_type' => 'order_cancellation_release',
+                    'variant_id' => $entry['variant_id'],
+                    'quantity_delta' => (int) $item->quantity,
+                    'stock_before' => $entry['before'],
+                    'stock_after' => $entry['after'],
+                    'reason' => 'Stock released after customer order cancellation.',
+                ]);
             }
         }
 
