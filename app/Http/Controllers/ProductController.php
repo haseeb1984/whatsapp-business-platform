@@ -20,7 +20,7 @@ class ProductController extends Controller
     public function index(): Response
     {
         return Inertia::render('Business/Products/Index', [
-            'products' => Product::query()->orderBy('name')->get()->map(fn (Product $product): array => [
+            'products' => Product::query()->with('inventoryMovements.actor')->orderBy('name')->get()->map(fn (Product $product): array => [
                 'id' => $product->id,
                 'sku' => $product->sku,
                 'name' => $product->name,
@@ -36,6 +36,17 @@ class ProductController extends Controller
                 'variants' => $product->variants ?? [],
                 'allergen_notes' => $product->allergen_notes,
                 'preparation_minutes' => $product->preparation_minutes,
+                'movements' => $product->inventoryMovements->take(10)->map(fn (InventoryMovement $movement): array => [
+                    'id' => $movement->id,
+                    'type' => $movement->movement_type,
+                    'variant_id' => $movement->variant_id,
+                    'delta' => $movement->quantity_delta,
+                    'before' => $movement->stock_before,
+                    'after' => $movement->stock_after,
+                    'reason' => $movement->reason,
+                    'actor' => $movement->actor?->name ?? 'System',
+                    'created_at' => $movement->created_at?->toIso8601String(),
+                ])->all(),
             ])->all(),
             'isRestaurant' => app(TenantContext::class)->tenant()->business_type === 'restaurant',
         ]);
