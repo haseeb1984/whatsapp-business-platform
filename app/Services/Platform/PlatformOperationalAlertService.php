@@ -1,13 +1,13 @@
 <?php
 
-namespace App\\Services\\Platform;
+namespace App\Services\Platform;
 
-use App\\Notifications\\PlatformOperationalAlertNotification;
-use Illuminate\\Support\\Facades\\Cache;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Log;
-use Illuminate\\Support\\Facades\\Notification;
-use Illuminate\\Support\\Facades\\Schema;
+use App\Notifications\PlatformOperationalAlertNotification;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 
 class PlatformOperationalAlertService
 {
@@ -129,7 +129,7 @@ class PlatformOperationalAlertService
                         $alert['detail'],
                     ));
                     $queued++;
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     Cache::forget($key);
                     Log::warning('Unable to queue platform operational alert email.', [
                         'alert_code' => $alert['code'],
