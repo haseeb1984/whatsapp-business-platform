@@ -837,6 +837,26 @@ class CommerceConversationHandler
             } elseif ($p->track_inventory) {
                 $p->decrement('stock_quantity', (int) $item->quantity);
             }
+
+            $tracksVariant = ! empty($item->selected_variant['id']) && (bool) ($item->selected_variant['track_inventory'] ?? false);
+            $tracksParent = $p->track_inventory && ! $tracksVariant;
+            if ($tracksVariant || $tracksParent) {
+                $quantity = (int) $item->quantity;
+                $after = $tracksVariant
+                    ? (int) collect($p->fresh()->variants ?? [])->firstWhere('id', $item->selected_variant['id'])['stock_quantity']
+                    : (int) $p->fresh()->stock_quantity;
+                InventoryMovement::query()->create([
+                    'product_id' => $p->id,
+                    'order_id' => $order->id,
+                    'order_item_id' => OrderItem::query()->where('order_id', $order->id)->where('product_id', $p->id)->latest('created_at')->value('id'),
+                    'movement_type' => 'order_deduction',
+                    'variant_id' => $tracksVariant ? (string) $item->selected_variant['id'] : null,
+                    'quantity_delta' => -$quantity,
+                    'stock_before' => $after + $quantity,
+                    'stock_after' => $after,
+                    'reason' => 'Stock reserved when order was placed.',
+                ]);
+            }
         }
         $s->forceFill(['state'=>'completed','order_id'=>$order->id])->save();
 
