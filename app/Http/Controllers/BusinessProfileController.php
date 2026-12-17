@@ -53,7 +53,7 @@ class BusinessProfileController extends Controller
             $profile = BusinessProfile::query()->first();
 
             if ($profile) {
-                $profile->fill(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true]))->save();
+                $profile->fill(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true, 'retention_policy' => true]))->save();
             } else {
                 BusinessProfile::query()->create(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true]));
             }
