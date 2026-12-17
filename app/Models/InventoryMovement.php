@@ -19,7 +19,11 @@ class InventoryMovement extends Model
     ];
 
     public function actor(): BelongsTo
-     {\n        return $this->belongsTo(User::class, 'actor_user_id');\n    }\n\n    protected function casts(): array
+    {
+        return $this->belongsTo(User::class, 'actor_user_id');
+    }
+
+    protected function casts(): array
     {
         return [
             'quantity_delta' => 'integer',
