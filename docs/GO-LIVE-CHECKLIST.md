@@ -154,7 +154,7 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 
 Review `docs/BUSINESS-VERTICAL-SCENARIO-MATRIX.md` before any release. A service-provider happy path is not sufficient evidence for a multi-business platform.
 
-- [ ] Registration explicitly requires one supported business type: retail, salon/beauty, restaurant/food, professional services, or clinic/healthcare.
+- [ ] Public registration and business-type changes expose only retail, salon/beauty, restaurant/food, and professional services. Clinic/healthcare onboarding is blocked until separate privacy, retention and clinical-safety review is accepted; existing clinic records remain restricted.
 - [ ] Verify each vertical's dashboard/navigation and server-side route access; irrelevant workflows must be unavailable, not merely hidden.
 - [ ] Execute the vertical's primary customer journey and its invalid-input, cancellation, idempotency, concurrency, tenant-isolation, provider-failure and human-handover cases.
 - [ ] Verify business-local opening hours, one-time closures, annual recurring holidays, multiple same-date holiday records and special-hours precedence.
