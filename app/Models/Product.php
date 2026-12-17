@@ -17,7 +17,7 @@ class Product extends Model
         'track_inventory', 'stock_quantity', 'low_stock_threshold', 'active', 'modifiers', 'allergen_notes', 'variants', 'preparation_minutes',
     ];
 
-    public function inventoryMovements(): HasMany\n    {\n        return $this->hasMany(InventoryMovement::class)->latest();\n    }\n\n    public function inventoryMovements(): HasMany
+    public function inventoryMovements(): HasMany
     {
         return $this->hasMany(InventoryMovement::class)->latest();
     }
