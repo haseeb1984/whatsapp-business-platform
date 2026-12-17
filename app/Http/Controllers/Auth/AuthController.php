@@ -127,7 +127,7 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'business_name' => ['required', 'string', 'max:160'],
-            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services', 'clinic'])],
+            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services'])],
             'timezone' => ['required', 'timezone'],
             'onboarding_package_id' => ['nullable', 'uuid', Rule::exists('onboarding_packages', 'id')->where('is_active', true)],
             'subscription_plan_id' => ['nullable', 'uuid', Rule::exists('subscription_plans', 'id')->where('is_active', true)->where('is_public', true)],
