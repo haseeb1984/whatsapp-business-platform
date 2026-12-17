@@ -104,13 +104,13 @@ class ApplyDataRetention extends Command
                 ->where('tenant_id', $tenant->id)
                 ->where('created_at', '<', $auditCutoff)
                 ->orderBy('id')
-                ->chunkById(500, function ($events) use (&$totals, $tenant, $activeHolds): void {
+                ->chunkById(500, function ($events) use (&$totals, $tenant, $activeHolds, $auditCutoff): void {
                     $ids = $events->pluck('id')->all();
                     if ($ids === []) {
                         return;
                     }
 
-                    DB::transaction(function () use (&$totals, $tenant, $activeHolds, $ids): void {
+                    DB::transaction(function () use (&$totals, $tenant, $activeHolds, $ids, $auditCutoff): void {
                         // Legal-hold creation locks the audit row before inserting the hold.
                         // Lock and recheck in a fresh statement before deleting old audit data.
                         $lockedIds = DB::table('audit_events')
@@ -128,7 +128,7 @@ class ApplyDataRetention extends Command
                         $totals['audit'] += DB::table('audit_events')
                             ->where('tenant_id', $tenant->id)
                             ->whereIn('id', $lockedIds)
-                            ->where('created_at', '<', now()->subDays(365))
+                            ->where('created_at', '<', $auditCutoff)
                             ->whereNotIn('id', $activeHolds('audit_event'))
                             ->delete();
                     });
