@@ -2,7 +2,10 @@ name: Hostinger deployment package
 # Builds a repeatable archive only; it never deploys or contacts live providers.
 
 on:
-  # Build a ZIP only when the owner explicitly requests a fresh package.
+  # A one-off tag is created only after the owner requests a fresh ZIP.
+  push:
+    tags:
+      - 'hostinger-package-*'
   workflow_dispatch:
 
 permissions:
