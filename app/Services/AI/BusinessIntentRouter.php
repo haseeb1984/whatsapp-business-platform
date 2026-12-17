@@ -25,7 +25,7 @@ class BusinessIntentRouter
 
         if ($this->matches($message, [
             '/\b(price|pricing|cost|fee|fees|how much|rate|charges|price list|rate list|total charges)\b/u',
-            '/\b(kitna|kitni|kitne|kitnay|qeemat|keemat|daam|paisay|paise|charges|rate|lagat|kitna charge|kitni fees|kitne paise|qeematain)\b/u',
+            '/\b(qeemat|keemat|daam|paisay|paise|charges|rate|lagat|kitna charge|kitni fees|kitne paise|kitnay paise|qeematain)\b/u',
             '/\b(kitnay ka|kitnay ki|kitne ka|kitne ki|qeemat kya|price kya|rate kya|charges kitne|rate list kya|price list kya)\b/u',
             '/(قیمت|قیمتیں|کتنے|کتنی|فیس|چارجز|دام|لاگت)/u',
         ])) {
