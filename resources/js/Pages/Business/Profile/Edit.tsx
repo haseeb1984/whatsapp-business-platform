@@ -13,10 +13,11 @@ type Profile = {
     locale: string;
 };
 type DeliveryZone = { name: string; match_terms: string; fee_amount: string; minimum_order_amount: string; active: boolean };
-type Props = { profile: Profile | null; timezones: string[]; businessType: string; deliveryZones: { name: string; match_terms: string[]; fee_amount: string; minimum_order_amount: string; active: boolean }[] };
+type RetentionPolicy = { messages_days: number; webhook_payload_days: number; audit_days: number };
+type Props = { profile: Profile | null; timezones: string[]; businessType: string; deliveryZones: { name: string; match_terms: string[]; fee_amount: string; minimum_order_amount: string; active: boolean }[]; retentionPolicy: RetentionPolicy };
 
 export default function EditBusinessProfile() {
-    const { profile, timezones, businessType, deliveryZones } = usePage<Props>().props;
+    const { profile, timezones, businessType, deliveryZones, retentionPolicy } = usePage<Props>().props;
     const { data, setData, put, transform, processing, errors } = useForm({
         business_type: businessType ?? 'professional_services',
         display_name: profile?.display_name ?? '',
@@ -28,6 +29,7 @@ export default function EditBusinessProfile() {
         timezone: profile?.timezone ?? 'UTC',
         locale: profile?.locale ?? 'en',
         delivery_zones: (deliveryZones ?? []).map(zone => ({ ...zone, match_terms: zone.match_terms.join(', ') })),
+        retention_policy: retentionPolicy ?? { messages_days: 365, webhook_payload_days: 30, audit_days: 2555 },
     });
 
     function submit(event: FormEvent) {
@@ -69,6 +71,16 @@ export default function EditBusinessProfile() {
                         {data.delivery_zones.length < 30 && <button type="button" className="rounded-lg border px-3 py-2 text-sm" onClick={() => setData('delivery_zones', [...data.delivery_zones, {name:'',match_terms:'',fee_amount:'0.00',minimum_order_amount:'0.00',active:true}])}>Add delivery zone</button>}
                         {(errors as Record<string, string>)['delivery_zones'] && <p className="text-sm text-red-600">{(errors as Record<string, string>)['delivery_zones']}</p>}
                     </fieldset>}
+                    <fieldset className="space-y-4 rounded-xl border border-slate-200 p-4">
+                        <legend className="px-1 font-semibold text-slate-900">Data retention</legend>
+                        <p className="text-sm text-slate-600">Choose how long this workspace retains customer messages, raw webhook payloads and audit history. Platform safeguards enforce the allowed ranges. Financial, order and appointment records are governed separately and are not automatically removed by message retention.</p>
+                        <div className="grid gap-4 sm:grid-cols-3">
+                            <Field label="Customer messages (days)" error={(errors as Record<string, string>)['retention_policy.messages_days']}><input type="number" min="30" max="2555" className={fieldClass} value={data.retention_policy.messages_days} onChange={e => setData('retention_policy', {...data.retention_policy, messages_days: Number(e.target.value)})} /></Field>
+                            <Field label="Raw webhook payloads (days)" error={(errors as Record<string, string>)['retention_policy.webhook_payload_days']}><input type="number" min="7" max="90" className={fieldClass} value={data.retention_policy.webhook_payload_days} onChange={e => setData('retention_policy', {...data.retention_policy, webhook_payload_days: Number(e.target.value)})} /></Field>
+                            <Field label="Audit history (days)" error={(errors as Record<string, string>)['retention_policy.audit_days']}><input type="number" min="365" max="3650" className={fieldClass} value={data.retention_policy.audit_days} onChange={e => setData('retention_policy', {...data.retention_policy, audit_days: Number(e.target.value)})} /></Field>
+                        </div>
+                        <p className="text-xs text-slate-500">Defaults: 365 days, 30 days and 2,555 days (7 years). Saving preferences does not immediately delete existing data.</p>
+                    </fieldset>
                     <div className="flex items-center justify-between border-t border-slate-100 pt-5">
                         <p className="text-xs text-slate-500">Saved separately for each business workspace.</p>
                         <button disabled={processing} className="rounded-lg bg-blue-700 px-5 py-2.5 font-semibold text-white disabled:opacity-50">{processing ? 'Saving…' : 'Save profile'}</button>
