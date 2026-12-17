@@ -1,0 +1,340 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Tenant;
+use App\Models\Message;
+use App\Models\WebhookEvent;
+use App\Models\WhatsAppConnection;
+use App\Jobs\ProcessMetaWebhookEvent;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+class MetaWhatsAppWebhookTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_meta_get_verification_returns_the_challenge_for_the_configured_token(): void
+    {
+        config(['services.meta.webhook_verify_token' => 'test-verify-token']);
+
+        $this->get('/api/webhooks/meta/whatsapp?hub.mode=subscribe&hub.verify_token=test-verify-token&hub.challenge=challenge-123')
+            ->assertOk()
+            ->assertSeeText('challenge-123');
+    }
+
+    public function test_meta_get_verification_rejects_an_invalid_token(): void
+    {
+        config(['services.meta.webhook_verify_token' => 'test-verify-token']);
+
+        $this->get('/api/webhooks/meta/whatsapp?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=challenge-123')
+            ->assertForbidden();
+    }
+
+    public function test_signed_message_event_is_encrypted_routed_and_persisted_idempotently(): void
+    {
+        Queue::fake();
+        config(['services.meta.app_secret' => 'test-meta-app-secret']);
+        $tenant = Tenant::query()->create([
+            'name' => 'Webhook Workspace',
+            'slug' => 'webhook-workspace',
+        ]);
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012345',
+                'waba_id' => '987654321098765',
+                'access_token' => 'long-lived-access-token',
+                'status' => 'active',
+            ]);
+        });
+
+        $payload = [
+            'object' => 'whatsapp_business_account',
+            'entry' => [[
+                'id' => '987654321098765',
+                'changes' => [[
+                    'field' => 'messages',
+                    'value' => [
+                        'messaging_product' => 'whatsapp',
+                        'metadata' => ['phone_number_id' => '123456789012345'],
+                        'messages' => [[
+                            'from' => '923001112233',
+                            'id' => 'wamid.test-message-1',
+                            'timestamp' => '1795280000',
+                            'type' => 'text',
+                            'text' => ['body' => 'Hello'],
+                        ]],
+                    ],
+                ]],
+            ]],
+        ];
+        $raw = json_encode($payload, JSON_THROW_ON_ERROR);
+        $signature = 'sha256='.hash_hmac('sha256', $raw, 'test-meta-app-secret');
+
+        $this->call('POST', '/api/webhooks/meta/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $signature,
+        ], $raw)->assertOk();
+
+        $this->assertDatabaseCount('webhook_events', 1);
+        Queue::assertPushed(ProcessMetaWebhookEvent::class);
+        $this->assertDatabaseHas('webhook_events', [
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'event_type' => 'message.received',
+            'status' => 'pending',
+        ]);
+
+        $event = WebhookEvent::query()->firstOrFail();
+        $this->assertSame('Hello', $event->payload['text']['body']);
+        $this->assertStringNotContainsString('Hello', (string) $event->getRawOriginal('payload'));
+
+        $this->call('POST', '/api/webhooks/meta/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $signature,
+        ], $raw)->assertOk();
+
+        $this->assertDatabaseCount('webhook_events', 1);
+        Queue::assertPushed(ProcessMetaWebhookEvent::class);
+    }
+
+    public function test_account_update_webhook_is_routed_by_waba_id(): void
+    {
+        Queue::fake();
+        config(['services.meta.app_secret' => 'test-meta-app-secret']);
+        $tenant = Tenant::query()->create([
+            'name' => 'Account Update Workspace',
+            'slug' => 'account-update-workspace',
+        ]);
+        TenantContext::runForTenant($tenant->id, function (): void {
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012355',
+                'waba_id' => '987654321098755',
+                'access_token' => 'long-lived-account-update-token',
+                'status' => 'active',
+            ]);
+        });
+
+        $raw = json_encode([
+            'object' => 'whatsapp_business_account',
+            'entry' => [[
+                'id' => '987654321098755',
+                'changes' => [[
+                    'field' => 'account_update',
+                    'value' => ['event' => 'APPROVED', 'ban_info' => ['waba_ban_state' => 'OK']],
+                ]],
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $signature = 'sha256='.hash_hmac('sha256', $raw, 'test-meta-app-secret');
+
+        $this->call('POST', '/api/webhooks/meta/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $signature,
+        ], $raw)->assertOk();
+
+        $this->assertDatabaseHas('webhook_events', [
+            'tenant_id' => $tenant->id,
+            'waba_id' => '987654321098755',
+            'event_type' => 'account_update',
+            'status' => 'pending',
+        ]);
+        Queue::assertPushed(ProcessMetaWebhookEvent::class);
+    }
+
+    public function test_duplicate_worker_execution_processes_an_inbound_provider_message_once(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Webhook Idempotency Workspace',
+            'slug' => 'webhook-idempotency-workspace',
+        ]);
+
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'duplicate-worker-event'),
+            'phone_number_id' => '123456789012347',
+            'event_type' => 'message.received',
+            'payload' => [
+                'from' => '923001112234',
+                'id' => 'wamid.duplicate-worker-message',
+                'timestamp' => '1795280000',
+                'type' => 'text',
+                'text' => ['body' => 'Please help'],
+            ],
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]);
+
+        $job = new ProcessMetaWebhookEvent($event->id);
+        $job->handle();
+        $job->handle();
+        $job->failed(new \RuntimeException('Late queue failure callback'));
+
+        $this->assertDatabaseHas('webhook_events', [
+            'id' => $event->id,
+            'status' => 'processed',
+            'attempts' => 1,
+        ]);
+        $this->assertDatabaseCount('customers', 1);
+        $this->assertDatabaseCount('conversations', 1);
+        $message = TenantContext::runForTenant($tenant->id, fn () => Message::query()
+            ->where('provider_message_id', 'wamid.duplicate-worker-message')
+            ->firstOrFail());
+        $this->assertSame('inbound', $message->direction);
+        $this->assertSame('Please help', $message->body);
+        $this->assertDatabaseCount('messages', 1);
+    }
+
+    public function test_separate_webhook_events_with_same_provider_message_id_create_one_message(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Provider Message Idempotency Workspace',
+            'slug' => 'provider-message-idempotency-workspace',
+        ]);
+
+        $payload = [
+            'from' => '923001112235',
+            'id' => 'wamid.same-provider-message',
+            'timestamp' => '1795280000',
+            'type' => 'text',
+            'text' => ['body' => 'One logical inbound message'],
+        ];
+
+        $events = collect(['delivery-a', 'delivery-b'])->map(fn (string $key) => WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', $key),
+            'phone_number_id' => '123456789012348',
+            'event_type' => 'message.received',
+            'payload' => $payload,
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]));
+
+        foreach ($events as $event) {
+            (new ProcessMetaWebhookEvent($event->id))->handle();
+        }
+
+        $this->assertDatabaseCount('customers', 1);
+        $this->assertDatabaseCount('conversations', 1);
+        $this->assertDatabaseCount('messages', 1);
+        $message = TenantContext::runForTenant($tenant->id, fn () => Message::query()
+            ->where('provider_message_id', 'wamid.same-provider-message')
+            ->firstOrFail());
+        $this->assertSame('One logical inbound message', $message->body);
+        $this->assertDatabaseCount('webhook_events', 2);
+        $this->assertDatabaseMissing('webhook_events', ['status' => 'pending']);
+    }
+
+    public function test_invalid_signature_is_rejected_before_event_persistence(): void
+    {
+        config(['services.meta.app_secret' => 'test-meta-app-secret']);
+        $raw = json_encode([
+            'object' => 'whatsapp_business_account',
+            'entry' => [],
+        ], JSON_THROW_ON_ERROR);
+
+        $this->call('POST', '/api/webhooks/meta/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => 'sha256=invalid',
+        ], $raw)->assertUnauthorized();
+
+        $this->assertDatabaseCount('webhook_events', 0);
+    }
+
+
+    public function test_webhook_rejects_payloads_over_the_size_limit_before_json_parsing(): void
+    {
+        config(['services.meta.app_secret' => 'test-meta-app-secret']);
+        $raw = str_repeat('x', 1_048_577);
+        $signature = 'sha256='.hash_hmac('sha256', $raw, 'test-meta-app-secret');
+
+        $this->call('POST', '/api/webhooks/meta/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $signature,
+        ], $raw)->assertStatus(413);
+
+        $this->assertDatabaseCount('webhook_events', 0);
+    }
+
+    public function test_events_for_suspended_tenants_are_quarantined_as_unmatched(): void
+    {
+        Queue::fake();
+        config(['services.meta.app_secret' => 'test-meta-app-secret']);
+        $tenant = Tenant::query()->create([
+            'name' => 'Suspended Webhook Workspace',
+            'slug' => 'suspended-webhook-workspace',
+        ]);
+        TenantContext::runForTenant($tenant->id, function (): void {
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012346',
+                'waba_id' => '987654321098766',
+                'access_token' => 'long-lived-access-token',
+                'status' => 'active',
+            ]);
+        });
+        $tenant->forceFill(['status' => 'suspended'])->save();
+
+        $raw = json_encode([
+            'object' => 'whatsapp_business_account',
+            'entry' => [[
+                'changes' => [[
+                    'field' => 'messages',
+                    'value' => [
+                        'metadata' => ['phone_number_id' => '123456789012346'],
+                        'messages' => [['id' => 'wamid.suspended-tenant', 'type' => 'text']],
+                    ],
+                ]],
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $signature = 'sha256='.hash_hmac('sha256', $raw, 'test-meta-app-secret');
+
+        $this->call('POST', '/api/webhooks/meta/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $signature,
+        ], $raw)->assertOk();
+
+        $this->assertDatabaseHas('webhook_events', [
+            'tenant_id' => null,
+            'phone_number_id' => '123456789012346',
+            'status' => 'unmatched',
+        ]);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_events_from_unknown_phone_numbers_are_quarantined_as_unmatched(): void
+    {
+        config(['services.meta.app_secret' => 'test-meta-app-secret']);
+        $raw = json_encode([
+            'object' => 'whatsapp_business_account',
+            'entry' => [[
+                'changes' => [[
+                    'field' => 'messages',
+                    'value' => [
+                        'metadata' => ['phone_number_id' => '999999999999999'],
+                        'messages' => [['id' => 'wamid.unknown', 'type' => 'text']],
+                    ],
+                ]],
+            ]],
+        ], JSON_THROW_ON_ERROR);
+        $signature = 'sha256='.hash_hmac('sha256', $raw, 'test-meta-app-secret');
+
+        $this->call('POST', '/api/webhooks/meta/whatsapp', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => $signature,
+        ], $raw)->assertOk();
+
+        $this->assertDatabaseHas('webhook_events', [
+            'tenant_id' => null,
+            'phone_number_id' => '999999999999999',
+            'status' => 'unmatched',
+        ]);
+    }
+}

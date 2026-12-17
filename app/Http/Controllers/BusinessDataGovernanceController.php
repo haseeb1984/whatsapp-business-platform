@@ -1,0 +1,156 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AuditEvent;
+use App\Models\CustomerDeletionRequest;
+use App\Models\DataRetentionHold;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class BusinessDataGovernanceController extends Controller
+{
+    private const RECORD_TABLES = [
+        'customer' => 'customers', 'conversation' => 'conversations', 'message' => 'messages',
+        'order' => 'orders', 'invoice' => 'billing_invoices', 'appointment' => 'appointments',
+        'audit_event' => 'audit_events',
+    ];
+
+    public function index(): Response
+    {
+        $holds = DataRetentionHold::query()->latest()->limit(100)->get()->map(fn (DataRetentionHold $hold): array => [
+            'id' => $hold->id, 'record_type' => $hold->record_type, 'record_id' => $hold->record_id,
+            'reason' => $hold->reason, 'placed_at' => $hold->created_at?->toIso8601String(),
+            'expires_at' => $hold->expires_at?->toIso8601String(), 'released_at' => $hold->released_at?->toIso8601String(),
+            'active' => $hold->released_at === null && ($hold->expires_at === null || $hold->expires_at->isFuture()),
+        ])->all();
+
+        $deletionRequests = CustomerDeletionRequest::query()->latest()->limit(50)->get()->map(fn (CustomerDeletionRequest $deletion): array => [
+            'id' => $deletion->id, 'customer_id' => $deletion->customer_id, 'reason' => $deletion->reason,
+            'status' => $deletion->status, 'requested_at' => $deletion->requested_at?->toIso8601String(),
+            'scheduled_for' => $deletion->scheduled_for?->toIso8601String(), 'completed_at' => $deletion->completed_at?->toIso8601String(),
+        ])->all();
+
+        return Inertia::render('Business/DataGovernance/Index', [
+            'holds' => $holds, 'recordTypes' => array_keys(self::RECORD_TABLES), 'deletionRequests' => $deletionRequests,
+        ]);
+    }
+
+    public function storeHold(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'record_type' => ['required', Rule::in(array_keys(self::RECORD_TABLES))],
+            'record_id' => ['required', 'uuid'], 'reason' => ['required', 'string', 'min:5', 'max:1000'],
+            'expires_at' => ['nullable', 'date', 'after:now'],
+        ]);
+        $tenantId = app(TenantContext::class)->id();
+        $table = self::RECORD_TABLES[$validated['record_type']];
+        if (! DB::table($table)->where('tenant_id', $tenantId)->where('id', $validated['record_id'])->exists()) {
+            throw ValidationException::withMessages(['record_id' => 'The selected record was not found in this workspace.']);
+        }
+
+        DB::transaction(function () use ($validated, $tenantId, $request): void {
+            $hold = DataRetentionHold::query()->create([
+                'record_type' => $validated['record_type'], 'record_id' => $validated['record_id'],
+                'reason' => trim($validated['reason']), 'placed_by_user_id' => $request->user()->id,
+                'expires_at' => $validated['expires_at'] ?? null,
+            ]);
+            AuditEvent::query()->create([
+                'tenant_id' => $tenantId, 'actor_user_id' => $request->user()->id,
+                'event' => 'data_retention.hold_placed', 'subject_type' => DataRetentionHold::class,
+                'subject_id' => $hold->id, 'metadata' => ['record_type' => $hold->record_type, 'record_id' => $hold->record_id],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Legal hold placed.');
+    }
+
+    public function releaseHold(Request $request, string $holdId): RedirectResponse
+    {
+        $hold = DataRetentionHold::query()->whereKey($holdId)->firstOrFail();
+        if ($hold->released_at !== null) return back()->with('success', 'Legal hold was already released.');
+
+        DB::transaction(function () use ($hold, $request): void {
+            $hold->forceFill(['released_at' => now(), 'released_by_user_id' => $request->user()->id])->save();
+            AuditEvent::query()->create([
+                'tenant_id' => $hold->tenant_id, 'actor_user_id' => $request->user()->id,
+                'event' => 'data_retention.hold_released', 'subject_type' => DataRetentionHold::class,
+                'subject_id' => $hold->id, 'metadata' => ['record_type' => $hold->record_type, 'record_id' => $hold->record_id],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Legal hold released.');
+    }
+
+    public function storeDeletionRequest(Request $request): RedirectResponse
+    {
+        $validated = $request->validate(['customer_id' => ['required', 'uuid'], 'reason' => ['required', 'string', 'min:5', 'max:1000']]);
+        $tenantId = app(TenantContext::class)->id();
+
+        DB::transaction(function () use ($validated, $tenantId, $request): void {
+            $customer = DB::table('customers')->where('tenant_id', $tenantId)->where('id', $validated['customer_id'])->lockForUpdate()->first();
+            if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                throw ValidationException::withMessages(['customer_id' => 'The customer was not found or has already been anonymized.']);
+            }
+            $exists = DB::table('customer_deletion_requests')->where('tenant_id', $tenantId)->where('customer_id', $customer->id)->whereIn('status', ['scheduled', 'on_hold'])->exists();
+            if ($exists) throw ValidationException::withMessages(['customer_id' => 'An active deletion request already exists for this customer.']);
+
+            $deletion = CustomerDeletionRequest::query()->create([
+                'customer_id' => $customer->id, 'requested_by_user_id' => $request->user()->id,
+                'reason' => trim($validated['reason']), 'status' => 'scheduled',
+                'requested_at' => now(), 'scheduled_for' => now()->addDays(30),
+            ]);
+            AuditEvent::query()->create([
+                'tenant_id' => $tenantId, 'actor_user_id' => $request->user()->id,
+                'event' => 'customer_data.deletion_requested', 'subject_type' => 'customer', 'subject_id' => $customer->id,
+                'metadata' => ['request_id' => $deletion->id, 'grace_period_days' => 30], 'created_at' => now(),
+            ]);
+        });
+
+        $this->notifyAdmins($tenantId, 'Customer deletion scheduled', 'A customer deletion request has a 30-day grace period. Export relevant records before the scheduled date.', '/business/data-governance');
+        return back()->with('success', 'Deletion scheduled with a 30-day grace period.');
+    }
+
+    public function cancelDeletionRequest(Request $request, string $requestId): RedirectResponse
+    {
+        $deletion = CustomerDeletionRequest::query()->whereKey($requestId)->firstOrFail();
+        if (! in_array($deletion->status, ['scheduled', 'on_hold'], true)) return back()->with('success', 'This deletion request can no longer be cancelled.');
+
+        DB::transaction(function () use ($deletion, $request): void {
+            $deletion->forceFill(['status' => 'cancelled', 'cancelled_at' => now()])->save();
+            AuditEvent::query()->create([
+                'tenant_id' => $deletion->tenant_id, 'actor_user_id' => $request->user()->id,
+                'event' => 'customer_data.deletion_cancelled', 'subject_type' => 'customer', 'subject_id' => $deletion->customer_id,
+                'metadata' => ['request_id' => $deletion->id], 'created_at' => now(),
+            ]);
+        });
+        return back()->with('success', 'Customer deletion request cancelled.');
+    }
+
+    private function notifyAdmins(string $tenantId, string $title, string $message, string $url): void
+    {
+        $tenant = Tenant::query()->find($tenantId);
+        if (! $tenant) return;
+
+        $admins = $tenant->users()->wherePivot('role', 'business_admin')->wherePivot('status', 'active')->get(['users.id']);
+        foreach ($admins as $admin) {
+            DB::table('notifications')->insert([
+                'id' => (string) Str::uuid(), 'type' => 'customer_deletion_notice',
+                'notifiable_type' => User::class, 'notifiable_id' => $admin->id,
+                'data' => json_encode(['tenant_id' => $tenantId, 'title' => $title, 'message' => $message, 'url' => $url], JSON_UNESCAPED_UNICODE),
+                'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+    }
+}
