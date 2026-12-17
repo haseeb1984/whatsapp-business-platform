@@ -80,6 +80,7 @@ export default function EditBusinessProfile() {
                             <Field label="Audit history (days)" error={(errors as Record<string, string>)['retention_policy.audit_days']}><input type="number" min="365" max="3650" className={fieldClass} value={data.retention_policy.audit_days} onChange={e => setData('retention_policy', {...data.retention_policy, audit_days: Number(e.target.value)})} /></Field>
                         </div>
                         <p className="text-xs text-slate-500">Defaults: 365 days, 30 days and 2,555 days (7 years). Saving preferences does not immediately delete existing data.</p>
+                        <div className="flex flex-wrap gap-3 text-sm"><a className="font-medium text-blue-700 hover:underline" href="/business/data-export?format=json">Export workspace data (JSON)</a><a className="font-medium text-blue-700 hover:underline" href="/business/data-export?format=csv">Export workspace data (CSV)</a></div>
                     </fieldset>
                     <div className="flex items-center justify-between border-t border-slate-100 pt-5">
                         <p className="text-xs text-slate-500">Saved separately for each business workspace.</p>
