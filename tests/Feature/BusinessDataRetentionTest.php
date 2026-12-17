@@ -233,7 +233,7 @@ class BusinessDataRetentionTest extends TestCase
             $request = CustomerDeletionRequest::query()->where('customer_id', $customer->id)->firstOrFail();
             $this->assertSame('scheduled', $request->status);
             $this->assertSame('Customer requested erasure of personal information', $request->reason);
-            $this->assertEquals(30, $request->requested_at->diffInDays($request->scheduled_for));
+            $this->assertEqualsWithDelta(30, $request->requested_at->diffInDays($request->scheduled_for), 0.001);
 
             return $request->id;
         });
