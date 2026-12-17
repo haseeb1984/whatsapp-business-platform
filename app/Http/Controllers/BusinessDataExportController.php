@@ -43,6 +43,21 @@ class BusinessDataExportController extends Controller
                         fputcsv($out, ['conversation_note', $note->id, '', $note->conversation_id, $note->created_at?->toIso8601String(), '', '', $note->body, '', '', '']);
                     }
                 });
+                Order::query()->with('items')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($orders) use ($out): void {
+                    foreach ($orders as $order) {
+                        fputcsv($out, ['order', $order->id, $order->customer_id, '', $order->created_at?->toIso8601String(), '', '', json_encode(['order_number'=>$order->order_number,'items'=>$order->items->map(fn ($item) => ['name'=>$item->product_name,'sku'=>$item->sku,'quantity'=>$item->quantity,'unit_price'=>$item->unit_price,'line_total'=>$item->line_total])->all()], JSON_UNESCAPED_UNICODE), $order->status, $order->customer_name, $order->customer_phone]);
+                    }
+                });
+                BillingInvoice::query()->with('payments')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($invoices) use ($out): void {
+                    foreach ($invoices as $invoice) {
+                        fputcsv($out, ['invoice', $invoice->id, '', '', $invoice->issued_at?->toDateString(), '', '', json_encode(['invoice_number'=>$invoice->invoice_number,'line_items'=>$invoice->line_items,'payments'=>$invoice->payments->map(fn ($payment) => ['amount'=>$payment->amount,'currency'=>$payment->currency,'status'=>$payment->status,'transaction_reference'=>$payment->transaction_reference,'submitted_at'=>$payment->created_at?->toIso8601String()])->all()], JSON_UNESCAPED_UNICODE), $invoice->status, '', '']);
+                    }
+                });
+                Appointment::query()->with('customer')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($appointments) use ($out): void {
+                    foreach ($appointments as $appointment) {
+                        fputcsv($out, ['appointment', $appointment->id, $appointment->customer_id, '', $appointment->created_at?->toIso8601String(), '', '', json_encode(['service_name'=>$appointment->service_name,'starts_at'=>$appointment->starts_at?->toIso8601String(),'ends_at'=>$appointment->ends_at?->toIso8601String(),'price_amount'=>$appointment->price_amount,'currency'=>$appointment->currency], JSON_UNESCAPED_UNICODE), $appointment->status, $appointment->customer?->display_name, $appointment->customer?->whatsapp_wa_id]);
+                    }
+                });
                 fclose($out);
                 return;
             }
@@ -89,6 +104,33 @@ class BusinessDataExportController extends Controller
                 foreach ($notes as $note) {
                     if (! $first) fwrite($stream, ",");
                     fwrite($stream, json_encode(['id' => $note->id, 'conversation_id' => $note->conversation_id, 'created_by_user_id' => $note->created_by_user_id, 'body' => $note->body, 'created_at' => $note->created_at?->toIso8601String(), 'updated_at' => $note->updated_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"orders\":[");
+            $first = true;
+            Order::query()->with('items')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($orders) use ($stream, &$first): void {
+                foreach ($orders as $order) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode(['id'=>$order->id,'customer_id'=>$order->customer_id,'order_number'=>$order->order_number,'status'=>$order->status,'subtotal_amount'=>$order->subtotal_amount,'shipping_amount'=>$order->shipping_amount,'total_amount'=>$order->total_amount,'currency'=>$order->currency,'customer_name'=>$order->customer_name,'customer_phone'=>$order->customer_phone,'shipping_address'=>$order->shipping_address,'customer_note'=>$order->customer_note,'placed_at'=>$order->placed_at?->toIso8601String(),'fulfilled_at'=>$order->fulfilled_at?->toIso8601String(),'items'=>$order->items->map(fn ($item) => ['id'=>$item->id,'product_name'=>$item->product_name,'sku'=>$item->sku,'quantity'=>$item->quantity,'unit_price'=>$item->unit_price,'line_total'=>$item->line_total])->all()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"invoices\":[");
+            $first = true;
+            BillingInvoice::query()->with('payments')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($invoices) use ($stream, &$first): void {
+                foreach ($invoices as $invoice) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode(['id'=>$invoice->id,'invoice_number'=>$invoice->invoice_number,'status'=>$invoice->status,'currency'=>$invoice->currency,'subtotal'=>$invoice->subtotal,'discount_total'=>$invoice->discount_total,'total'=>$invoice->total,'line_items'=>$invoice->line_items,'issued_at'=>$invoice->issued_at?->toDateString(),'due_at'=>$invoice->due_at?->toDateString(),'paid_at'=>$invoice->paid_at?->toIso8601String(),'voided_at'=>$invoice->voided_at?->toIso8601String(),'payments'=>$invoice->payments->map(fn ($payment) => ['id'=>$payment->id,'amount'=>$payment->amount,'currency'=>$payment->currency,'transaction_reference'=>$payment->transaction_reference,'status'=>$payment->status,'customer_note'=>$payment->customer_note,'review_note'=>$payment->review_note,'reviewed_at'=>$payment->reviewed_at?->toIso8601String()])->all()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"appointments\":[");
+            $first = true;
+            Appointment::query()->with('customer')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($appointments) use ($stream, &$first): void {
+                foreach ($appointments as $appointment) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode(['id'=>$appointment->id,'customer_id'=>$appointment->customer_id,'customer'=>($appointment->customer ? ['id'=>$appointment->customer->id,'display_name'=>$appointment->customer->display_name,'whatsapp_wa_id'=>$appointment->customer->whatsapp_wa_id] : null),'service_name'=>$appointment->service_name,'price_amount'=>$appointment->price_amount,'currency'=>$appointment->currency,'duration_minutes'=>$appointment->duration_minutes,'starts_at'=>$appointment->starts_at?->toIso8601String(),'ends_at'=>$appointment->ends_at?->toIso8601String(),'status'=>$appointment->status,'source'=>$appointment->source,'calendar_sync_status'=>$appointment->calendar_sync_status,'created_at'=>$appointment->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                     $first = false;
                 }
             });
