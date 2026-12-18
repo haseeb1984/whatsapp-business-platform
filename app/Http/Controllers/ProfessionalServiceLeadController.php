@@ -247,24 +247,27 @@ class ProfessionalServiceLeadController extends Controller
             abort_if(mb_strlen($body) > 4096, 422, 'This proposal is too long for a WhatsApp text message. Shorten its scope or line items.');
 
             $outbound = $messenger->sendText($conversation, $body, MessageActor::Staff);
-            $sent = $workflow->markSent($proposal);
+            $outbound->forceFill(['metadata' => array_merge($outbound->metadata ?? [], [
+                'professional_service_proposal_id' => $proposal->id,
+            ])])->save();
+            $queued = $workflow->markQueued($proposal);
 
             AuditEvent::query()->create([
                 'tenant_id' => $tenantId,
                 'actor_user_id' => $request->user()->id,
                 'event' => 'professional_service_proposal.sent',
                 'subject_type' => ProfessionalServiceProposal::class,
-                'subject_id' => $sent->id,
+                'subject_id' => $queued->id,
                 'metadata' => [
-                    'lead_id' => $sent->lead_id,
-                    'revision' => $sent->revision,
+                    'lead_id' => $queued->lead_id,
+                    'revision' => $queued->revision,
                     'outbound_message_id' => $outbound->id,
                 ],
                 'created_at' => now(),
             ]);
         });
 
-        return back()->with('success', 'Proposal queued for WhatsApp delivery.');
+        return back()->with('success', 'Proposal queued for WhatsApp delivery. It will be marked sent only after Meta accepts it.');
     }
 
     private function authorizeLeadManagement(): void
