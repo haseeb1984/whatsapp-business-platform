@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Tenant;
 use App\Notifications\Channels\TenantMailChannel;
+use App\Services\Mail\SmtpEndpointResolver;
 use App\Notifications\TenantStaffInvitation;
 use Illuminate\Contracts\Mail\Factory as MailFactory;
 use Illuminate\Contracts\Mail\Mailer;
@@ -35,13 +36,17 @@ class TenantMailChannelTest extends TestCase
         ];
         $tenant->save();
 
+        $this->app->instance(SmtpEndpointResolver::class, new SmtpEndpointResolver(
+            static fn (string $host): array => [['ip' => '93.184.216.34', 'type' => 'A']],
+        ));
         $mailerName = 'tenant-'.$tenant->id;
         $mailer = Mockery::mock(Mailer::class);
         $mailer->shouldReceive('send')->once()->withArgs(function ($view, $data, $callback) use ($tenant, $mailerName): bool {
             $config = config('mail.mailers.'.$mailerName);
             return is_array($config)
-                && ($config['host'] ?? null) === 'smtp.tenant.example.test'
+                && ($config['host'] ?? null) === '93.184.216.34'
                 && ($config['scheme'] ?? null) === 'smtps'
+                && ($config['stream']['ssl']['peer_name'] ?? null) === 'smtp.tenant.example.test'
                 && ($config['username'] ?? null) === 'tenant-mailbox@example.test'
                 && ($config['password'] ?? null) === 'tenant-smtp-password'
                 && ($data['__laravel_notification'] ?? null) === TenantStaffInvitation::class;
@@ -111,16 +116,22 @@ class TenantMailChannelTest extends TestCase
             return $tenant;
         });
 
+        $this->app->instance(SmtpEndpointResolver::class, new SmtpEndpointResolver(
+            static fn (string $host): array => [[
+                'ip' => str_contains($host, 'first') ? '93.184.216.34' : '1.1.1.1',
+                'type' => 'A',
+            ]],
+        ));
         $firstMailerName = 'tenant-'.$tenants[0]->id;
         $secondMailerName = 'tenant-'.$tenants[1]->id;
         $firstMailer = Mockery::mock(Mailer::class);
         $firstMailer->shouldReceive('send')->once()->withArgs(function ($view, $data, $callback) use ($firstMailerName): bool {
-            return config('mail.mailers.'.$firstMailerName.'.host') === 'smtp.first.example.test'
+            return config('mail.mailers.'.$firstMailerName.'.host') === '93.184.216.34'
                 && ($data['__laravel_notification'] ?? null) === TenantStaffInvitation::class;
         });
         $secondMailer = Mockery::mock(Mailer::class);
         $secondMailer->shouldReceive('send')->once()->withArgs(function ($view, $data, $callback) use ($secondMailerName, $firstMailerName): bool {
-            return config('mail.mailers.'.$secondMailerName.'.host') === 'smtp.second.example.test'
+            return config('mail.mailers.'.$secondMailerName.'.host') === '1.1.1.1'
                 && ! array_key_exists($firstMailerName, config('mail.mailers', []))
                 && ($data['__laravel_notification'] ?? null) === TenantStaffInvitation::class;
         });
