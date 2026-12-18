@@ -308,6 +308,14 @@ class DeliverWhatsAppMessage implements ShouldQueue
             'metadata' => array_merge($message->metadata ?? [], ['delivery_error' => $reason]),
         ])->save();
 
+        $proposalId = $message->metadata['professional_service_proposal_id'] ?? null;
+        if (is_string($proposalId)) {
+            $proposal = \\App\\Models\\ProfessionalServiceProposal::query()->find($proposalId);
+            if ($proposal) {
+                app(\\App\\Services\\ProfessionalServices\\ProposalWorkflowService::class)->markDeliveryFailed($proposal);
+            }
+        }
+
         if ($message->reminder_id !== null) {
             AppointmentReminder::query()
                 ->whereKey($message->reminder_id)
@@ -336,9 +344,9 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
             $proposalId = $metadata['professional_service_proposal_id'] ?? null;
             if (is_string($proposalId)) {
-                $proposal = \\App\\Models\\ProfessionalServiceProposal::query()->find($proposalId);
+                $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
                 if ($proposal) {
-                    $workflow = app(\\App\\Services\\ProfessionalServices\\ProposalWorkflowService::class);
+                    $workflow = app(\App\Services\ProfessionalServices\ProposalWorkflowService::class);
                     if ($status === 'sent') {
                         $workflow->markSent($proposal);
                     } elseif (in_array($status, ['failed', 'unknown'], true)) {
