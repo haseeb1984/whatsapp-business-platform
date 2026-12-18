@@ -413,11 +413,13 @@ class BusinessDataRetentionTest extends TestCase
         $commerceSessionItem = null;
         $reservationSession = null;
         $bookingSession = null;
+        $webhookInbound = null;
+        $webhookStatus = null;
         $hold = null;
         $proposalHold = null;
         $deletion = null;
 
-        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$bookingSession, &$hold, &$proposalHold, &$deletion): void {
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$bookingSession, &$webhookInbound, &$webhookStatus, &$hold, &$proposalHold, &$deletion): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer', 'profile_metadata' => ['email' => 'private@example.test', 'notes' => 'customer-specific note']]);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
@@ -469,6 +471,40 @@ class BusinessDataRetentionTest extends TestCase
                 'offered_staff' => [['id' => 'private-staff', 'name' => 'Private stylist']],
                 'offered_slots' => [['starts_at' => now()->addDay()->toIso8601String()]],
                 'expires_at' => now()->addDay(),
+            ]);
+            $webhookInbound = WebhookEvent::query()->create([
+                'tenant_id' => $customer->tenant_id,
+                'provider' => 'meta_whatsapp',
+                'provider_event_key' => hash('sha256', 'customer-deletion-inbound-webhook'),
+                'event_type' => 'message.received',
+                'payload' => [
+                    'from' => '923009998877',
+                    'id' => 'wamid.customer-deletion-inbound',
+                    'timestamp' => (string) now()->timestamp,
+                    'type' => 'text',
+                    'text' => ['body' => 'Private inbound webhook text'],
+                    '_contact_name' => 'Private Customer',
+                ],
+                'status' => 'processed',
+                'attempts' => 1,
+                'received_at' => now(),
+                'processed_at' => now(),
+            ]);
+            $webhookStatus = WebhookEvent::query()->create([
+                'tenant_id' => $customer->tenant_id,
+                'provider' => 'meta_whatsapp',
+                'provider_event_key' => hash('sha256', 'customer-deletion-status-webhook'),
+                'event_type' => 'message.status',
+                'payload' => [
+                    'recipient_id' => '923009998877',
+                    'id' => 'wamid.customer-deletion-status',
+                    'status' => 'delivered',
+                    'timestamp' => (string) now()->timestamp,
+                ],
+                'status' => 'processed',
+                'attempts' => 1,
+                'received_at' => now(),
+                'processed_at' => now(),
             ]);
             $reservation = \App\Models\RestaurantReservation::query()->create([
                 'customer_id' => $customer->id, 'party_size' => 2,
@@ -537,6 +573,16 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('restaurant_reservation_sessions', ['id' => $reservationSession->id, 'state' => 'expired', 'reservation_id' => null, 'party_size' => null, 'local_date' => null, 'local_time' => null]);
         $this->assertDatabaseHas('conversation_booking_sessions', ['id' => $bookingSession->id, 'state' => 'expired', 'service_id' => null, 'staff_id' => null, 'local_date' => null, 'offered_services' => null, 'offered_staff' => null, 'offered_slots' => null, 'appointment_id' => null]);
         $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'status' => 'closed', 'automation_state' => 'WAITING_FOR_STAFF', 'handover_reason' => null, 'labels' => null, 'last_message_at' => null]);
+        $inboundWebhookPayload = $webhookInbound->fresh()->payload;
+        $this->assertTrue($inboundWebhookPayload['redacted']);
+        $this->assertArrayNotHasKey('from', $inboundWebhookPayload);
+        $this->assertArrayNotHasKey('text', $inboundWebhookPayload);
+        $this->assertArrayNotHasKey('_contact_name', $inboundWebhookPayload);
+        $this->assertSame('wamid.customer-deletion-inbound', $inboundWebhookPayload['id']);
+        $statusWebhookPayload = $webhookStatus->fresh()->payload;
+        $this->assertTrue($statusWebhookPayload['redacted']);
+        $this->assertArrayNotHasKey('recipient_id', $statusWebhookPayload);
+        $this->assertSame('delivered', $statusWebhookPayload['status']);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => null]);
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'conversation_id' => null, 'title' => null, 'service_interest' => null, 'scope_summary' => null, 'budget_currency' => null, 'budget_amount' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
