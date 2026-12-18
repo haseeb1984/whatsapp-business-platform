@@ -9,6 +9,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Database\QueryException;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class ProfessionalServiceLeadManagementTest extends TestCase
@@ -80,6 +82,28 @@ class ProfessionalServiceLeadManagementTest extends TestCase
             ->assertSessionHasErrors('assigned_user_id');
 
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'assigned_user_id' => null]);
+    }
+
+    public function test_database_rejects_a_lead_linked_to_another_tenants_conversation(): void
+    {
+        [, $tenantA] = $this->workspace('lead-conversation-fk-a@example.test');
+        [, $tenantB] = $this->workspace('lead-conversation-fk-b@example.test');
+
+        $customerA = TenantContext::runForTenant($tenantA->id, function (): Customer {
+            return Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+        });
+        $conversationB = TenantContext::runForTenant($tenantB->id, function (): Conversation {
+            return Conversation::query()->create(['customer_id' => Customer::query()->create(['whatsapp_wa_id' => '923009876543'])->id]);
+        });
+
+        $this->expectException(QueryException::class);
+        DB::table('professional_service_leads')->insert([
+            'id' => (string) str()->uuid(),
+            'tenant_id' => $tenantA->id,
+            'customer_id' => $customerA->id,
+            'conversation_id' => $conversationB->id,
+            'status' => 'new',
+        ]);
     }
 
     public function test_lead_management_cannot_access_another_tenants_lead(): void
