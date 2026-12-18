@@ -49,15 +49,19 @@ class AssistedOnboardingPurchaseController extends Controller
         $tenant = app(TenantContext::class)->tenant();
         abort_unless($tenant->isBillableCustomer(), 403, 'The internal workspace is exempt from customer billing.');
         $tenantId = $tenant->id;
-        DB::transaction(function () use ($request, $tenantId): void {
+        $immediateCancellation = false;
+        DB::transaction(function () use ($request, $tenantId, &$immediateCancellation): void {
             $subscription = TenantSubscription::query()
                 ->where('tenant_id', $tenantId)
-                ->where('status', 'active')
+                ->whereIn('status', ['active', 'past_due'])
                 ->lockForUpdate()
                 ->latest()
                 ->firstOrFail();
             abort_if($subscription->cancel_at_period_end, 409, 'Cancellation is already scheduled for the end of this billing period.');
-            abort_if(! $subscription->ends_at || $subscription->ends_at->isPast(), 409, 'This subscription has no active paid period to cancel at its end.');
+            abort_if($subscription->status === 'active' && ! $subscription->ends_at, 409, 'This subscription has no paid-period end date.');
+
+            $immediateCancellation = $subscription->status === 'past_due'
+                || ($subscription->ends_at && $subscription->ends_at->lessThanOrEqualTo(now()));
 
             $renewalInvoices = BillingInvoice::query()
                 ->where('tenant_id', $tenantId)
@@ -80,21 +84,35 @@ class AssistedOnboardingPurchaseController extends Controller
                 $renewalInvoice->update(['status' => 'voided', 'voided_at' => now()]);
             }
 
-            $subscription->update(['cancel_at_period_end' => true]);
+            if ($immediateCancellation) {
+                $subscription->update([
+                    'status' => 'cancelled',
+                    'cancelled_at' => now(),
+                    'cancel_at_period_end' => false,
+                ]);
+            } else {
+                $subscription->update(['cancel_at_period_end' => true]);
+            }
+
             AuditEvent::query()->create([
                 'tenant_id' => $tenantId,
                 'actor_user_id' => $request->user()?->getAuthIdentifier(),
-                'event' => 'tenant.subscription.cancellation_scheduled',
+                'event' => $immediateCancellation ? 'tenant.subscription.cancelled' : 'tenant.subscription.cancellation_scheduled',
                 'subject_type' => 'tenant_subscription',
                 'subject_id' => $subscription->id,
                 'ip_address' => $request->ip(),
                 'user_agent' => substr((string) $request->userAgent(), 0, 1000),
-                'metadata' => ['ends_at' => $subscription->ends_at->toIso8601String(), 'billing_cycle' => $subscription->billing_cycle, 'voided_renewal_invoice_ids' => $renewalInvoiceIds->all()],
+                'metadata' => ['ends_at' => $subscription->ends_at?->toIso8601String(), 'billing_cycle' => $subscription->billing_cycle, 'voided_renewal_invoice_ids' => $renewalInvoiceIds->all(), 'effective_immediately' => $immediateCancellation],
                 'created_at' => now(),
             ]);
         });
 
-        return redirect()->route('business.billing.index')->with('success', 'Cancellation scheduled. Your access continues until the end of the paid period.');
+        return redirect()->route('business.billing.index')->with(
+            'success',
+            $immediateCancellation
+                ? 'Subscription cancelled. Any unpaid renewal invoice has been voided.'
+                : 'Cancellation scheduled. Your access continues until the end of the paid period.'
+        );
     }
 
     public function purchaseSubscription(Request $request): RedirectResponse
