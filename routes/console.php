@@ -692,7 +692,7 @@ Artisan::command('billing:process-subscriptions', function (): int {
 })->purpose('Create idempotent manual renewal invoices and reconcile expired subscription periods');
 
 Schedule::command('billing:process-subscriptions')
-    ->dailyAt('00:20')
+    ->everyFiveMinutes()
     ->withoutOverlapping();
 
 Schedule::command('webhooks:reconcile-stale-processing')
