@@ -56,7 +56,7 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
             $this->assertSame('queued', $queued->status);
             $sent = $workflow->markSent($queued);
             $this->assertSame('sent', $sent->status);
-            $this->assertSame('proposal_pending', TenantContext::runForTenant($tenant->id, fn () => $lead->fresh()->status));
+            $this->assertSame('proposal_pending', $lead->fresh()->status);
 
             $accepted = $workflow->accept($sent);
             $this->assertSame('accepted', $accepted->status);
