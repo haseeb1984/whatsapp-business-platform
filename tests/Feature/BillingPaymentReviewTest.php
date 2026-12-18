@@ -72,6 +72,50 @@ class BillingPaymentReviewTest extends TestCase
         ]);
     }
 
+    public function test_cancelled_onboarding_request_cannot_be_paid(): void
+    {
+        [$admin, , $invoice, $payment] = $this->pendingSubscriptionPayment();
+        $tenantId = $invoice->tenant_id;
+        $onboardingRequest = TenantContext::runForTenant($tenantId, function () use ($tenantId): AssistedOnboardingRequest {
+            return AssistedOnboardingRequest::query()->create([
+                'tenant_id' => $tenantId,
+                'package_name_snapshot' => 'Cancelled onboarding',
+                'setup_fee_snapshot' => 5000,
+                'currency_snapshot' => 'PKR',
+                'contact_name' => 'Workspace Contact',
+                'business_name' => 'Workspace Business',
+                'email' => 'cancelled-onboarding@example.test',
+                'phone' => '+923001112233',
+                'business_type' => 'retail',
+                'requirements' => 'Cancelled onboarding request',
+                'consent_to_contact' => true,
+                'status' => 'cancelled',
+                'payment_status' => 'pending',
+            ]);
+        });
+
+        $invoice->update([
+            'tenant_subscription_id' => null,
+            'subtotal' => 5000,
+            'total' => 5000,
+            'line_items' => [[
+                'type' => 'onboarding',
+                'onboarding_request_id' => $onboardingRequest->id,
+                'description' => 'Assisted onboarding',
+                'quantity' => 1,
+                'unit_price' => 5000,
+                'total' => 5000,
+            ]],
+        ]);
+        $payment->update(['amount' => 5000]);
+
+        $this->review($admin, $payment, 'approve')->assertStatus(409);
+
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+        $this->assertSame('pending', $onboardingRequest->fresh()->payment_status);
+    }
+
     public function test_invoice_cannot_mark_another_tenants_onboarding_request_as_paid(): void
     {
         [$admin, , $invoice, $payment] = $this->pendingSubscriptionPayment();
