@@ -153,8 +153,7 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     $lastInbound = Message::query()
                         ->where('conversation_id', $conversation->id)
                         ->where('direction', 'inbound')
-                        ->orderByDesc('sent_at')
-                        ->orderByDesc('created_at')
+                        ->orderByRaw('COALESCE(sent_at, created_at) DESC')
                         ->first();
 
                     // Older inbound records may predate provider sent_at persistence.
