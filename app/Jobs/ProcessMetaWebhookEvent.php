@@ -40,18 +40,33 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
     public function handle(): void
     {
+        // Commit the attempt before doing provider-event work. If processing throws,
+        // the business transaction may roll back, but the retry budget must not.
+        $shouldProcess = DB::transaction(function (): bool {
+            $event = WebhookEvent::query()->lockForUpdate()->find($this->eventId);
+            if (! $event || $event->status !== 'pending' || ! $event->tenant_id) {
+                return false;
+            }
+
+            $event->forceFill([
+                'status' => 'processing',
+                'attempts' => $event->attempts + 1,
+                'error_summary' => null,
+            ])->save();
+
+            return true;
+        });
+
+        if (! $shouldProcess) {
+            return;
+        }
+
         try {
             DB::transaction(function (): void {
                 $event = WebhookEvent::query()->lockForUpdate()->find($this->eventId);
-                if (! $event || $event->status !== 'pending' || ! $event->tenant_id) {
+                if (! $event || $event->status !== 'processing' || ! $event->tenant_id) {
                     return;
                 }
-
-                $event->forceFill([
-                    'status' => 'processing',
-                    'attempts' => $event->attempts + 1,
-                    'error_summary' => null,
-                ])->save();
 
                 TenantContext::runForTenant($event->tenant_id, function () use ($event): void {
                     if ($event->event_type === 'message.received') {
@@ -85,9 +100,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
                 $event->forceFill([
                     'status' => 'pending',
-                    // The attempt was already counted when the event entered processing.
-                    // Do not increment again in the exception path.
-                    'attempts' => $event->attempts,
+                    // attempts was committed before processing and must not be incremented here.
                     'error_summary' => 'Webhook event processing failed; the job will retry.',
                 ])->save();
             });
