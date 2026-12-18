@@ -115,8 +115,11 @@ class ProposalWorkflowService
     {
         return DB::transaction(function () use ($proposal): ProfessionalServiceProposal {
             $locked = $this->lockProposal($proposal);
-            if (! in_array($locked->status, ['queued', 'delivery_unknown'], true)) {
+            if ($locked->status === 'sent') {
                 return $locked;
+            }
+            if (! in_array($locked->status, ['queued', 'delivery_unknown'], true)) {
+                $this->requireStatus($locked, 'queued');
             }
 
             $locked->forceFill(['status' => 'sent', 'sent_at' => $locked->sent_at ?? now()])->save();
