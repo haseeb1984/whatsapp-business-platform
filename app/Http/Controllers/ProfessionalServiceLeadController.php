@@ -57,13 +57,18 @@ class ProfessionalServiceLeadController extends Controller
         $proposalIds = $leads->flatMap(fn (ProfessionalServiceLead $lead) => $lead->proposals->pluck('id'))->all();
         $deliveryStatuses = AuditEvent::query()
             ->where('tenant_id', $tenant->id)
-            ->where('event', 'professional_service_proposal.delivery_status_changed')
+            ->whereIn('event', [
+                'professional_service_proposal.delivery_status_changed',
+                'professional_service_proposal.delivery_reconciled',
+            ])
             ->whereIn('subject_id', $proposalIds)
             ->orderByDesc('created_at')
             ->get()
             ->unique('subject_id')
             ->mapWithKeys(fn (AuditEvent $event): array => [
-                $event->subject_id => $event->metadata['delivery_status'] ?? null,
+                $event->subject_id => $event->event === 'professional_service_proposal.delivery_reconciled'
+                    ? (($event->metadata['outcome'] ?? null) === 'sent' ? 'confirmed sent' : 'confirmed not sent')
+                    : ($event->metadata['delivery_status'] ?? null),
             ]);
 
         $approvedTemplates = WhatsAppTemplate::query()
