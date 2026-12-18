@@ -236,6 +236,20 @@ class BookingConversationHandlerTest extends TestCase
         [$nextAppointment, $session] = $this->createConfirmedConversationAppointment($conversation, $serviceId);
 
         TenantContext::runForTenant($tenant->id, function () use ($nextAppointment, $session): void {
+            $expiredHold = $nextAppointment->replicate();
+            $expiredHoldStart = $nextAppointment->starts_at->copy()->subDays(4);
+            $expiredHold->forceFill([
+                'starts_at' => $expiredHoldStart,
+                'ends_at' => $expiredHoldStart->copy()->addMinutes(30),
+                'reserved_starts_at' => $expiredHoldStart,
+                'reserved_ends_at' => $expiredHoldStart->copy()->addMinutes(30),
+                'status' => 'pending_hold',
+                'calendar_sync_status' => 'pending',
+                'external_event_id' => null,
+                'hold_expires_at' => now()->subMinute(),
+                'idempotency_key' => 'whatsapp-booking-expired-hold',
+            ])->save();
+
             $laterAppointment = $nextAppointment->replicate();
             $laterStart = $nextAppointment->starts_at->copy()->addDays(10);
             $laterAppointment->forceFill([
