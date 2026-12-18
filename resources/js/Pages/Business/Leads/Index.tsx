@@ -90,7 +90,7 @@ function ProposalComposer({ lead }: { lead: Lead }) {
                 {form.errors.line_items && <p className="text-xs text-red-700 sm:col-span-2">{form.errors.line_items}</p>}
                 <div className="sm:col-span-2">
                     <button type="submit" disabled={form.processing} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{form.processing ? 'Saving…' : 'Save draft'}</button>
-                    <p className="mt-2 text-xs text-slate-500">Drafts are internal only. A manager must approve before the proposal can be marked as sent.</p>
+                    <p className="mt-2 text-xs text-slate-500">Drafts are internal only. A manager must approve before WhatsApp delivery is queued.</p>
                 </div>
             </form>
         </details>
@@ -184,7 +184,7 @@ export default function ProfessionalServiceLeadsIndex({ leads, team_members, can
                                                 </div>
                                                 <div className="flex gap-2">
                                                     {can_manage && proposal.status === 'draft' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/approve`, {}, { preserveScroll: true })} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700">Approve</button>}
-                                                    {can_manage && proposal.status === 'approved' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/send`, {}, { preserveScroll: true })} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Mark sent</button>}
+                                                    {can_manage && proposal.status === 'approved' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/send`, {}, { preserveScroll: true })} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Send via WhatsApp</button>}
                                                 </div>
                                             </div>
                                             <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{proposal.scope_summary}</p>
