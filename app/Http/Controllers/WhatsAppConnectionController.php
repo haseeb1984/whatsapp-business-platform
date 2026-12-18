@@ -192,6 +192,12 @@ class WhatsAppConnectionController extends Controller
         abort_if($connection->status === 'disabled', 403);
 
         $data = $graphApi->verifyPhoneNumber($connection);
+        if (($data['status'] ?? null) !== 'CONNECTED') {
+            throw ValidationException::withMessages([
+                'connection' => 'Meta has not registered this phone number for WhatsApp Cloud API yet. Complete phone registration before activating the connection.',
+            ]);
+        }
+
         $connection->forceFill([
             'display_phone_number' => $data['display_phone_number'] ?? $connection->display_phone_number,
             'verified_name' => $data['verified_name'] ?? $connection->verified_name,
