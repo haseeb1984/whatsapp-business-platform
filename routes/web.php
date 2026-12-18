@@ -265,6 +265,7 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
             Route::post('/business/leads/{lead}/proposals', [ProfessionalServiceLeadController::class, 'createProposal'])->middleware('throttle:tenant-admin-write')->name('business.leads.proposals.create');
             Route::post('/business/proposals/{proposal}/approve', [ProfessionalServiceLeadController::class, 'approveProposal'])->middleware('throttle:tenant-admin-write')->name('business.proposals.approve');
             Route::post('/business/proposals/{proposal}/send', [ProfessionalServiceLeadController::class, 'sendProposal'])->middleware('throttle:tenant-admin-write')->name('business.proposals.send');
+            Route::post('/business/proposals/{proposal}/reconcile', [ProfessionalServiceLeadController::class, 'reconcileProposalDelivery'])->middleware('throttle:tenant-admin-write')->name('business.proposals.reconcile');
         });
         Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
             Route::get('/business/appointments', [AppointmentController::class, 'index'])->name('business.appointments.index');
