@@ -1,15 +1,15 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\Tenant;
-use App\\Models\\WhatsAppConnection;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Artisan;
-use Illuminate\\Support\\Facades\\Http;
-use Symfony\\Component\\Console\\Command\\Command;
-use Tests\\TestCase;
+use App\Models\Tenant;
+use App\Models\WhatsAppConnection;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Http;
+use Symfony\Component\Console\Command\Command;
+use Tests\TestCase;
 
 class MetaTokenRefreshCommandTest extends TestCase
 {
