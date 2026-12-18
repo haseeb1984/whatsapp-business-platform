@@ -226,6 +226,61 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $second->id, 'stock_quantity' => 4]);
     }
 
+    public function test_customer_can_update_a_cart_line_quantity_before_confirmation(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-update-cart-quantity');
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-update-cart-start'),
+                $handler->handle($conversation, '1', 'wamid-update-cart-product'),
+                $handler->handle($conversation, '2', 'wamid-update-cart-quantity'),
+                $handler->handle($conversation, 'UPDATE 1 4', 'wamid-update-cart-edit'),
+                $handler->handle($conversation, 'DONE', 'wamid-update-cart-done'),
+                $handler->handle($conversation, 'House 44, Karachi', 'wamid-update-cart-address'),
+                $handler->handle($conversation, 'YES', 'wamid-update-cart-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Updated Test Product quantity to 4', $replies[3]);
+        $this->assertStringContainsString('Test Product x 4', $replies[3]);
+        $this->assertStringContainsString('Subtotal: 4000.00 PKR', $replies[5]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[6]));
+        $this->assertDatabaseHas('order_items', [
+            'tenant_id' => $tenant->id,
+            'product_id' => $product->id,
+            'quantity' => 4,
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 6]);
+    }
+
+    public function test_cart_quantity_update_rejects_stock_overflow_without_changing_existing_quantity(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-update-cart-stock-guard');
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-update-stock-start'),
+                $handler->handle($conversation, '1', 'wamid-update-stock-product'),
+                $handler->handle($conversation, '2', 'wamid-update-stock-quantity'),
+                $handler->handle($conversation, 'UPDATE 1 11', 'wamid-update-stock-overflow'),
+            ];
+        });
+
+        $this->assertStringContainsString('Only 10 unit(s) are currently available', $replies[3]);
+        $this->assertStringContainsString('quantity remains 2', $replies[3]);
+        $this->assertDatabaseHas('commerce_order_session_items', [
+            'tenant_id' => $tenant->id,
+            'product_id' => $product->id,
+            'quantity' => 2,
+        ]);
+        $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 10]);
+    }
+
     public function test_delivery_zone_fee_and_minimum_are_included_in_customer_quote_and_order_snapshot(): void
     {
         [$tenant, $conversation] = $this->retailConversation('commerce-delivery-zone-quote');
