@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\BillingInvoice;
-use App\\Models\\BillingPayment;
-use App\\Models\\SubscriptionPlan;
-use App\\Models\\Tenant;
-use App\\Models\\TenantSubscription;
-use App\\Models\\User;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Str;
-use Tests\\TestCase;
+use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
+use App\Models\SubscriptionPlan;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Tests\TestCase;
 
 class BillingPaymentReviewTest extends TestCase
 {
@@ -88,8 +88,8 @@ class BillingPaymentReviewTest extends TestCase
 
     private function pendingSubscriptionPayment(
         string $status = 'pending',
-        ?\\Illuminate\\Support\\Carbon $startsAt = null,
-        ?\\Illuminate\\Support\\Carbon $endsAt = null,
+        ?\Illuminate\Support\Carbon $startsAt = null,
+        ?\Illuminate\Support\Carbon $endsAt = null,
         array $snapshot = ['name' => 'Growth'],
         bool $renewal = false,
     ): array {
@@ -100,7 +100,7 @@ class BillingPaymentReviewTest extends TestCase
             'email_verified_at' => now(),
         ]);
         $admin->forceFill([
-            'platform_mfa_secret' => app(\\App\\Support\\Security\\Totp::class)->generateSecret(),
+            'platform_mfa_secret' => app(\App\Support\Security\Totp::class)->generateSecret(),
             'platform_mfa_enabled_at' => now(),
         ])->save();
 
