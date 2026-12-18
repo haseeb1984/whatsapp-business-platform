@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\MessageActor;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
+use App\Models\AuditEvent;
 use App\Models\ConversationNote;
 use App\Models\Message;
 use App\Services\Messaging\WhatsAppMessageService;

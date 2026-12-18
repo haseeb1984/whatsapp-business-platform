@@ -35,13 +35,13 @@ export default function ConversationShow() {
 
     useEffect(() => {
         const refresh = () => {
-            if (document.visibilityState === 'visible' && !reply.processing && !note.processing && !assignment.processing) {
+            if (document.visibilityState === 'visible' && !reply.processing && !note.processing && !assignment.processing && !labelsForm.processing) {
                 router.reload({ only: ['conversation', 'messages', 'notes'], preserveState: true, preserveScroll: true });
             }
         };
         const interval = window.setInterval(refresh, 8000);
         return () => window.clearInterval(interval);
-    }, [reply.processing, note.processing, assignment.processing]);
+    }, [reply.processing, note.processing, assignment.processing, labelsForm.processing]);
 
     const isOwner = conversation.assigned_user_id === current_user_id;
     const isAdmin = current_user_role === 'business_admin';
