@@ -290,6 +290,39 @@ class MetaWhatsAppWebhookTest extends TestCase
         $this->assertDatabaseHas('webhook_events', ['id' => $duplicate->id, 'status' => 'processed']);
     }
 
+    public function test_failed_webhook_processing_counts_one_attempt_per_worker_execution(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Webhook Retry Counter Workspace',
+            'slug' => 'webhook-retry-counter-workspace',
+        ]);
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'malformed-retry-counter-event'),
+            'phone_number_id' => '123456789012350',
+            'event_type' => 'message.received',
+            'payload' => ['type' => 'text', 'text' => ['body' => 'Missing sender and provider ID']],
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]);
+
+        try {
+            (new ProcessMetaWebhookEvent($event->id))->handle();
+            $this->fail('Malformed inbound webhook should fail processing.');
+        } catch (\\UnexpectedValueException) {
+            // Expected: malformed provider payload is retried by the queue.
+        }
+
+        $this->assertDatabaseHas('webhook_events', [
+            'id' => $event->id,
+            'status' => 'pending',
+            'attempts' => 1,
+        ]);
+    }
+
     public function test_invalid_signature_is_rejected_before_event_persistence(): void
     {
         config(['services.meta.app_secret' => 'test-meta-app-secret']);
