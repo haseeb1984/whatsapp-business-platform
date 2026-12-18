@@ -298,7 +298,7 @@ class ProcessCustomerDeletionRequests extends Command
                         DB::table('orders')
                             ->where('tenant_id', $request->tenant_id)
                             ->where('customer_id', $request->customer_id)
-                            ->update(['customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null, 'updated_at' => now()]);
+                            ->update(['customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'delivery_zone_name' => null, 'customer_note' => null, 'updated_at' => now()]);
 
                         DB::table('restaurant_reservations')
                             ->where('tenant_id', $request->tenant_id)
