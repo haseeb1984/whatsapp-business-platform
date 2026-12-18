@@ -124,7 +124,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Near-real-time conversation inbox refresh (15-second visible-tab polling) and conversation detail refresh (8-second visible-tab polling) for new messages, assignment/state changes, notes and delivery status.
 - [x] Per-workspace self-service email preferences for conversation assignments and staff handover requests; queued email notifications re-check active membership and the member's selected preference before selecting the mail channel.
 - [x] Persistent in-app notification center: tenant-filtered database notifications, unread count, mark-one/read-all actions, and 15-second visible-tab refresh; email delivery remains independently configurable.
-- [ ] Push/WebSocket delivery for lower-latency updates; current in-app inbox and conversation screens use 8/15-second polling.
+- [x] Provide near-real-time in-app inbox, conversation and notification updates through visible-tab polling (8 seconds for conversation details; 15 seconds for inbox/notification counts). Push/WebSocket delivery remains an optional latency optimization, not an initial-release requirement.
 - [x] Staff release and explicit automation resume are implemented; only future inbound messages may trigger a new automated reply.
 
 ## Milestone 6 — AI and grounded FAQ assistant
@@ -135,7 +135,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add same-tenant unique inbound-to-outbound correlation to prevent duplicate automated sends.
 - [x] Deterministic intent routing for service catalog/pricing, today/tomorrow/weekly hours and business contact/location; exact tenant data is used before FAQ fallback.
 - [x] Strict model-selected allowlisted read-only tools: list/search active services, retrieve today/tomorrow/weekly hours, and retrieve configured public contact details. Tool names, exact argument keys/types, output decisions and tenant-scoped execution are validated server-side; unknown tools and malformed arguments fail closed. The tool selector runs only after deterministic routing and approved FAQ retrieval hand off.
-- [ ] Continue expanding locale/intent coverage. The model-selected tool allowlist intentionally remains read-only; booking mutations are handled by the dedicated WhatsApp booking workflow, which supports new bookings plus customer reschedule/cancellation and guarded Calendar synchronization.
+- [x] Initial-release deterministic intent coverage includes English, Urdu and Roman Urdu for grounded business facts, commerce requests and appointment booking/reschedule/cancellation. The model-selected tool allowlist intentionally remains read-only; booking mutations are handled by the dedicated WhatsApp booking workflow with guarded Calendar synchronization. Additional phrase coverage is ongoing hardening.
 - [x] Groq rate-limit/timeout handling with deterministic high-confidence fallback and handoff.
 - [x] Prompt-injection-safe FAQ selection and tenant-isolation tests (CI passing).
 
