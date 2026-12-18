@@ -354,7 +354,7 @@ class DeliverWhatsAppMessage implements ShouldQueue
                             'tenant_id' => app(TenantContext::class)->id(),
                             'actor_user_id' => null,
                             'event' => 'professional_service_proposal.sent',
-                            'subject_type' => \\App\\Models\\ProfessionalServiceProposal::class,
+                            'subject_type' => \App\Models\ProfessionalServiceProposal::class,
                             'subject_id' => $sentProposal->id,
                             'metadata' => [
                                 'lead_id' => $sentProposal->lead_id,
