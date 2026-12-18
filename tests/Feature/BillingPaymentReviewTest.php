@@ -81,7 +81,7 @@ class BillingPaymentReviewTest extends TestCase
             'business_type' => 'retail',
             'status' => 'active',
         ]);
-        $onboardingRequest = TenantContext::runForTenant($otherTenant->id, function (): AssistedOnboardingRequest {
+        $onboardingRequest = TenantContext::runForTenant($otherTenant->id, function () use ($otherTenant): AssistedOnboardingRequest {
             return AssistedOnboardingRequest::query()->create([
                 'tenant_id' => $otherTenant->id,
                 'package_name_snapshot' => 'Legacy onboarding',
