@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Tenant;
+use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WebhookEvent;
 use App\Models\WhatsAppConnection;
@@ -231,6 +232,62 @@ class MetaWhatsAppWebhookTest extends TestCase
         $this->assertSame('One logical inbound message', $message->body);
         $this->assertDatabaseCount('webhook_events', 2);
         $this->assertDatabaseMissing('webhook_events', ['status' => 'pending']);
+    }
+
+    public function test_duplicate_inbound_event_after_conversation_close_does_not_create_a_ghost_conversation(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Closed Conversation Duplicate Workspace',
+            'slug' => 'closed-conversation-duplicate-workspace',
+        ]);
+
+        $payload = [
+            'from' => '923001112236',
+            'id' => 'wamid.duplicate-after-close',
+            'timestamp' => '1795280000',
+            'type' => 'text',
+            'text' => ['body' => 'A delayed duplicate'],
+        ];
+
+        $first = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'first-delivery-after-close'),
+            'phone_number_id' => '123456789012349',
+            'event_type' => 'message.received',
+            'payload' => $payload,
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]);
+        (new ProcessMetaWebhookEvent($first->id))->handle();
+
+        $conversation = TenantContext::runForTenant($tenant->id, fn () => Conversation::query()->firstOrFail());
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            $conversation->forceFill(['status' => 'closed'])->save();
+        });
+
+        $duplicate = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'second-delivery-after-close'),
+            'phone_number_id' => '123456789012349',
+            'event_type' => 'message.received',
+            'payload' => $payload,
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now()->addMinute(),
+        ]);
+        (new ProcessMetaWebhookEvent($duplicate->id))->handle();
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $this->assertDatabaseCount('customers', 1);
+            $this->assertDatabaseCount('conversations', 1);
+            $this->assertDatabaseCount('messages', 1);
+            $this->assertSame('closed', Conversation::query()->firstOrFail()->status);
+        });
+        $this->assertDatabaseHas('webhook_events', ['id' => $duplicate->id, 'status' => 'processed']);
     }
 
     public function test_invalid_signature_is_rejected_before_event_persistence(): void
