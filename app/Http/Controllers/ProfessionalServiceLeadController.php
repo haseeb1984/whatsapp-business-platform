@@ -332,6 +332,38 @@ class ProfessionalServiceLeadController extends Controller
         return back()->with('success', 'Proposal queued for WhatsApp delivery. It will be marked sent only after Meta accepts it.');
     }
 
+    public function reconcileProposalDelivery(Request $request, string $proposalId, ProposalWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorizeLeadManagement();
+        $validated = $request->validate(['outcome' => ['required', 'in:sent,not_sent']]);
+        $tenantId = app(TenantContext::class)->id();
+
+        DB::transaction(function () use ($proposalId, $workflow, $request, $validated, $tenantId): void {
+            $proposal = ProfessionalServiceProposal::query()->lockForUpdate()->findOrFail($proposalId);
+            abort_unless($proposal->status === 'delivery_unknown', 409, 'Only a proposal with an unknown delivery outcome can be reconciled.');
+
+            $resolved = $validated['outcome'] === 'sent'
+                ? $workflow->markSent($proposal)
+                : $workflow->markDeliveryFailed($proposal, false);
+
+            AuditEvent::query()->create([
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $request->user()->id,
+                'event' => 'professional_service_proposal.delivery_reconciled',
+                'subject_type' => ProfessionalServiceProposal::class,
+                'subject_id' => $resolved->id,
+                'metadata' => [
+                    'lead_id' => $resolved->lead_id,
+                    'revision' => $resolved->revision,
+                    'outcome' => $validated['outcome'],
+                ],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Proposal delivery outcome reconciled.');
+    }
+
     private function authorizeLeadManagement(): void
     {
         abort_unless(in_array(app(TenantContext::class)->role(), ['business_admin', 'manager'], true), 403);
