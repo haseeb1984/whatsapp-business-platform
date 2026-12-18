@@ -129,6 +129,11 @@ class BookingConversationHandler
         return preg_match('/^\\s*(cancel|stop|nevermind|never mind)\\s*$/iu', $message) === 1;
     }
 
+    private function isAppointmentManagementIntent(string $message): bool
+    {
+        return $this->isAppointmentCancellationIntent($message) || $this->isRescheduleIntent($message);
+    }
+
     private function isAppointmentCancellationIntent(string $message): bool
     {
         return $this->isPlainCancellationCommand($message)
