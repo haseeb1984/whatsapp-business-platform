@@ -209,6 +209,21 @@ class GroundedFaqAssistantTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_single_keyword_does_not_receive_an_exact_answer_from_a_longer_faq_question(): void
+    {
+        Http::fake();
+        $tenant = $this->tenant('faq-ai-short-keyword');
+        $this->faq($tenant->id, 'What is your refund policy?', 'Refunds are reviewed within five business days.');
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(GroundedFaqAssistant::class)->answer(
+            'refund',
+            'en',
+        ));
+
+        $this->assertSame('handoff', $result->status);
+        $this->assertNull($result->answer);
+    }
+
     private function tenant(string $slug): Tenant
     {
         return Tenant::query()->create([
