@@ -99,17 +99,30 @@ class ProcessCustomerDeletionRequests extends Command
                             ->where('messages.tenant_id', $request->tenant_id)
                             ->where('conversations.tenant_id', $request->tenant_id)
                             ->where('conversations.customer_id', $request->customer_id);
+                        $reservationIds = DB::table('restaurant_reservations')->select('id')->where('tenant_id', $request->tenant_id)->where('customer_id', $request->customer_id);
+                        $leadIds = DB::table('professional_service_leads')->select('id')->where('tenant_id', $request->tenant_id)->where('customer_id', $request->customer_id);
+                        $proposalIds = DB::table('professional_service_proposals')
+                            ->select('professional_service_proposals.id')
+                            ->join('professional_service_leads', function ($join) use ($request): void {
+                                $join->on('professional_service_leads.id', '=', 'professional_service_proposals.lead_id')
+                                    ->where('professional_service_leads.tenant_id', '=', $request->tenant_id);
+                            })
+                            ->where('professional_service_proposals.tenant_id', $request->tenant_id)
+                            ->where('professional_service_leads.customer_id', $request->customer_id);
 
                         $hasHold = DB::table('data_retention_holds')
                             ->where('tenant_id', $request->tenant_id)
                             ->whereNull('released_at')
                             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-                            ->where(function ($query) use ($request, $conversationIds, $orderIds, $appointmentIds, $messageIds): void {
+                            ->where(function ($query) use ($request, $conversationIds, $orderIds, $appointmentIds, $messageIds, $reservationIds, $leadIds, $proposalIds): void {
                                 $query->where(fn ($q) => $q->where('record_type', 'customer')->where('record_id', $request->customer_id))
                                     ->orWhere(fn ($q) => $q->where('record_type', 'conversation')->whereIn('record_id', clone $conversationIds))
                                     ->orWhere(fn ($q) => $q->where('record_type', 'message')->whereIn('record_id', clone $messageIds))
                                     ->orWhere(fn ($q) => $q->where('record_type', 'order')->whereIn('record_id', clone $orderIds))
-                                    ->orWhere(fn ($q) => $q->where('record_type', 'appointment')->whereIn('record_id', clone $appointmentIds));
+                                    ->orWhere(fn ($q) => $q->where('record_type', 'appointment')->whereIn('record_id', clone $appointmentIds))
+                                    ->orWhere(fn ($q) => $q->where('record_type', 'restaurant_reservation')->whereIn('record_id', clone $reservationIds))
+                                    ->orWhere(fn ($q) => $q->where('record_type', 'professional_service_lead')->whereIn('record_id', clone $leadIds))
+                                    ->orWhere(fn ($q) => $q->where('record_type', 'professional_service_proposal')->whereIn('record_id', clone $proposalIds));
                             })
                             ->exists();
 
@@ -140,6 +153,28 @@ class ProcessCustomerDeletionRequests extends Command
                             ->where('tenant_id', $request->tenant_id)
                             ->where('customer_id', $request->customer_id)
                             ->update(['customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null, 'updated_at' => now()]);
+
+                        DB::table('restaurant_reservations')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->where('customer_id', $request->customer_id)
+                            ->update(['customer_note' => null, 'updated_at' => now()]);
+
+                        DB::table('professional_service_leads')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->where('customer_id', $request->customer_id)
+                            ->update([
+                                'title' => null, 'scope_summary' => null, 'preferred_timeline' => null,
+                                'qualification_data' => null, 'updated_at' => now(),
+                            ]);
+
+                        DB::table('professional_service_proposals')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('lead_id', clone $leadIds)
+                            ->update([
+                                'scope_summary' => '',
+                                'line_items' => Crypt::encryptString(serialize([])),
+                                'updated_at' => now(),
+                            ]);
 
                         DB::table('customers')
                             ->where('tenant_id', $request->tenant_id)
