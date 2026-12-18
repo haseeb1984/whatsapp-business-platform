@@ -335,6 +335,34 @@ class MetaWhatsAppWebhookTest extends TestCase
         ]);
     }
 
+    public function test_stale_worker_recovery_cannot_exceed_the_durable_five_attempt_budget(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Webhook Durable Budget Workspace',
+            'slug' => 'webhook-durable-budget-workspace',
+        ]);
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'durable-budget-event'),
+            'phone_number_id' => '123456789012353',
+            'event_type' => 'message.received',
+            'payload' => ['type' => 'text', 'text' => ['body' => 'Not processed after budget exhaustion']],
+            'status' => 'pending',
+            'attempts' => 5,
+            'received_at' => now(),
+        ]);
+
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $this->assertDatabaseHas('webhook_events', [
+            'id' => $event->id,
+            'status' => 'failed',
+            'attempts' => 5,
+        ]);
+    }
+
     public function test_invalid_signature_is_rejected_before_event_persistence(): void
     {
         config(['services.meta.app_secret' => 'test-meta-app-secret']);
