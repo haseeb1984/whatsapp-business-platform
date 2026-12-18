@@ -3,6 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Conversation;
+use App\Models\Appointment;
+use App\Models\Staff;
+use App\Services\Booking\AppointmentAvailabilityService;
+use App\Services\Booking\AppointmentCalendarOrchestrator;
+use App\Services\Booking\AppointmentRescheduleService;
+use Carbon\CarbonImmutable;
+use Mockery;
 use App\Models\ConversationBookingSession;
 use App\Models\Customer;
 use App\Models\Service;
@@ -222,4 +229,99 @@ class BookingConversationHandlerTest extends TestCase
     {
         return TenantContext::runForTenant($tenant->id, fn () => Service::query()->value('id'));
     }
+
+    public function test_customer_can_reschedule_a_confirmed_appointment_through_whatsapp(): void
+    {
+        [$tenant, $conversation, $serviceId] = $this->conversation('booking-customer-reschedule');
+        [$appointment, $session, $staff] = $this->createConfirmedConversationAppointment($conversation, $serviceId);
+        $requestedStart = CarbonImmutable::now('Asia/Karachi')->addDays(7)->setTime(11, 0);
+        $slot = [
+            'starts_at' => $requestedStart->utc()->toIso8601String(),
+            'local_start' => '11:00',
+            'local_end' => '11:30',
+            'utc_offset' => '+05:00',
+            'staff_id' => $staff->id,
+            'staff_name' => $staff->name,
+        ];
+
+        $availability = Mockery::mock(AppointmentAvailabilityService::class);
+        $availability->shouldReceive('availableSlots')->once()->with($serviceId, $requestedStart->toDateString(), $staff->id)->andReturn([$slot]);
+        $this->app->instance(AppointmentAvailabilityService::class, $availability);
+
+        $updated = $appointment->forceFill(['starts_at' => $requestedStart->utc()]);
+        $reschedules = Mockery::mock(AppointmentRescheduleService::class);
+        $reschedules->shouldReceive('reschedule')
+            ->once()
+            ->with($appointment->id, Mockery::on(fn ($value) => $value->equalTo($requestedStart)), Mockery::type('string'))
+            ->andReturn($updated);
+        $this->app->instance(AppointmentRescheduleService::class, $reschedules);
+
+        $handler = app(BookingConversationHandler::class);
+        $start = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, 'Please reschedule my appointment', 'wamid-reschedule-start'));
+        $date = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, $requestedStart->toDateString(), 'wamid-reschedule-date'));
+        $choice = TenantContext::runForTenant($tenant->id, fn () => $handler->handle($conversation, '1', 'wamid-reschedule-choice'));
+
+        $this->assertStringContainsString('What new date', $start);
+        $this->assertStringContainsString('11:00–11:30', $date);
+        $this->assertStringContainsString('rescheduled', strtolower($choice));
+        $this->assertDatabaseHas('conversation_booking_sessions', ['id' => $session->id, 'state' => 'hold_created']);
+    }
+
+    public function test_customer_can_cancel_a_confirmed_appointment_through_whatsapp(): void
+    {
+        [$tenant, $conversation, $serviceId] = $this->conversation('booking-customer-cancel');
+        [$appointment, $session] = $this->createConfirmedConversationAppointment($conversation, $serviceId);
+        $cancelled = $appointment->forceFill(['status' => 'cancelled']);
+
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldReceive('cancel')->once()->with($appointment->id)->andReturn($cancelled);
+        $this->app->instance(AppointmentCalendarOrchestrator::class, $calendar);
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+            $conversation,
+            'Meri appointment cancel kar dein',
+            'wamid-customer-appointment-cancel',
+        ));
+
+        $this->assertStringContainsString('confirmed appointment has been cancelled', strtolower($reply));
+        $this->assertDatabaseHas('conversation_booking_sessions', ['id' => $session->id, 'state' => 'cancelled']);
+    }
+
+    private function createConfirmedConversationAppointment(Conversation $conversation, string $serviceId): array
+    {
+        return TenantContext::runForTenant($conversation->tenant_id, function () use ($conversation, $serviceId): array {
+            $staff = Staff::query()->create(['name' => 'Booking Team Member', 'active' => true]);
+            $start = CarbonImmutable::now('Asia/Karachi')->addDays(5)->setTime(10, 0)->utc();
+            $appointment = Appointment::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'service_id' => $serviceId,
+                'staff_id' => $staff->id,
+                'service_name' => 'Consultation',
+                'price_amount' => '1500.00',
+                'currency' => 'PKR',
+                'duration_minutes' => 30,
+                'starts_at' => $start,
+                'ends_at' => $start->addMinutes(30),
+                'reserved_starts_at' => $start,
+                'reserved_ends_at' => $start->addMinutes(30),
+                'status' => 'confirmed',
+                'source' => 'whatsapp',
+                'idempotency_key' => 'whatsapp-customer-booking-'.str_replace('-', '', (string) $conversation->id),
+                'calendar_sync_status' => 'synced',
+                'external_event_id' => 'google-event-'.str_replace('-', '', (string) $conversation->id),
+            ]);
+            $session = ConversationBookingSession::query()->create([
+                'conversation_id' => $conversation->id,
+                'state' => 'hold_created',
+                'service_id' => $serviceId,
+                'staff_id' => $staff->id,
+                'appointment_id' => $appointment->id,
+                'expires_at' => now()->addDay(),
+            ]);
+
+            return [$appointment, $session, $staff];
+        });
+    }
+
+
 }

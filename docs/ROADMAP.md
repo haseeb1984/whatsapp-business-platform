@@ -818,3 +818,13 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Expand return/refund detection for common Roman Urdu and Urdu wrong-item, damaged-item, missing-parcel, return and money-back phrasing; no payment/refund is initiated automatically.
 - [x] Add regression tests proving both language paths trigger human handover without changing order status or totals.
 - [x] Full CI run #2919 passed on exact code head `6d741adc2d514a7a5ae2f47152898591c17957d1`: SQLite 598 passed / 5 skipped (3,692 assertions); PostgreSQL 16 602 passed / 1 skipped (3,725 assertions); migration rollback/replay on both engines, frontend dependency audit/build, route chunks, Hostinger package/security checks and Composer audit all passed.
+
+
+## WhatsApp customer appointment self-service — 2026-12-18
+
+- [x] Allow a customer with a confirmed appointment to request a new date through the existing WhatsApp booking conversation; show only available slots with the originally assigned staff member.
+- [x] Reuse the existing idempotent Calendar reschedule service; retain the previous confirmed time until the provider update is verified, and report ambiguous outcomes without claiming success.
+- [x] Allow explicit customer cancellation of a confirmed appointment through the guarded Calendar deletion orchestrator; only mark cancelled after provider deletion succeeds.
+- [x] Preserve booking-session state and tenant/customer ownership checks; prevent restarting or making another change while a Calendar operation remains unresolved.
+- [x] Add conversation-level regression tests for customer rescheduling and cancellation; underlying Calendar orchestration and retry behavior remain covered by their dedicated suites.
+- [ ] Verify consolidated SQLite/PostgreSQL CI, migration rollback/replay and all frontend/dependency gates.
