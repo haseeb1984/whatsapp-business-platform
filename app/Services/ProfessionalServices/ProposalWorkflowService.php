@@ -132,7 +132,7 @@ class ProposalWorkflowService
     {
         return DB::transaction(function () use ($proposal, $outcomeUnknown): ProfessionalServiceProposal {
             $locked = $this->lockProposal($proposal);
-            if ($locked->status !== 'queued') {
+            if (! in_array($locked->status, ['queued', 'delivery_unknown'], true)) {
                 return $locked;
             }
             $expired = $locked->valid_until !== null && $locked->valid_until->isPast();
