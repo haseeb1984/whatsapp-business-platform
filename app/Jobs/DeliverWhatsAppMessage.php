@@ -175,11 +175,16 @@ class DeliverWhatsAppMessage implements ShouldQueue
                         }
                     }
                 } elseif ($message->message_type === 'template') {
-                    if ($conversation->automation_state !== 'AUTO_ACTIVE') {
+                    $actor = $metadata['actor'] ?? 'automation';
+                    if ($actor !== 'staff' && $conversation->automation_state !== 'AUTO_ACTIVE') {
                         $this->failBeforeSend($message, 'conversation_under_human_control');
                         if ($reminder) {
                             $reminder->forceFill(['status' => 'blocked_handover', 'last_error' => 'conversation_under_human_control'])->save();
                         }
+                        return null;
+                    }
+                    if ($actor === 'staff' && ! in_array($conversation->automation_state, ['HUMAN_ACTIVE', 'WAITING_FOR_STAFF'], true)) {
+                        $this->failBeforeSend($message, 'staff_template_no_longer_eligible');
                         return null;
                     }
                 } else {
