@@ -6,6 +6,8 @@ use App\Enums\MessageActor;
 use App\Models\AuditEvent;
 use App\Models\ProfessionalServiceLead;
 use App\Models\ProfessionalServiceProposal;
+use App\Models\WhatsAppTemplate;
+use App\Models\Message;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Support\Tenancy\TenantContext;
@@ -275,7 +277,7 @@ class ProfessionalServiceLeadController extends Controller
                 'Please reply with “I accept this proposal” or “I decline this proposal”. Our team will record your decision.',
             ]));
 
-            $latestInbound = \\App\\Models\\Message::query()
+            $latestInbound = \App\Models\Message::query()
                 ->where('conversation_id', $conversation->id)
                 ->where('direction', 'inbound')
                 ->orderByDesc('sent_at')
