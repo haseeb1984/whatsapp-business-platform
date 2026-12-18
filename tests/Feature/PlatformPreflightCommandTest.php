@@ -85,7 +85,9 @@ class PlatformPreflightCommandTest extends TestCase
 
     private function prepareMigrationReadinessDatabase(): void
     {
-        config(['database.connections.pgsql' => config('database.connections.sqlite')]);
+        $sqliteConnection = config('database.connections.sqlite');
+        $sqliteConnection['database'] = ':memory:';
+        config(['database.connections.pgsql' => $sqliteConnection]);
         DB::purge('pgsql');
 
         Schema::connection('pgsql')->create('migrations', function ($table): void {
