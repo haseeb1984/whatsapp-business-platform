@@ -764,6 +764,54 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $product->id, 'tenant_id' => $tenant->id, 'stock_quantity' => 10]);
     }
 
+    public function test_variant_inventory_tracking_change_after_cart_selection_prevents_order_confirmation(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('commerce-product-variant-stale-inventory-mode');
+        $variantId = (string) \Illuminate\Support\Str::uuid();
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'variants' => [[
+                'id' => $variantId,
+                'name' => 'Medium',
+                'price_amount' => '1100.00',
+                'active' => true,
+                'track_inventory' => true,
+                'stock_quantity' => 5,
+            ]],
+        ])->save());
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            $handler = app(CommerceConversationHandler::class);
+            $handler->handle($conversation, 'order', 'wamid-stale-variant-stock-mode-start');
+            $handler->handle($conversation, '1', 'wamid-stale-variant-stock-mode-product');
+            $handler->handle($conversation, '1', 'wamid-stale-variant-stock-mode-choice');
+            $handler->handle($conversation, '2', 'wamid-stale-variant-stock-mode-quantity');
+            $handler->handle($conversation, 'DONE', 'wamid-stale-variant-stock-mode-done');
+            $handler->handle($conversation, 'House 12, Karachi', 'wamid-stale-variant-stock-mode-address');
+        });
+
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'variants' => [[
+                'id' => $variantId,
+                'name' => 'Medium',
+                'price_amount' => '1100.00',
+                'active' => true,
+                'track_inventory' => false,
+                'stock_quantity' => 5,
+            ]],
+        ])->save());
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'YES', 'wamid-stale-variant-stock-mode-confirm'));
+
+        $this->assertStringContainsString('selected product option', strtolower($reply));
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'tenant_id' => $tenant->id,
+            'stock_quantity' => 10,
+        ]);
+    }
+
     public function test_restaurant_table_reservation_request_is_handed_to_staff_without_false_confirmation(): void
     {
         [$tenant, $conversation] = $this->retailConversation('restaurant-table-request', 'restaurant');
