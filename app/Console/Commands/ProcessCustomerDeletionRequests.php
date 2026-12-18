@@ -206,6 +206,11 @@ class ProcessCustomerDeletionRequests extends Command
                             ->whereIn('appointment_id', clone $appointmentIds)
                             ->whereIn('status', ['pending', 'queued', 'processing'])
                             ->update(['status' => 'cancelled', 'queued_at' => null, 'last_error' => 'customer_deleted', 'updated_at' => now()]);
+                        DB::table('appointment_reschedules')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('appointment_id', clone $appointmentIds)
+                            ->whereIn('status', ['pending', 'unknown'])
+                            ->update(['status' => 'cancelled', 'last_error' => 'customer_deleted', 'updated_at' => now()]);
                         DB::table('appointment_events')
                             ->where('tenant_id', $request->tenant_id)
                             ->whereIn('appointment_id', clone $appointmentIds)
