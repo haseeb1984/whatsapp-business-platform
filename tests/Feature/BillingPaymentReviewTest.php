@@ -97,9 +97,9 @@ class BillingPaymentReviewTest extends TestCase
             'name' => 'Billing Platform Admin',
             'email' => 'billing-admin@example.test',
             'password' => 'StrongPassword123',
-            'email_verified_at' => now(),
         ]);
         $admin->forceFill([
+            'email_verified_at' => now(),
             'platform_mfa_secret' => app(\App\Support\Security\Totp::class)->generateSecret(),
             'platform_mfa_enabled_at' => now(),
         ])->save();
