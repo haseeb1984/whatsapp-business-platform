@@ -147,6 +147,9 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 - The package layout is intentionally `public_html/` as the document root, with root `.htaccess` internally routing requests to `public/`. The application root, `vendor/`, `storage/`, and placeholder-only `.env` remain in `public_html/`; rewrite protection and private-file checks are mandatory.
 - The Hostinger environment sample uses the direct Neon endpoint because project metadata showed pooling disabled. It requires PDO_PGSQL linked against libpq 14+ for Neon TLS SNI. This repository-side configuration does not prove the actual Hostinger PHP client or Neon connection.
 - CI does not prove live Hostinger PHP/PDO behavior, Neon connectivity/migrations, cron execution, Meta webhook/send acceptance, Google OAuth/Calendar, tenant SMTP, backup/restore, real browser accessibility/performance, or production-like load/abuse behavior. These remain separate post-deployment acceptance gates.
+
+- Latest code-side evidence (2026-12-18): PR #70 head `4ea65a6dc5be82afc8874160c287de0f7fe0e048`; matching CI [run #2951](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/50292089961) succeeded. SQLite suite: 614 passed, 1 skipped, 3,784 assertions. PostgreSQL 16 suite: 610 passed, 5 skipped, 3,751 assertions. Added automated coverage for manual subscription renewal invoice creation/idempotency, cancellation at period end, overdue invoice reconciliation, and the daily renewal scheduler. This is code/CI evidence only; it does not change any unchecked live-environment gate above.
+
 - Dashboard threshold evaluation and email notification dispatch are implemented; external on-call paging/escalation and automatic remediation are not claimed as complete.
 - No production deployment, production database mutation, provider traffic, paid service activation, or PR merge is authorized by this checklist.
 
