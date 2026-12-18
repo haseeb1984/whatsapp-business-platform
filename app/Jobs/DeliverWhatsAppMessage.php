@@ -157,7 +157,10 @@ class DeliverWhatsAppMessage implements ShouldQueue
                         ->orderByDesc('created_at')
                         ->first();
 
-                    if (! $lastInbound?->sent_at || $lastInbound->sent_at->lt(now()->subHours(24))) {
+                    // Older inbound records may predate provider sent_at persistence.
+                    // Match the outbox service's created_at fallback when enforcing the window.
+                    $lastInboundAt = $lastInbound?->sent_at ?? $lastInbound?->created_at;
+                    if (! $lastInboundAt || $lastInboundAt->lt(now()->subHours(24))) {
                         $this->failBeforeSend($message, 'customer_service_window_closed');
                         return null;
                     }
