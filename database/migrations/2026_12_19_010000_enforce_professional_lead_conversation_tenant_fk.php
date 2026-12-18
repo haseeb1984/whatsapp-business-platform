@@ -8,8 +8,8 @@ return new class extends Migration {
     public function up(): void
     {
         Schema::table('professional_service_leads', function (Blueprint $table): void {
-            $table->dropForeign('professional_service_leads_conversation_id_foreign');
-            $table->foreign(['tenant_id', 'conversation_id'], 'professional_leads_tenant_conversation_fk')
+            $table->dropForeign(['conversation_id']);
+            $table->foreign(['tenant_id', 'conversation_id'])
                 ->references(['tenant_id', 'id'])
                 ->on('conversations');
         });
@@ -18,7 +18,7 @@ return new class extends Migration {
     public function down(): void
     {
         Schema::table('professional_service_leads', function (Blueprint $table): void {
-            $table->dropForeign('professional_leads_tenant_conversation_fk');
+            $table->dropForeign(['tenant_id', 'conversation_id']);
             $table->foreign('conversation_id')
                 ->references('id')
                 ->on('conversations')
