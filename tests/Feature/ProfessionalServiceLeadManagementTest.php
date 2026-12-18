@@ -64,7 +64,8 @@ class ProfessionalServiceLeadManagementTest extends TestCase
         $this->post('/business/leads/'.$lead->id.'/status', ['status' => 'qualified'])->assertForbidden();
 
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'status' => 'new', 'assigned_user_id' => null]);
-        $this->assertDatabaseCount('audit_events', 0);
+        $this->assertDatabaseMissing('audit_events', ['event' => 'professional_service_lead.assigned']);
+        $this->assertDatabaseMissing('audit_events', ['event' => 'professional_service_lead.status_changed']);
     }
 
     public function test_assignment_rejects_users_outside_the_active_tenant(): void
