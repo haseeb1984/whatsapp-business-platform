@@ -142,6 +142,12 @@ class ProcessCustomerDeletionRequests extends Command
                         DB::table('messages')
                             ->where('tenant_id', $request->tenant_id)
                             ->whereIn('conversation_id', clone $conversationIds)
+                            ->where('direction', 'outbound')
+                            ->where('delivery_status', 'pending')
+                            ->update(['delivery_status' => 'failed', 'updated_at' => now()]);
+                        DB::table('messages')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('conversation_id', clone $conversationIds)
                             ->update(['body' => null, 'metadata' => null, 'updated_at' => now()]);
 
                         DB::table('conversation_notes')
@@ -178,6 +184,53 @@ class ProcessCustomerDeletionRequests extends Command
                                 'party_size' => null,
                                 'local_date' => null,
                                 'local_time' => null,
+                                'updated_at' => now(),
+                            ]);
+                        DB::table('conversation_booking_sessions')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('conversation_id', clone $conversationIds)
+                            ->update([
+                                'state' => 'expired',
+                                'service_id' => null,
+                                'staff_id' => null,
+                                'local_date' => null,
+                                'offered_services' => null,
+                                'offered_staff' => null,
+                                'offered_slots' => null,
+                                'appointment_id' => null,
+                                'expires_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        DB::table('appointment_reminders')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('appointment_id', clone $appointmentIds)
+                            ->whereIn('status', ['pending', 'queued', 'processing'])
+                            ->update(['status' => 'cancelled', 'queued_at' => null, 'last_error' => 'customer_deleted', 'updated_at' => now()]);
+                        DB::table('appointment_events')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('appointment_id', clone $appointmentIds)
+                            ->update(['metadata' => Crypt::encryptString('[]'), 'updated_at' => now()]);
+                        DB::table('order_status_notifications')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('order_id', clone $orderIds)
+                            ->whereIn('status', ['pending', 'processing', 'queued', 'template_required', 'needs_staff_action'])
+                            ->update(['status' => 'not_applicable', 'failure_reason' => 'customer_deleted', 'updated_at' => now()]);
+                        DB::table('restaurant_reservation_notifications')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('restaurant_reservation_id', clone $reservationIds)
+                            ->whereIn('status', ['pending', 'processing', 'queued', 'template_required', 'needs_staff_action'])
+                            ->update(['status' => 'not_applicable', 'message_id' => null, 'failure_reason' => 'customer_deleted', 'updated_at' => now()]);
+                        DB::table('conversations')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('id', clone $conversationIds)
+                            ->update([
+                                'status' => 'closed',
+                                'automation_state' => 'WAITING_FOR_STAFF',
+                                'assigned_user_id' => null,
+                                'handover_requested_at' => null,
+                                'handover_reason' => null,
+                                'last_message_at' => null,
+                                'labels' => null,
                                 'updated_at' => now(),
                             ]);
 
