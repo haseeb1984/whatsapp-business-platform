@@ -21,7 +21,7 @@ class GroqModelResolver
         'meta-models/muse-spark-open',
     ];
 
-    public function resolve(string $apiKey): string
+    public function resolve(string $apiKey, ?array $availableModels = null): string
     {
         $configured = trim((string) config('services.groq.model'));
         if ($configured !== '') {
@@ -35,6 +35,13 @@ class GroqModelResolver
 
         $tenantId = app(TenantContext::class)->id();
         $cacheKey = 'groq:auto_model:'.$tenantId.':'.hash('sha256', $apiKey);
+
+        if ($availableModels !== null) {
+            $selected = $this->selectFromAvailableModels($availableModels);
+            Cache::put($cacheKey, $selected, now()->addMinutes(30));
+
+            return $selected;
+        }
 
         return Cache::remember($cacheKey, now()->addMinutes(30), function () use ($apiKey, $baseUrl): string {
             try {
@@ -68,29 +75,34 @@ class GroqModelResolver
                 throw new AiProviderException('Groq returned an invalid model list.', false);
             }
 
-            $available = [];
-            foreach ($models as $model) {
-                if (! is_array($model)
-                    || ! is_string($model['id'] ?? null)
-                    || ($model['active'] ?? true) !== true) {
-                    continue;
-                }
-
-                $available[$model['id']] = true;
-            }
-
-            foreach (self::PREFERRED_MODELS as $preferred) {
-                if (isset($available[$preferred])) {
-                    return $preferred;
-                }
-            }
-
-            Log::warning('Groq account has no supported automatic chat model.', [
-                'provider' => 'groq',
-                'available_model_count' => count($available),
-            ]);
-
-            throw new AiProviderException('No supported chat model is available for this Groq account.', false);
+            return $this->selectFromAvailableModels($models);
         });
+    }
+
+    private function selectFromAvailableModels(array $models): string
+    {
+        $available = [];
+        foreach ($models as $model) {
+            if (! is_array($model)
+                || ! is_string($model['id'] ?? null)
+                || ($model['active'] ?? true) !== true) {
+                continue;
+            }
+
+            $available[$model['id']] = true;
+        }
+
+        foreach (self::PREFERRED_MODELS as $preferred) {
+            if (isset($available[$preferred])) {
+                return $preferred;
+            }
+        }
+
+        Log::warning('Groq account has no supported automatic chat model.', [
+            'provider' => 'groq',
+            'available_model_count' => count($available),
+        ]);
+
+        throw new AiProviderException('No supported chat model is available for this Groq account.', false);
     }
 }
