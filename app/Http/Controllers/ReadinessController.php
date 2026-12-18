@@ -18,6 +18,20 @@ class ReadinessController extends Controller
             $databaseReady = false;
         }
 
+        $migrationsReady = false;
+        if ($databaseReady) {
+            try {
+                $migrationTable = (string) config('database.migrations.table', 'migrations');
+                if ($migrationTable !== '' && Schema::hasTable($migrationTable)) {
+                    $appliedMigrations = DB::table($migrationTable)->pluck('migration')->all();
+                    $availableMigrations = array_keys(app('migrator')->getMigrationFiles([database_path('migrations')]));
+                    $migrationsReady = array_diff($availableMigrations, $appliedMigrations) === [];
+                }
+            } catch (Throwable) {
+                $migrationsReady = false;
+            }
+        }
+
         $queueReady = false;
         if ($databaseReady) {
             try {
@@ -33,12 +47,13 @@ class ReadinessController extends Controller
             }
         }
 
-        $ready = $databaseReady && $queueReady;
+        $ready = $databaseReady && $migrationsReady && $queueReady;
 
         return response()->json([
             'status' => $ready ? 'ready' : 'degraded',
             'checks' => [
                 'database' => $databaseReady,
+                'migrations' => $migrationsReady,
                 'queue_storage' => $queueReady,
             ],
         ], $ready ? 200 : 503);

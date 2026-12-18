@@ -10,6 +10,7 @@ use App\Models\Staff;
 use App\Models\StaffService;
 use App\Models\StaffWorkingHour;
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -224,6 +225,70 @@ class AppointmentControllerTest extends TestCase
         ]);
     }
 
+    public function test_monthly_appointment_quota_reserves_capacity_for_active_holds(): void
+    {
+        [$user, $tenant, $service, $staff, $customer] = $this->workspace('appointment-quota@example.test', 'business_admin');
+        TenantSubscription::query()->where('tenant_id', $tenant->id)->latest('created_at')->firstOrFail()
+            ->forceFill(['plan_snapshot' => [
+                'name' => 'Limited Plan',
+                'limits' => ['appointments_per_month' => 1],
+            ]])->save();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->postJson('/business/appointments/holds', [
+            'customer_id' => $customer->id,
+            'service_id' => $service->id,
+            'staff_id' => $staff->id,
+            'starts_at' => '2026-11-23T04:00:00+00:00',
+            'idempotency_key' => 'appointment-quota-first',
+            'source' => 'dashboard',
+        ])->assertStatus(202);
+
+        $this->postJson('/business/appointments/holds', [
+            'customer_id' => $customer->id,
+            'service_id' => $service->id,
+            'staff_id' => $staff->id,
+            'starts_at' => '2026-11-23T06:00:00+00:00',
+            'idempotency_key' => 'appointment-quota-second',
+            'source' => 'dashboard',
+        ])->assertUnprocessable()->assertJsonValidationErrors('appointment');
+
+        $this->assertDatabaseCount('appointments', 1);
+    }
+
+    public function test_internal_junction_workspace_can_create_an_appointment_hold_through_the_ordinary_business_workflow(): void
+    {
+        [$user, $tenant, $service, $staff, $customer] = $this->workspace('junction-internal-appointment@example.test', 'business_admin');
+        $tenant->forceFill([
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+            'name' => 'Junction Systems',
+        ])->save();
+
+        $response = $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->postJson('/business/appointments/holds', [
+                'customer_id' => $customer->id,
+                'service_id' => $service->id,
+                'staff_id' => $staff->id,
+                'starts_at' => '2026-11-23T04:00:00+00:00',
+                'idempotency_key' => 'junction-internal-appointment-hold-1',
+                'source' => 'dashboard',
+            ])->assertStatus(202)
+            ->assertJsonPath('appointment.status', 'pending_hold');
+
+        $appointmentId = $response->json('appointment.id');
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointmentId,
+            'tenant_id' => $tenant->id,
+            'customer_id' => $customer->id,
+            'service_id' => $service->id,
+            'staff_id' => $staff->id,
+            'status' => 'pending_hold',
+        ]);
+    }
+
     private function workspace(string $email, string $role): array
     {
         $user = User::query()->create([
@@ -238,6 +303,7 @@ class AppointmentControllerTest extends TestCase
             'timezone' => 'Asia/Karachi',
         ]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         [$service, $staff, $customer] = TenantContext::runForTenant($tenant->id, function (): array {
             $service = Service::query()->create([

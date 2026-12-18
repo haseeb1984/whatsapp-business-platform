@@ -16,7 +16,7 @@ class WorkspaceController extends Controller
             ->wherePivot('status', 'active')
             ->where('tenants.status', 'active')
             ->orderBy('tenants.name')
-            ->get(['tenants.id', 'tenants.name', 'tenants.slug', 'tenants.timezone']);
+            ->get(['tenants.id', 'tenants.name', 'tenants.slug', 'tenants.timezone', 'tenants.is_internal']);
 
         return Inertia::render('Workspaces/Index', [
             'workspaces' => $workspaces,

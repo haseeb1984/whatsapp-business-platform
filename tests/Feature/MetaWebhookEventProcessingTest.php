@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\ProfessionalServiceLead;
+use App\Models\ProfessionalServiceProposal;
 use App\Jobs\ProcessBookingConversationReply;
 use App\Jobs\ProcessMetaWebhookEvent;
 use App\Models\Conversation;
@@ -257,6 +259,67 @@ class MetaWebhookEventProcessingTest extends TestCase
         }
 
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'delivery_status' => 'failed']);
+    }
+
+    public function test_proposal_delivery_status_callback_is_recorded_in_tenant_audit_history(): void
+    {
+        $tenant = $this->tenant('processor-proposal-delivery-audit');
+        $message = TenantContext::runForTenant($tenant->id, function () {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001112233']);
+            $conversation = Conversation::query()->create(['customer_id' => $customer->id]);
+            $lead = ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Website project',
+                'status' => 'proposal_pending',
+            ]);
+            $proposal = ProfessionalServiceProposal::query()->create([
+                'lead_id' => $lead->id,
+                'revision' => 1,
+                'title' => 'Website proposal',
+                'scope_summary' => 'Build a website',
+                'line_items' => [['description' => 'Development', 'quantity' => 1, 'unit_amount' => '100.00']],
+                'subtotal_amount' => '100.00',
+                'tax_amount' => '0.00',
+                'total_amount' => '100.00',
+                'currency' => 'USD',
+                'status' => 'sent',
+                'sent_at' => now(),
+            ]);
+
+            return Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Proposal',
+                'provider_message_id' => 'wamid.proposal-delivery-audit',
+                'delivery_status' => 'sent',
+                'metadata' => ['professional_service_proposal_id' => $proposal->id],
+            ]);
+        });
+
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'proposal-delivery-audit'),
+            'event_type' => 'message.status',
+            'payload' => ['id' => 'wamid.proposal-delivery-audit', 'status' => 'delivered'],
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]);
+
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $this->assertDatabaseHas('messages', ['id' => $message->id, 'delivery_status' => 'delivered']);
+        $audit = \App\Models\AuditEvent::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('event', 'professional_service_proposal.delivery_status_changed')
+            ->first();
+        $this->assertNotNull($audit);
+        $this->assertSame('delivered', $audit->metadata['delivery_status']);
+        $this->assertSame('wamid.proposal-delivery-audit', $audit->metadata['provider_message_id']);
+        $this->assertSame('processed', $event->fresh()->status);
     }
 
     public function test_late_failed_queue_callback_does_not_overwrite_a_processed_event(): void

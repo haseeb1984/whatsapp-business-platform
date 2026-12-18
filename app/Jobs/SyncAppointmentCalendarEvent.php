@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Appointment;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
@@ -43,6 +44,10 @@ class SyncAppointmentCalendarEvent implements ShouldQueue, ShouldBeUnique
     public function handle(AppointmentCalendarOrchestrator $calendar): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($calendar): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                return;
+            }
+
             try {
                 $calendar->confirm($this->appointmentId);
             } catch (ValidationException $exception) {

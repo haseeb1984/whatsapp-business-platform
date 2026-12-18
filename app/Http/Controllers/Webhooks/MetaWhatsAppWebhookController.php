@@ -83,17 +83,31 @@ class MetaWhatsAppWebhookController extends Controller
                     $value = $change['value'];
                     $phoneNumberId = data_get($value, 'metadata.phone_number_id');
                     $phoneNumberId = is_string($phoneNumberId) ? $phoneNumberId : null;
-
-                    $tenantId = $phoneNumberId
-                        ? DB::table('whatsapp_connections')
-                            ->join('tenants', 'tenants.id', '=', 'whatsapp_connections.tenant_id')
-                            ->where('whatsapp_connections.phone_number_id', $phoneNumberId)
-                            ->where('whatsapp_connections.status', 'active')
-                            ->where('tenants.status', 'active')
-                            ->value('whatsapp_connections.tenant_id')
-                        : null;
-
+                    $wabaId = is_string($entry['id'] ?? null) ? $entry['id'] : null;
                     $field = is_string($change['field'] ?? null) ? $change['field'] : 'unknown';
+
+                    $tenantQuery = DB::table('whatsapp_connections')
+                        ->join('tenants', 'tenants.id', '=', 'whatsapp_connections.tenant_id')
+                        ->where('tenants.status', 'active');
+
+                    if ($phoneNumberId !== null) {
+                        $tenantId = $tenantQuery
+                            ->where('whatsapp_connections.status', 'active')
+                            ->where('whatsapp_connections.phone_number_id', $phoneNumberId)
+                            ->value('whatsapp_connections.tenant_id');
+                    } elseif ($field === 'account_update' && $wabaId !== null) {
+                        // Account-level events must still resolve after a previous event
+                        // disabled the connection, so REINSTATE/reconnect notices remain auditable.
+                        $tenantIds = $tenantQuery
+                            ->where('whatsapp_connections.waba_id', $wabaId)
+                            ->distinct()
+                            ->pluck('whatsapp_connections.tenant_id');
+                        // A WABA shared across workspaces is ambiguous; quarantine it
+                        // rather than risking cross-tenant event delivery.
+                        $tenantId = $tenantIds->count() === 1 ? $tenantIds->first() : null;
+                    } else {
+                        $tenantId = null;
+                    }
                     $items = [];
 
                     $contactName = data_get($value, 'contacts.0.profile.name');
@@ -132,6 +146,7 @@ class MetaWhatsAppWebhookController extends Controller
                             'provider' => 'meta_whatsapp',
                             'provider_event_key' => $eventKey,
                             'phone_number_id' => $phoneNumberId,
+                            'waba_id' => $wabaId,
                             'event_type' => $item['type'],
                             'payload' => Crypt::encryptString(json_encode($item['payload'], JSON_THROW_ON_ERROR)),
                             'status' => $tenantId ? 'pending' : 'unmatched',

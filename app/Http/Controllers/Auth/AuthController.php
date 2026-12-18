@@ -4,6 +4,12 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Models\SubscriptionPlan;
+use App\Models\TenantSubscription;
+use App\Models\AuditEvent;
+use App\Models\AssistedOnboardingRequest;
+use App\Models\BillingInvoice;
+use App\Models\OnboardingPackage;
 use App\Models\User;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\RedirectResponse;
@@ -12,6 +18,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -19,7 +26,25 @@ use Inertia\Response;
 class AuthController extends Controller
 {
     public function showLogin(): Response { return Inertia::render('Auth/Login'); }
-    public function showRegister(): Response { return Inertia::render('Auth/Register'); }
+    public function showRegister(Request $request): Response
+    {
+        $subscriptionPlans = SubscriptionPlan::query()
+            ->where('is_active', true)
+            ->where('is_public', true)
+            ->orderBy('sort_order')
+            ->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'is_contact_sales']);
+
+        $requestedPlanId = $request->query('plan');
+        $selectedPlanId = is_string($requestedPlanId) && Str::isUuid($requestedPlanId)
+            ? $subscriptionPlans->first(fn (SubscriptionPlan $plan): bool => $plan->id === $requestedPlanId && ! $plan->is_contact_sales)?->id
+            : null;
+
+        return Inertia::render('Auth/Register', [
+            'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'price', 'currency']),
+            'subscriptionPlans' => $subscriptionPlans,
+            'selectedPlanId' => $selectedPlanId,
+        ]);
+    }
     public function showForgotPassword(): Response { return Inertia::render('Auth/ForgotPassword', ['status' => session('status')]); }
     public function showResetPassword(Request $request): Response
     {
@@ -72,6 +97,19 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+
+        $email = mb_strtolower((string) $request->user()->email);
+        if (in_array($email, config('platform.admin_emails', []), true)) {
+            $request->session()->forget('current_tenant_id');
+            if (! $request->user()->hasVerifiedEmail()) {
+                return redirect()->route('verification.notice');
+            }
+
+            return $request->user()->platform_mfa_enabled_at
+                ? redirect()->route('platform.mfa.challenge')
+                : redirect()->route('platform.mfa.setup');
+        }
+
         $memberships = $request->user()->tenants()->wherePivot('status', 'active')->where('tenants.status', 'active')->get();
 
         if ($memberships->count() === 1) {
@@ -89,11 +127,23 @@ class AuthController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'business_name' => ['required', 'string', 'max:160'],
+            'business_type' => ['required', Rule::in(['retail', 'salon_beauty', 'restaurant', 'professional_services'])],
             'timezone' => ['required', 'timezone'],
+            'onboarding_package_id' => ['nullable', 'uuid', Rule::exists('onboarding_packages', 'id')->where('is_active', true)],
+            'subscription_plan_id' => ['nullable', 'uuid', Rule::exists('subscription_plans', 'id')->where('is_active', true)->where('is_public', true)],
+            'billing_cycle' => ['required_with:subscription_plan_id', 'nullable', Rule::in(['monthly', 'yearly'])],
             'password' => ['required', 'confirmed', PasswordRule::min(12)->mixedCase()->numbers()],
         ]);
 
-        [$user, $tenant] = DB::transaction(function () use ($validated): array {
+        if (! empty($validated['onboarding_package_id'])) {
+            $contact = $request->validate([
+                'phone' => ['required', 'string', 'max:40'],
+                'consent_to_contact' => ['accepted'],
+            ]);
+            $validated['phone'] = $contact['phone'];
+        }
+
+        [$user, $tenant] = DB::transaction(function () use ($validated, $request): array {
             $user = User::query()->create([
                 'name' => $validated['name'],
                 'email' => $validated['email'],
@@ -109,12 +159,136 @@ class AuthController extends Controller
 
             $tenant = Tenant::query()->create([
                 'name' => $validated['business_name'],
+                'business_type' => $validated['business_type'],
                 'slug' => $slug,
                 'timezone' => $validated['timezone'],
                 'status' => 'active',
             ]);
 
             $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+
+            $lineItems = [];
+            $invoiceCurrency = null;
+            $subscription = null;
+            $onboardingRequest = null;
+            $package = null;
+
+            if (! empty($validated['subscription_plan_id'])) {
+                $plan = SubscriptionPlan::query()
+                    ->whereKey($validated['subscription_plan_id'])
+                    ->where('is_active', true)
+                    ->where('is_public', true)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                abort_if($plan->is_contact_sales, 422, 'This plan requires contacting sales.');
+                $cycle = $validated['billing_cycle'];
+                $price = $cycle === 'yearly' ? $plan->yearly_price : $plan->monthly_price;
+                abort_if($price === null, 422, 'The selected plan is not available for this billing cycle.');
+
+                $invoiceCurrency = strtoupper($plan->currency);
+                $subscription = TenantSubscription::query()->create([
+                    'tenant_id' => $tenant->id,
+                    'subscription_plan_id' => $plan->id,
+                    'billing_cycle' => $cycle,
+                    'status' => 'pending',
+                    'currency' => $invoiceCurrency,
+                    'unit_price' => $price,
+                    'plan_snapshot' => ['name' => $plan->name, 'features' => $plan->features, 'limits' => $plan->limits],
+                ]);
+                $lineItems[] = [
+                    'type' => 'subscription',
+                    'plan_id' => $plan->id,
+                    'plan_name_snapshot' => $plan->name,
+                    'description' => $plan->name.' subscription ('.$cycle.')',
+                    'billing_cycle' => $cycle,
+                    'quantity' => 1,
+                    'unit_price' => (float) $price,
+                    'total' => (float) $price,
+                ];
+            }
+
+            if (! empty($validated['onboarding_package_id'])) {
+                $package = OnboardingPackage::query()->whereKey($validated['onboarding_package_id'])->where('is_active', true)->lockForUpdate()->firstOrFail();
+                $packageCurrency = strtoupper($package->currency);
+                abort_if($invoiceCurrency !== null && $invoiceCurrency !== $packageCurrency, 422, 'The subscription and onboarding package must use the same currency. Please choose a matching package.');
+                $invoiceCurrency ??= $packageCurrency;
+
+                $onboardingRequest = AssistedOnboardingRequest::query()->create([
+                    'tenant_id' => $tenant->id,
+                    'onboarding_package_id' => $package->id,
+                    'package_name_snapshot' => $package->name,
+                    'setup_fee_snapshot' => $package->price,
+                    'currency_snapshot' => $packageCurrency,
+                    'contact_name' => $user->name,
+                    'business_name' => $tenant->name,
+                    'email' => $user->email,
+                    'phone' => $validated['phone'],
+                    'business_type' => $tenant->business_type,
+                    'requirements' => 'Created during workspace registration. Customer requested assisted onboarding.',
+                    'consent_to_contact' => true,
+                    'status' => 'requested',
+                    'payment_status' => 'pending',
+                ]);
+                $price = (float) $package->price;
+                $lineItems[] = [
+                    'type' => 'onboarding',
+                    'package_id' => $package->id,
+                    'onboarding_request_id' => $onboardingRequest->id,
+                    'package_name_snapshot' => $package->name,
+                    'description' => $package->name.' · Assisted onboarding (one-time)',
+                    'quantity' => 1,
+                    'unit_price' => $price,
+                    'total' => $price,
+                ];
+            }
+
+            if (count($lineItems) > 0) {
+                $subtotal = array_sum(array_column($lineItems, 'total'));
+                $invoice = BillingInvoice::query()->create([
+                    'tenant_id' => $tenant->id,
+                    'tenant_subscription_id' => $subscription?->id,
+                    'invoice_number' => 'JWA-'.now()->format('Ym').'-'.Str::upper(Str::random(6)),
+                    'status' => 'unpaid',
+                    'currency' => $invoiceCurrency,
+                    'subtotal' => $subtotal,
+                    'discount_total' => 0,
+                    'total' => $subtotal,
+                    'line_items' => $lineItems,
+                    'issued_at' => today(),
+                    'due_at' => today()->addDays(7),
+                    'notes' => $subscription && $onboardingRequest
+                        ? 'Initial subscription plus optional one-time assisted onboarding. The onboarding fee will not recur on subscription renewal.'
+                        : ($subscription ? 'Initial subscription invoice. Access activates after manual payment verification.' : 'One-time assisted onboarding selected during registration. Separate from subscription billing.'),
+                ]);
+
+                if ($onboardingRequest) {
+                    AuditEvent::query()->create([
+                        'tenant_id' => $tenant->id,
+                        'actor_user_id' => $user->id,
+                        'event' => 'tenant.assisted_onboarding.invoice_created',
+                        'subject_type' => 'billing_invoice',
+                        'subject_id' => $invoice->id,
+                        'ip_address' => $request->ip(),
+                        'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                        'metadata' => ['package_id' => $package->id, 'onboarding_request_id' => $onboardingRequest->id, 'package_name' => $package->name, 'amount' => (float) $package->price, 'currency' => $invoiceCurrency, 'source' => 'registration'],
+                        'created_at' => now(),
+                    ]);
+                }
+
+                if ($subscription) {
+                    AuditEvent::query()->create([
+                        'tenant_id' => $tenant->id,
+                        'actor_user_id' => $user->id,
+                        'event' => 'tenant.subscription.invoice_created',
+                        'subject_type' => 'billing_invoice',
+                        'subject_id' => $invoice->id,
+                        'ip_address' => $request->ip(),
+                        'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                        'metadata' => ['subscription_id' => $subscription->id, 'plan_id' => $subscription->subscription_plan_id, 'billing_cycle' => $subscription->billing_cycle, 'amount' => (float) $invoice->total, 'currency' => $invoiceCurrency, 'includes_one_time_onboarding' => (bool) $onboardingRequest],
+                        'created_at' => now(),
+                    ]);
+                }
+            }
             return [$user, $tenant];
         });
 

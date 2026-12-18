@@ -123,6 +123,35 @@ class FaqTest extends TestCase
         $this->post('/business/faqs', [])->assertForbidden();
     }
 
+    public function test_internal_junction_workspace_can_manage_approved_faqs_through_the_ordinary_business_workflow(): void
+    {
+        [$user, $tenant] = $this->workspace('junction-internal-faq@example.test');
+        $tenant->forceFill([
+            'is_internal' => true,
+            'internal_key' => 'junction-systems',
+            'name' => 'Junction Systems',
+        ])->save();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/faqs', [
+                'question' => 'How can I contact Junction Systems?',
+                'answer' => 'Contact our team through the official support channel.',
+                'locale' => 'en',
+                'status' => 'published',
+            ])->assertRedirect();
+
+        $faq = TenantContext::runForTenant($tenant->id, fn () => Faq::query()->firstOrFail());
+
+        $this->assertSame($tenant->id, $faq->tenant_id);
+        $this->assertSame('published', $faq->status);
+        $this->assertNotNull($faq->published_at);
+        $this->assertDatabaseHas('faqs', [
+            'id' => $faq->id,
+            'tenant_id' => $tenant->id,
+            'question' => 'How can I contact Junction Systems?',
+        ]);
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create([
@@ -136,6 +165,7 @@ class FaqTest extends TestCase
             'slug' => str_replace(['@', '.'], '-', $email),
         ]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$user, $tenant];
     }

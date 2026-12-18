@@ -8,6 +8,7 @@ use App\Services\AI\GroqProvider;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -251,6 +252,10 @@ class AiUsageMeteringTest extends TestCase
 
     private function tenant(string $slug): Tenant
     {
-        return Tenant::query()->create(['name' => 'AI Usage Workspace', 'slug' => $slug]);
+        return Tenant::query()->create([
+            'name' => 'AI Usage Workspace',
+            'slug' => $slug,
+            'settings' => ['groq_api_key_encrypted' => Crypt::encryptString('test-groq-secret')],
+        ]);
     }
 }

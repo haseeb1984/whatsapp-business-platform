@@ -349,6 +349,7 @@ class AutomatedFaqReplyJobTest extends TestCase
     private function conversation(string $slug, string $state, string $body): array
     {
         $tenant = Tenant::query()->create(['name' => 'Automated FAQ Workspace', 'slug' => $slug]);
+        $this->activatePaidWorkspace($tenant);
 
         return TenantContext::runForTenant($tenant->id, function () use ($tenant, $state, $body): array {
             WhatsAppConnection::query()->create([

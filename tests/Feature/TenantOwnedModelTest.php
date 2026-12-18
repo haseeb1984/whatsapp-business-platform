@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use LogicException;
 use Tests\TestCase;
@@ -53,6 +54,68 @@ class TenantOwnedModelTest extends TestCase
 
         $this->expectException(LogicException::class);
         TenantOwnedTestRecord::query()->whereKey($recordA->id)->update(['tenant_id' => $tenantB->id]);
+    }
+
+    public function test_loaded_model_cannot_be_deleted_under_another_tenant_context(): void
+    {
+        $tenantA = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a']);
+        $tenantB = Tenant::query()->create(['name' => 'Tenant B', 'slug' => 'tenant-b']);
+
+        $this->setTenant($tenantA);
+        $recordA = TenantOwnedTestRecord::query()->create(['value' => 'A']);
+
+        $this->setTenant($tenantB);
+        try {
+            $recordA->delete();
+            $this->fail('A loaded model from another tenant must not be deletable.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('outside the active tenant context', $exception->getMessage());
+        }
+
+        $this->setTenant($tenantA);
+        $this->assertDatabaseHas('tenant_owned_test_records', ['id' => $recordA->id, 'tenant_id' => $tenantA->id]);
+    }
+
+    public function test_bulk_mutations_remain_tenant_bound_even_if_global_scopes_are_removed(): void
+    {
+        $tenantA = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a']);
+        $tenantB = Tenant::query()->create(['name' => 'Tenant B', 'slug' => 'tenant-b']);
+
+        $this->setTenant($tenantA);
+        $recordA = TenantOwnedTestRecord::query()->create(['value' => 'A']);
+        $this->setTenant($tenantB);
+        $recordB = TenantOwnedTestRecord::query()->create(['value' => 'B']);
+
+        $this->setTenant($tenantA);
+
+        $unscopedBuilder = (new TenantOwnedTestRecord)->newQueryWithoutScopes();
+        $this->assertSame(1, $unscopedBuilder->count());
+
+        try {
+            TenantOwnedTestRecord::withoutGlobalScopes()->whereKey($recordB->id)->update(['value' => 'tampered']);
+            $this->fail('Tenant-owned queries must not remove the tenant scope.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('tenant ownership scope cannot be removed', $exception->getMessage());
+        }
+
+        try {
+            TenantOwnedTestRecord::withoutGlobalScope('tenant')->whereKey($recordB->id)->delete();
+            $this->fail('Tenant-owned queries must not remove the tenant scope by name.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('tenant ownership scope cannot be removed', $exception->getMessage());
+        }
+
+        $this->assertSame('B', DB::table('tenant_owned_test_records')->where('id', $recordB->id)->value('value'));
+        $this->assertSame('A', TenantOwnedTestRecord::query()->findOrFail($recordA->id)->value);
+    }
+
+    public function test_truncate_is_blocked_for_tenant_owned_models(): void
+    {
+        $tenant = Tenant::query()->create(['name' => 'Tenant A', 'slug' => 'tenant-a']);
+        $this->setTenant($tenant);
+
+        $this->expectException(LogicException::class);
+        TenantOwnedTestRecord::query()->truncate();
     }
 
     public function test_it_assigns_the_context_tenant_and_rejects_tenant_id_tampering(): void
@@ -100,6 +163,17 @@ class TenantOwnedModelTest extends TestCase
     {
         $tenantOwnedModels = [
             \App\Models\Appointment::class,
+            \App\Models\CommerceOrderSession::class,
+            \App\Models\CommerceOrderSessionItem::class,
+            \App\Models\Order::class,
+            \App\Models\OrderItem::class,
+            \App\Models\OrderStatusNotification::class,
+            \App\Models\Product::class,
+            \App\Models\RestaurantReservation::class,
+            \App\Models\RestaurantReservationNotification::class,
+            \App\Models\RestaurantReservationSession::class,
+            \App\Models\RestaurantTable::class,
+
             \App\Models\AppointmentEvent::class,
             \App\Models\AppointmentReminder::class,
             \App\Models\AppointmentReschedule::class,
@@ -111,9 +185,14 @@ class TenantOwnedModelTest extends TestCase
             \App\Models\ConversationBookingSession::class,
             \App\Models\ConversationNote::class,
             \App\Models\Customer::class,
+            \App\Models\CustomerDeletionRequest::class,
+            \App\Models\DataRetentionHold::class,
             \App\Models\Faq::class,
             \App\Models\GoogleCalendarConnection::class,
+            \App\Models\InventoryMovement::class,
             \App\Models\Message::class,
+            \App\Models\ProfessionalServiceLead::class,
+            \App\Models\ProfessionalServiceProposal::class,
             \App\Models\Service::class,
             \App\Models\Staff::class,
             \App\Models\StaffAvailabilityException::class,
@@ -146,7 +225,7 @@ class TenantOwnedModelTest extends TestCase
         $this->assertSame(2, TenantOwnedTestRecord::query()->count());
         $this->assertSame(
             2,
-            TenantOwnedTestRecord::withoutGlobalScopes()->where('tenant_id', $tenantA->id)->count(),
+            DB::table('tenant_owned_test_records')->where('tenant_id', $tenantA->id)->count(),
         );
 
         try {

@@ -8,6 +8,7 @@ use App\Services\AI\GroundedFaqAssistant;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Crypt;
 use Tests\TestCase;
 
 class GroundedFaqAssistantTest extends TestCase
@@ -172,17 +173,72 @@ class GroundedFaqAssistantTest extends TestCase
         $this->assertNull($result->answer);
     }
 
-    private function tenant(string $slug): Tenant
+    public function test_roman_urdu_question_retrieves_matching_english_faq_after_language_stop_words_are_removed(): void
     {
-        return Tenant::query()->create(['name' => 'FAQ AI Workspace', 'slug' => $slug]);
+        Http::fake();
+        $tenant = $this->tenant('faq-ai-roman-urdu');
+        $faq = $this->faq($tenant->id, 'Aap ki booking policy kya hai?', 'Bookings require 24 hours notice.', 'published', 'ur-Latn-PK');
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(GroundedFaqAssistant::class)->answer(
+            'Booking policy batain please?',
+            'ur-Latn-PK',
+        ));
+
+        $this->assertSame('answered', $result->status);
+        $this->assertSame('Bookings require 24 hours notice.', $result->answer);
+        $this->assertSame([$faq->id], $result->faqIds);
+        $this->assertSame('exact_faq', $result->source);
+        Http::assertNothingSent();
     }
 
-    private function faq(string $tenantId, string $question, string $answer, string $status = 'published'): Faq
+    public function test_urdu_script_question_retrieves_matching_english_faq_after_language_stop_words_are_removed(): void
+    {
+        Http::fake();
+        $tenant = $this->tenant('faq-ai-urdu-script');
+        $faq = $this->faq($tenant->id, 'آپ کی بکنگ پالیسی کیا ہے؟', 'Bookings require 24 hours notice.', 'published', 'ur-PK');
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(GroundedFaqAssistant::class)->answer(
+            'بکنگ پالیسی بتائیں',
+            'ur-PK',
+        ));
+
+        $this->assertSame('answered', $result->status);
+        $this->assertSame('Bookings require 24 hours notice.', $result->answer);
+        $this->assertSame([$faq->id], $result->faqIds);
+        $this->assertSame('exact_faq', $result->source);
+        Http::assertNothingSent();
+    }
+
+    public function test_single_keyword_does_not_receive_an_exact_answer_from_a_longer_faq_question(): void
+    {
+        Http::fake();
+        $tenant = $this->tenant('faq-ai-short-keyword');
+        $this->faq($tenant->id, 'What is your refund policy?', 'Refunds are reviewed within five business days.');
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(GroundedFaqAssistant::class)->answer(
+            'refund',
+            'en',
+        ));
+
+        $this->assertSame('handoff', $result->status);
+        $this->assertNull($result->answer);
+    }
+
+    private function tenant(string $slug): Tenant
+    {
+        return Tenant::query()->create([
+            'name' => 'FAQ AI Workspace',
+            'slug' => $slug,
+            'settings' => ['groq_api_key_encrypted' => Crypt::encryptString('test-groq-key')],
+        ]);
+    }
+
+    private function faq(string $tenantId, string $question, string $answer, string $status = 'published', string $locale = 'en'): Faq
     {
         return TenantContext::runForTenant($tenantId, fn () => Faq::query()->create([
             'question' => $question,
             'answer' => $answer,
-            'locale' => 'en',
+            'locale' => $locale,
             'status' => $status,
             'published_at' => $status === 'published' ? now() : null,
         ]));

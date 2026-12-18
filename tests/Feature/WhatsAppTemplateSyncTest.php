@@ -198,6 +198,7 @@ class WhatsAppTemplateSyncTest extends TestCase
             'slug' => str_replace(['@', '.'], '-', $email),
         ]);
         $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$user, $tenant];
     }

@@ -4,13 +4,42 @@ use App\Jobs\ProcessMetaWebhookEvent;
 use App\Models\WebhookEvent;
 use Illuminate\Support\Facades\DB;
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Models\BillingInvoice;
+use Illuminate\Support\Str;
 use App\Services\Booking\AppointmentLifecycleService;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
 
 Artisan::command('platform:preflight {--strict}', function (): int {
+    $databaseConnected = false;
+    $migrationTableExists = false;
+    $migrationsCurrent = false;
+    $pendingMigrationNames = [];
+
+    try {
+        $connection = DB::connection('pgsql');
+        $connection->select('SELECT 1');
+        $databaseConnected = true;
+
+        $migrationTable = (string) config('database.migrations.table', 'migrations');
+        $migrationTableExists = $connection->getSchemaBuilder()->hasTable($migrationTable);
+
+        if ($migrationTableExists) {
+            $appliedMigrations = $connection->table($migrationTable)->pluck('migration')->all();
+            $availableMigrations = array_keys(app('migrator')->getMigrationFiles([database_path('migrations')]));
+            $pendingMigrationNames = array_values(array_diff($availableMigrations, $appliedMigrations));
+            $migrationsCurrent = $pendingMigrationNames === [];
+        }
+    } catch (\Throwable) {
+        // Keep diagnostics secret-safe; never print connection strings or provider exceptions.
+    }
+
     $checks = [
+        'Live PostgreSQL connection succeeds' => $databaseConnected,
+        'Database migrations table exists' => $migrationTableExists,
+        'All release migrations are applied' => $migrationsCurrent,
         'PHP 8.3 or newer' => PHP_VERSION_ID >= 80300,
         'PDO PostgreSQL extension loaded' => extension_loaded('pdo_pgsql'),
         'cURL extension loaded' => extension_loaded('curl'),
@@ -35,6 +64,10 @@ Artisan::command('platform:preflight {--strict}', function (): int {
             config('services.meta.app_secret'),
             config('services.meta.webhook_verify_token'),
         ])->every(fn ($value): bool => is_string($value) && trim($value) !== ''),
+        'Meta Embedded Signup configuration and token lifetime configured' => is_string(config('services.meta.embedded_signup_config_id'))
+            && trim((string) config('services.meta.embedded_signup_config_id')) !== ''
+            && (int) config('services.meta.embedded_signup_token_lifetime_days') >= 1
+            && (int) config('services.meta.embedded_signup_token_lifetime_days') <= 60,
         'SMTP mail transport configured' => config('mail.default') === 'smtp'
             && is_string(config('mail.mailers.smtp.host'))
             && trim((string) config('mail.mailers.smtp.host')) !== ''
@@ -53,6 +86,14 @@ Artisan::command('platform:preflight {--strict}', function (): int {
         $this->line(($passed ? '<fg=green>PASS</>' : '<fg=yellow>WARN</>').' '.$label);
         if (! $passed) {
             $failed++;
+        }
+    }
+
+    if ($pendingMigrationNames !== []) {
+        $this->newLine();
+        $this->warn(count($pendingMigrationNames).' pending migration(s) detected. No schema changes were applied:');
+        foreach ($pendingMigrationNames as $migration) {
+            $this->line(' - '.$migration);
         }
     }
 
@@ -381,6 +422,79 @@ Artisan::command('ai-usage:prune {--days=}', function (): int {
     return self::SUCCESS;
 })->purpose('Prune old metadata-only AI usage events in bounded batches');
 
+Artisan::command('whatsapp:refresh-expiring-tokens {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $query = DB::table('whatsapp_connections')
+        ->join('tenants', 'tenants.id', '=', 'whatsapp_connections.tenant_id')
+        ->where('tenants.status', 'active')
+        ->where('whatsapp_connections.status', 'active')
+        ->whereNotNull('whatsapp_connections.access_token_expires_at')
+        ->where('whatsapp_connections.access_token_expires_at', '<=', now()->addDays(7))
+        ->orderBy('whatsapp_connections.id');
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $query->where('whatsapp_connections.tenant_id', $tenantId);
+    }
+
+    $refreshed = 0;
+    $failed = 0;
+
+    // Process every eligible connection in bounded keyset batches. A fixed
+    // first-page limit can permanently starve later tenants when early tokens
+    // repeatedly fail and remain the oldest expiring candidates.
+    $query->select([
+        'whatsapp_connections.id as connection_id',
+        'whatsapp_connections.tenant_id',
+    ])->chunkById(100, function ($candidates) use (&$refreshed, &$failed): void {
+        foreach ($candidates as $candidate) {
+            try {
+                $wasRefreshed = \App\Support\Tenancy\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): bool {
+                    $connection = \App\Models\WhatsAppConnection::query()->find($candidate->connection_id);
+                    if (! $connection || $connection->status !== 'active'
+                        || ! $connection->access_token_expires_at
+                        || $connection->access_token_expires_at->greaterThan(now()->addDays(7))) {
+                        return false;
+                    }
+
+                    $rotated = app(\App\Services\Meta\MetaEmbeddedSignupService::class)
+                        ->refreshSystemUserToken($connection);
+
+                    $connection->forceFill([
+                        'access_token' => $rotated['access_token'],
+                        'access_token_expires_at' => $rotated['expires_at'],
+                        'token_refresh_failed_at' => null,
+                    ])->save();
+
+                    return true;
+                });
+
+                if ($wasRefreshed) {
+                    $refreshed++;
+                }
+            } catch (\Throwable) {
+                // A tenant may be suspended after candidate selection. Record the
+                // failure by both tenant and connection ID without reopening its
+                // tenant context or touching another workspace's connection.
+                DB::table('whatsapp_connections')
+                    ->where('tenant_id', $candidate->tenant_id)
+                    ->where('id', $candidate->connection_id)
+                    ->update([
+                        'token_refresh_failed_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                $failed++;
+            }
+        }
+    }, 'whatsapp_connections.id', 'connection_id');
+
+    $this->info("Refreshed {$refreshed} WhatsApp business token(s); {$failed} refresh attempt(s) failed.");
+
+    return $failed > 0 ? self::FAILURE : self::SUCCESS;
+})->purpose('Refresh expiring tenant-owned WhatsApp business tokens before Meta invalidates them');
+Schedule::command('whatsapp:refresh-expiring-tokens')
+    ->dailyAt('02:45')
+    ->withoutOverlapping();
+
 Schedule::command('appointments:reconcile-calendar-pending')
     ->everyMinute()
     ->withoutOverlapping();
@@ -435,10 +549,10 @@ Artisan::command('webhooks:reconcile-stale-processing {--tenant=}', function ():
                 return false;
             }
 
-            // Current webhook processing commits the processing and processed
-            // states in one database transaction, so a worker crash rolls both
-            // back. This lease is retained only to recover legacy/orphaned rows
-            // left by earlier versions or manual operational intervention.
+            // The worker commits its attempt counter and processing lease before
+            // opening the business-event transaction. A terminated worker can
+            // therefore leave a durable processing row; reclaim it only after the
+            // ten-minute lease expires, under this row lock, before redispatching.
             \Illuminate\Support\Facades\DB::table('webhook_events')
                 ->where('id', $eventId)
                 ->update([
@@ -497,6 +611,97 @@ Artisan::command('webhooks:replay-failed {event}', function (string $event): int
     return self::SUCCESS;
 })->purpose('Manually replay one failed Meta webhook event by ID after operator review');
 
+
+Artisan::command('billing:process-subscriptions', function (): int {
+    $created = 0;
+    $markedPastDue = 0;
+    $markedOverdue = 0;
+
+    $markedOverdue = BillingInvoice::query()
+        ->where('status', 'unpaid')
+        ->whereNotNull('due_at')
+        ->whereDate('due_at', '<', today())
+        ->update(['status' => 'overdue', 'updated_at' => now()]);
+
+    TenantSubscription::query()
+        ->whereIn('status', ['active', 'past_due'])
+        ->whereNotNull('ends_at')
+        ->where('ends_at', '<=', now()->addDays(7))
+        ->orderBy('ends_at')
+        ->chunkById(100, function ($subscriptions) use (&$created, &$markedPastDue): void {
+            foreach ($subscriptions as $candidate) {
+                DB::transaction(function () use ($candidate, &$created, &$markedPastDue): void {
+                    $subscription = TenantSubscription::query()->whereKey($candidate->id)->lockForUpdate()->first();
+                    if (! $subscription || ! in_array($subscription->status, ['active', 'past_due'], true)
+                        || ! $subscription->ends_at || $subscription->ends_at->greaterThan(now()->addDays(7))) {
+                        return;
+                    }
+
+                    $periodHasEnded = $subscription->ends_at->lessThanOrEqualTo(now());
+
+                    if ($subscription->cancel_at_period_end) {
+                        if ($periodHasEnded) {
+                            $subscription->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_at_period_end' => false]);
+                        }
+
+                        return;
+                    }
+
+                    if ($periodHasEnded && $subscription->status !== 'past_due') {
+                        $subscription->update(['status' => 'past_due']);
+                        $markedPastDue++;
+                    }
+
+                    $openInvoice = BillingInvoice::query()
+                        ->where('tenant_subscription_id', $subscription->id)
+                        ->whereIn('status', ['unpaid', 'overdue'])
+                        ->lockForUpdate()
+                        ->first();
+                    if ($openInvoice) {
+                        return;
+                    }
+
+                    $planName = $subscription->plan_snapshot['name'] ?? 'Junction WA subscription';
+                    $amount = (float) $subscription->unit_price;
+                    $cycle = $subscription->billing_cycle;
+                    $invoice = BillingInvoice::query()->create([
+                        'tenant_id' => $subscription->tenant_id,
+                        'tenant_subscription_id' => $subscription->id,
+                        'invoice_number' => 'JWA-'.now()->format('Ym').'-'.Str::upper(Str::random(6)),
+                        'status' => $periodHasEnded ? 'overdue' : 'unpaid',
+                        'currency' => strtoupper($subscription->currency),
+                        'subtotal' => $amount,
+                        'discount_total' => 0,
+                        'total' => $amount,
+                        'line_items' => [[
+                            'type' => 'subscription_renewal',
+                            'subscription_id' => $subscription->id,
+                            'plan_name_snapshot' => $planName,
+                            'description' => $planName.' subscription renewal ('.$cycle.')',
+                            'billing_cycle' => $cycle,
+                            'period_start' => $subscription->ends_at->toIso8601String(),
+                            'quantity' => 1,
+                            'unit_price' => $amount,
+                            'total' => $amount,
+                        ]],
+                        'issued_at' => today(),
+                        'due_at' => $subscription->ends_at->toDateString(),
+                        'notes' => 'Manual renewal payment is due by the end of the current paid period. The subscription anniversary is preserved after approval.',
+                    ]);
+                    $created++;
+                });
+            }
+        });
+
+    $this->info("Created {$created} renewal invoice(s), marked {$markedPastDue} subscription(s) past due, and marked {$markedOverdue} invoice(s) overdue.");
+
+    return self::SUCCESS;
+})->purpose('Create idempotent manual renewal invoices and reconcile expired subscription periods');
+
+Schedule::command('billing:process-subscriptions')
+    ->everyFiveMinutes()
+    ->withoutOverlapping();
+
 Schedule::command('webhooks:reconcile-stale-processing')
     ->everyMinute()
     ->withoutOverlapping();
@@ -504,3 +709,109 @@ Schedule::command('webhooks:reconcile-stale-processing')
 Schedule::command('ai-usage:prune')
     ->dailyAt('02:15')
     ->withoutOverlapping();
+
+
+Artisan::command('orders:dispatch-status-notifications {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $dispatched = 0;
+
+    $dispatchForTenant = function (string $id) use (&$dispatched): void {
+        \App\Support\Tenancy\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            $candidates = \App\Models\OrderStatusNotification::query()
+                ->where('status', 'pending')
+                ->where('updated_at', '<=', now()->subMinutes(1))
+                ->orderBy('created_at')
+                ->limit(100)
+                ->get(['id']);
+
+            foreach ($candidates as $candidate) {
+                $shouldDispatch = DB::transaction(function () use ($candidate): bool {
+                    $record = \App\Models\OrderStatusNotification::query()->lockForUpdate()->find($candidate->id);
+                    if (! $record || $record->status !== 'pending'
+                        || $record->updated_at?->greaterThan(now()->subMinutes(1))) {
+                        return false;
+                    }
+
+                    $record->touch();
+
+                    return true;
+                });
+
+                if ($shouldDispatch) {
+                    \App\Jobs\SendOrderStatusNotification::dispatch($id, $candidate->id)->afterCommit();
+                    $dispatched++;
+                }
+            }
+        });
+    };
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $dispatchForTenant($tenantId);
+    } else {
+        Tenant::query()->where('status', 'active')->orderBy('id')->chunkById(100, function ($tenants) use ($dispatchForTenant): void {
+            foreach ($tenants as $tenant) {
+                $dispatchForTenant($tenant->id);
+            }
+        });
+    }
+
+    $this->info("Dispatched {$dispatched} pending order status notification(s).");
+
+    return self::SUCCESS;
+})->purpose('Dispatch durable customer order status notifications in tenant-scoped batches');
+
+Artisan::command('orders:reconcile-stale-status-notifications {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $reconciled = 0;
+
+    $reconcileForTenant = function (string $id) use (&$reconciled): void {
+        \App\Support\Tenancy\TenantContext::runForTenant($id, function () use (&$reconciled): void {
+            $reconciled += \App\Models\OrderStatusNotification::query()
+                ->where('status', 'processing')
+                ->where('updated_at', '<=', now()->subMinutes(10))
+                ->update([
+                    'status' => 'needs_staff_action',
+                    'failure_reason' => 'worker_terminated_delivery_state_unknown; automatic_resend_blocked',
+                    'updated_at' => now(),
+                ]);
+        });
+    };
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $reconcileForTenant($tenantId);
+    } else {
+        Tenant::query()->where('status', 'active')->orderBy('id')->chunkById(100, function ($tenants) use ($reconcileForTenant): void {
+            foreach ($tenants as $tenant) {
+                $reconcileForTenant($tenant->id);
+            }
+        });
+    }
+
+    $this->info("Marked {$reconciled} stale order notification(s) for staff review; none were resent.");
+
+    return self::SUCCESS;
+})->purpose('Flag interrupted order notification attempts without risking duplicate WhatsApp sends');
+
+Schedule::command('orders:dispatch-status-notifications')
+    ->everyMinute()
+    ->withoutOverlapping();
+
+Schedule::command('orders:reconcile-stale-status-notifications')
+    ->everyMinute()
+    ->withoutOverlapping();
+
+
+Artisan::command('platform:send-operational-alerts', function (): int {
+    $service = app(\App\Services\Platform\PlatformOperationalAlertService::class);
+    $alerts = $service->evaluate();
+    $queued = $service->dispatchEmails($alerts);
+
+    $this->info('Evaluated '.count($alerts).' active operational alert(s); queued '.$queued.' email notification(s).');
+
+    return self::SUCCESS;
+})->purpose('Evaluate platform health thresholds and queue deduplicated operational alert emails');
+
+Schedule::command('platform:send-operational-alerts')
+    ->everyMinute()
+    ->withoutOverlapping();
+

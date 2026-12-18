@@ -7,10 +7,14 @@ use App\Jobs\DeliverWhatsAppMessage;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Message;
+use App\Models\ProfessionalServiceLead;
+use App\Models\User;
 use App\Models\WhatsAppTemplate;
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
 use App\Models\WhatsAppConnection;
 use App\Services\Messaging\WhatsAppMessageService;
+use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Services\Meta\MetaWhatsAppGraphApi;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -63,6 +67,30 @@ class WhatsAppMessageServiceTest extends TestCase
             && $request['text']['body'] === 'Thanks for contacting us.');
     }
 
+    public function test_recent_inbound_without_sent_at_uses_created_at_for_customer_service_window(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Queue::fake();
+        Http::fake();
+
+        $tenant = $this->workspace('send-text-missing-sent-at');
+        $conversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subMinutes(5));
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('direction', 'inbound')
+                ->update(['sent_at' => null, 'created_at' => now()->subMinutes(5)]);
+        });
+
+        $message = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendText($conversation, 'Legacy inbound timestamp fallback'));
+
+        $this->assertSame('pending', $message->delivery_status);
+        Queue::assertPushed(DeliverWhatsAppMessage::class, fn (DeliverWhatsAppMessage $job): bool => $job->tenantId === $tenant->id && $job->messageId === $message->id);
+        Http::assertNothingSent();
+    }
+
     public function test_free_form_text_is_blocked_after_the_24_hour_window(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
@@ -74,6 +102,33 @@ class WhatsAppMessageServiceTest extends TestCase
         try {
             TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)->sendText($conversation, 'Late reply'));
             $this->fail('An expired customer service window must require an approved template.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('message', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('messages', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_old_inbound_without_sent_at_still_requires_approved_template(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Http::fake();
+
+        $tenant = $this->workspace('send-text-old-missing-sent-at');
+        $conversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subHours(25));
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('direction', 'inbound')
+                ->update(['sent_at' => null, 'created_at' => now()->subHours(25)]);
+        });
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+                ->sendText($conversation, 'Expired legacy inbound timestamp'));
+            $this->fail('An old inbound created_at must not reopen the 24-hour service window.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('message', $exception->errors());
         }
@@ -250,6 +305,43 @@ class WhatsAppMessageServiceTest extends TestCase
             && $request['template']['components'][0]['parameters'][1]['text'] === 'Consultation');
     }
 
+    public function test_staff_can_send_approved_template_while_human_handover_is_active(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Queue::fake();
+        Http::fake([
+            'https://graph.facebook.com/v24.0/123456789012345/messages' => Http::response([
+                'messages' => [['id' => 'wamid.staff-template-1']],
+            ], 200),
+        ]);
+
+        $tenant = $this->workspace('staff-send-template');
+        $conversation = $this->conversation($tenant->id, 'WAITING_FOR_STAFF', now()->subDays(3));
+        $template = TenantContext::runForTenant($tenant->id, function () {
+            $connection = WhatsAppConnection::query()->firstOrFail();
+            return WhatsAppTemplate::query()->create([
+                'whatsapp_connection_id' => $connection->id,
+                'provider_template_id' => 'meta-staff-template',
+                'name' => 'proposal_follow_up',
+                'language' => 'en_US',
+                'category' => 'UTILITY',
+                'status' => 'APPROVED',
+                'components' => [['type' => 'BODY', 'text' => 'Your proposal {{1}} is ready.']],
+                'synced_at' => now(),
+            ]);
+        });
+
+        $message = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendTemplate($conversation, $template, ['Project Alpha'], null, MessageActor::Staff));
+
+        $this->assertSame('staff', $message->metadata['actor']);
+        $this->assertSame('pending', $message->delivery_status);
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+        $this->assertSame('sent', $message->fresh()->delivery_status);
+        Http::assertSent(fn ($request) => $request['type'] === 'template'
+            && $request['template']['name'] === 'proposal_follow_up');
+    }
+
     public function test_approved_template_http_408_remains_unknown_without_resend(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
@@ -329,6 +421,137 @@ class WhatsAppMessageServiceTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_monthly_outbound_quota_reserves_pending_messages_and_releases_failed_sends(): void
+    {
+        Queue::fake();
+
+        $tenant = $this->workspace('monthly-message-quota');
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $snapshot = $subscription->plan_snapshot ?? [];
+        $snapshot['limits']['whatsapp_messages_per_month'] = 1;
+        $subscription->forceFill(['plan_snapshot' => $snapshot])->save();
+
+        $firstConversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subMinutes(5));
+        $firstMessage = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendText($firstConversation, 'First outbound message'));
+
+        $secondConversation = TenantContext::runForTenant($tenant->id, function () use ($firstConversation): Conversation {
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012346',
+                'waba_id' => '987654321098765',
+                'access_token' => 'outbound-long-lived-access-token',
+                'status' => 'active',
+            ]);
+
+            $conversation = Conversation::query()->create([
+                'customer_id' => $firstConversation->customer_id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now()->subMinutes(5),
+            ]);
+
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Another inbound message',
+                'provider_message_id' => 'wamid.monthly-quota-inbound',
+                'delivery_status' => 'received',
+                'sent_at' => now()->subMinutes(5),
+            ]);
+
+            return $conversation;
+        });
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+                ->sendText($secondConversation, 'This must exceed the monthly cap'));
+            $this->fail('A pending outbound message must reserve the only monthly seat.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('message', $exception->errors());
+        }
+
+        TenantContext::runForTenant($tenant->id, fn () => $firstMessage->forceFill(['delivery_status' => 'failed'])->save());
+
+        $secondMessage = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendText($secondConversation, 'Allowed after definitive failure'));
+
+        $failedStatus = TenantContext::runForTenant($tenant->id, fn () => $firstMessage->fresh()->delivery_status);
+        $this->assertSame('failed', $failedStatus);
+        $this->assertSame('pending', $secondMessage->delivery_status);
+        $this->assertDatabaseCount('messages', 4);
+        Queue::assertPushed(DeliverWhatsAppMessage::class, 2);
+    }
+
+    public function test_proposal_becomes_sent_only_after_meta_accepts_the_outbox_message(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Queue::fake();
+        Http::fake([
+            'https://graph.facebook.com/v24.0/123456789012345/messages' => Http::response([
+                'messages' => [['id' => 'wamid.proposal-delivery']],
+            ], 200),
+        ]);
+
+        $tenant = Tenant::query()->create([
+            'name' => 'Professional Services Outbound',
+            'slug' => 'professional-services-outbound',
+            'business_type' => 'professional_services',
+        ]);
+        $this->activatePaidWorkspace($tenant);
+        $conversation = $this->conversation($tenant->id, 'WAITING_FOR_STAFF', now()->subHour());
+
+        [$proposal, $message] = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $user = User::query()->create([
+                'name' => 'Proposal Manager',
+                'email' => 'proposal-manager-outbound@example.test',
+                'password' => 'StrongPassword123',
+            ]);
+            $lead = ProfessionalServiceLead::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Website project',
+                'status' => 'qualified',
+            ]);
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Website proposal',
+                'scope_summary' => 'Build and launch a website.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Development', 'quantity' => 1, 'unit_amount' => '50000.00']],
+            ]);
+            $workflow->approve($proposal, $user->id);
+            $queued = $workflow->markQueued($proposal);
+
+            $message = app(WhatsAppMessageService::class)->sendText(
+                $conversation,
+                'Project proposal: Website proposal. Total: 50000.00 PKR.',
+                MessageActor::Staff,
+            );
+            $message->forceFill([
+                'metadata' => array_merge($message->metadata ?? [], [
+                    'professional_service_proposal_id' => $queued->id,
+                ]),
+            ])->save();
+
+            return [$queued, $message];
+        });
+
+        $this->assertSame('queued', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        TenantContext::runForTenant($tenant->id, function () use ($proposal, $message): void {
+            $this->assertSame('sent', $proposal->fresh()->status);
+            $this->assertSame('sent', $message->fresh()->delivery_status);
+            $this->assertSame('wamid.proposal-delivery', $message->fresh()->provider_message_id);
+            $this->assertDatabaseHas('audit_events', [
+                'event' => 'professional_service_proposal.sent',
+                'subject_id' => $proposal->id,
+            ]);
+        });
+        Http::assertSentCount(1);
+    }
+
     private function conversation(string $tenantId, string $automationState, $inboundAt, string $phoneNumberId = '123456789012345'): Conversation
     {
         return TenantContext::runForTenant($tenantId, function () use ($automationState, $inboundAt, $phoneNumberId): Conversation {
@@ -363,9 +586,12 @@ class WhatsAppMessageServiceTest extends TestCase
 
     private function workspace(string $slug): Tenant
     {
-        return Tenant::query()->create([
+        $tenant = Tenant::query()->create([
             'name' => 'Outbound Workspace',
             'slug' => $slug,
         ]);
+        $this->activatePaidWorkspace($tenant);
+
+        return $tenant;
     }
 }

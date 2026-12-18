@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\MessageActor;
 use App\Http\Controllers\Controller;
 use App\Models\Conversation;
+use App\Models\AuditEvent;
 use App\Models\ConversationNote;
 use App\Models\Message;
 use App\Services\Messaging\WhatsAppMessageService;
@@ -25,12 +26,18 @@ class ConversationController extends Controller
             'state' => ['nullable', Rule::in(['all', 'AUTO_ACTIVE', 'WAITING_FOR_STAFF', 'HUMAN_ACTIVE'])],
             'status' => ['nullable', Rule::in(['open', 'closed', 'all'])],
             'search' => ['nullable', 'string', 'max:100'],
+            'label' => ['nullable', 'string', 'max:40'],
         ]);
 
         $conversations = Conversation::query()
             ->with(['customer', 'assignedUser', 'latestMessage'])
             ->when(($filters['state'] ?? 'all') !== 'all', fn ($query) => $query->where('automation_state', $filters['state']))
             ->when(($filters['status'] ?? 'open') !== 'all', fn ($query) => $query->where('status', $filters['status'] ?? 'open'))
+            ->when($filters['label'] ?? null, fn ($query, string $label) => $query->whereJsonContains('labels', $label))
+            ->when(
+                app(TenantContext::class)->tenant()->business_type === 'clinic' && app(TenantContext::class)->role() === 'staff',
+                fn ($query) => $query->where('assigned_user_id', $request->user()->id),
+            )
             ->when($filters['search'] ?? null, function ($query, string $search): void {
                 $query->whereHas('customer', function ($customer) use ($search): void {
                     $customer->where('display_name', 'like', '%'.$search.'%')
@@ -48,6 +55,7 @@ class ConversationController extends Controller
                 'whatsapp_wa_id' => $conversation->customer?->whatsapp_wa_id,
                 'status' => $conversation->status,
                 'automation_state' => $conversation->automation_state,
+                'labels' => $conversation->labels ?? [],
                 'assigned_user' => $conversation->assignedUser?->name,
                 'last_message' => $conversation->latestMessage?->body
                     ? mb_substr($conversation->latestMessage->body, 0, 140)
@@ -58,6 +66,7 @@ class ConversationController extends Controller
                 'state' => $filters['state'] ?? 'all',
                 'status' => $filters['status'] ?? 'open',
                 'search' => $filters['search'] ?? '',
+                'label' => $filters['label'] ?? '',
             ],
             'current_user_id' => (int) $request->user()->id,
         ]);
@@ -73,6 +82,10 @@ class ConversationController extends Controller
                 'notes.author',
             ])
             ->findOrFail($conversationId);
+
+        if (app(TenantContext::class)->tenant()->business_type === 'clinic' && app(TenantContext::class)->role() === 'staff') {
+            abort_unless($conversation->assigned_user_id === request()->user()->id, 404);
+        }
 
         $teamMembers = app(TenantContext::class)->tenant()->users()
             ->wherePivot('status', 'active')
@@ -93,6 +106,7 @@ class ConversationController extends Controller
                 'assigned_user_name' => $conversation->assignedUser?->name,
                 'handover_requested_at' => $conversation->handover_requested_at?->toIso8601String(),
                 'handover_reason' => $conversation->handover_reason,
+                'labels' => $conversation->labels ?? [],
             ],
             'messages' => $conversation->messages->map(fn (Message $message): array => [
                 'id' => $message->id,
@@ -105,7 +119,7 @@ class ConversationController extends Controller
             'notes' => $conversation->notes->map(fn (ConversationNote $note): array => [
                 'id' => $note->id,
                 'body' => $note->body,
-                'author' => $note->author?->name ?? 'Former user',
+                'author' => $note->created_by_user_id === null ? 'Automation' : ($note->author?->name ?? 'Former user'),
                 'created_at' => $note->created_at?->toIso8601String(),
             ])->all(),
             'team_members' => $teamMembers,
@@ -114,11 +128,53 @@ class ConversationController extends Controller
         ]);
     }
 
+    public function updateLabels(Request $request, string $conversationId): RedirectResponse
+    {
+        $validated = $request->validate([
+            'labels' => ['present', 'array', 'max:10'],
+            'labels.*' => ['required', 'string', 'min:1', 'max:40', 'distinct:ignore_case'],
+        ]);
+
+        $labels = collect($validated['labels'])
+            ->map(fn (string $label): string => trim((string) preg_replace('/\\s+/u', ' ', strip_tags($label))))
+            ->filter()
+            ->unique(fn (string $label): string => mb_strtolower($label))
+            ->values()
+            ->all();
+
+        DB::transaction(function () use ($request, $conversationId, $labels): void {
+            $conversation = Conversation::query()->lockForUpdate()->findOrFail($conversationId);
+            if (app(TenantContext::class)->tenant()->business_type === 'clinic'
+                && app(TenantContext::class)->role() === 'staff') {
+                abort_unless($conversation->assigned_user_id === $request->user()->id, 403);
+            }
+
+            $conversation->forceFill(['labels' => $labels])->save();
+            AuditEvent::query()->create([
+                'tenant_id' => app(TenantContext::class)->id(),
+                'actor_user_id' => $request->user()->id,
+                'event' => 'conversations.labels_updated',
+                'subject_type' => Conversation::class,
+                'subject_id' => $conversation->id,
+                'ip_address' => $request->ip(),
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 500),
+                'metadata' => ['label_count' => count($labels)],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Conversation labels updated.');
+    }
+
     public function take(Request $request, string $conversationId): RedirectResponse
     {
         DB::transaction(function () use ($request, $conversationId): void {
             $conversation = Conversation::query()->lockForUpdate()->findOrFail($conversationId);
             abort_unless($conversation->status === 'open', 409, 'Closed conversations cannot be taken.');
+            if (app(TenantContext::class)->tenant()->business_type === 'clinic'
+                && app(TenantContext::class)->role() === 'staff') {
+                abort_unless($conversation->assigned_user_id === $request->user()->id, 403);
+            }
 
             if ($conversation->assigned_user_id !== null
                 && $conversation->assigned_user_id !== $request->user()->id
@@ -195,9 +251,13 @@ class ConversationController extends Controller
     public function requestHandover(Request $request, string $conversationId): RedirectResponse
     {
         $validated = $request->validate(['reason' => ['nullable', 'string', 'max:160']]);
-        DB::transaction(function () use ($conversationId, $validated): void {
+        DB::transaction(function () use ($request, $conversationId, $validated): void {
             $conversation = Conversation::query()->lockForUpdate()->findOrFail($conversationId);
             abort_unless($conversation->status === 'open' && $conversation->automation_state === 'AUTO_ACTIVE', 409);
+            if (app(TenantContext::class)->tenant()->business_type === 'clinic'
+                && app(TenantContext::class)->role() === 'staff') {
+                abort_unless($conversation->assigned_user_id === $request->user()->id, 403);
+            }
 
             $conversation->forceFill([
                 'automation_state' => 'WAITING_FOR_STAFF',

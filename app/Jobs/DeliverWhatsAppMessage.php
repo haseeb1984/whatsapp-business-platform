@@ -5,8 +5,11 @@ namespace App\Jobs;
 use App\Exceptions\MetaWhatsAppApiException;
 use App\Models\Appointment;
 use App\Models\AppointmentReminder;
+use App\Models\AuditEvent;
 use App\Models\Conversation;
 use App\Models\Message;
+use App\Models\Tenant;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppTemplate;
 use App\Services\Meta\MetaWhatsAppGraphApi;
@@ -44,6 +47,13 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
     public function handle(MetaWhatsAppGraphApi $graphApi): void
     {
+        // A tenant can be suspended after this job was queued. Do not attempt
+        // to establish a tenant context for suspended workspaces.
+        if (! Tenant::query()->whereKey($this->tenantId)->where('status', 'active')->exists()) {
+            $this->skipForInactiveTenant();
+            return;
+        }
+
         TenantContext::runForTenant($this->tenantId, function () use ($graphApi): void {
             $context = DB::transaction(function (): ?array {
                 // Appointment lifecycle operations always lock appointment, then
@@ -69,6 +79,16 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     return null;
                 }
 
+                $tenant = app(TenantContext::class)->tenant();
+                if (! app(SubscriptionEntitlement::class)->hasPaidAccess($tenant)) {
+                    $this->failBeforeSend($message, 'subscription_inactive');
+                    if ($reminder && $reminder->status === 'processing') {
+                        $reminder->forceFill(['status' => 'failed', 'last_error' => 'subscription_inactive'])->save();
+                    }
+
+                    return null;
+                }
+
                 if ($message->reminder_id !== null
                     && (! $appointment || ! $reminder || $appointment->status !== 'confirmed' || $reminder->status !== 'processing')) {
                     $this->failBeforeSend($message, 'reminder_no_longer_eligible');
@@ -79,6 +99,16 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 }
 
                 $metadata = $message->metadata ?? [];
+                $proposalId = $metadata['professional_service_proposal_id'] ?? null;
+                if (is_string($proposalId)) {
+                    $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
+                    if (! $proposal || $proposal->status !== 'queued'
+                        || ($proposal->valid_until !== null && $proposal->valid_until->isPast())) {
+                        $this->failBeforeSend($message, 'proposal_no_longer_eligible_for_delivery');
+                        return null;
+                    }
+                }
+
                 $conversation = Conversation::query()->lockForUpdate()->find($message->conversation_id);
                 if (! $conversation || $conversation->status !== 'open') {
                     $this->failBeforeSend($message, 'conversation_unavailable');
@@ -123,11 +153,13 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     $lastInbound = Message::query()
                         ->where('conversation_id', $conversation->id)
                         ->where('direction', 'inbound')
-                        ->orderByDesc('sent_at')
-                        ->orderByDesc('created_at')
+                        ->orderByRaw('COALESCE(sent_at, created_at) DESC')
                         ->first();
 
-                    if (! $lastInbound?->sent_at || $lastInbound->sent_at->lt(now()->subHours(24))) {
+                    // Older inbound records may predate provider sent_at persistence.
+                    // Match the outbox service's created_at fallback when enforcing the window.
+                    $lastInboundAt = $lastInbound?->sent_at ?? $lastInbound?->created_at;
+                    if (! $lastInboundAt || $lastInboundAt->lt(now()->subHours(24))) {
                         $this->failBeforeSend($message, 'customer_service_window_closed');
                         return null;
                     }
@@ -145,11 +177,16 @@ class DeliverWhatsAppMessage implements ShouldQueue
                         }
                     }
                 } elseif ($message->message_type === 'template') {
-                    if ($conversation->automation_state !== 'AUTO_ACTIVE') {
+                    $actor = $metadata['actor'] ?? 'automation';
+                    if ($actor !== 'staff' && $conversation->automation_state !== 'AUTO_ACTIVE') {
                         $this->failBeforeSend($message, 'conversation_under_human_control');
                         if ($reminder) {
                             $reminder->forceFill(['status' => 'blocked_handover', 'last_error' => 'conversation_under_human_control'])->save();
                         }
+                        return null;
+                    }
+                    if ($actor === 'staff' && ! in_array($conversation->automation_state, ['HUMAN_ACTIVE', 'WAITING_FOR_STAFF'], true)) {
+                        $this->failBeforeSend($message, 'staff_template_no_longer_eligible');
                         return null;
                     }
                 } else {
@@ -227,8 +264,58 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
     public function failed(Throwable $exception): void
     {
+        if (! Tenant::query()->whereKey($this->tenantId)->where('status', 'active')->exists()) {
+            $this->skipForInactiveTenant();
+            return;
+        }
+
         TenantContext::runForTenant($this->tenantId, function (): void {
             $this->complete('unknown', null, null, 'delivery_worker_terminated_during_provider_request');
+        });
+    }
+
+    /**
+     * Resolve a queued job without establishing tenant context after suspension.
+     * Pending work is cancelled; an in-flight provider request is marked unknown.
+     */
+    private function skipForInactiveTenant(): void
+    {
+        DB::transaction(function (): void {
+            $message = DB::table('messages')
+                ->where('tenant_id', $this->tenantId)
+                ->where('id', $this->messageId)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $message || ! in_array($message->delivery_status, ['pending', 'sending'], true)) {
+                return;
+            }
+
+            $status = $message->delivery_status === 'sending' ? 'unknown' : 'failed';
+            $metadata = is_string($message->metadata)
+                ? (json_decode($message->metadata, true) ?: [])
+                : (array) ($message->metadata ?? []);
+            $metadata['delivery_error'] = $status === 'unknown'
+                ? 'tenant_suspended_during_provider_request'
+                : 'tenant_suspended_before_delivery';
+
+            DB::table('messages')->where('id', $this->messageId)->where('tenant_id', $this->tenantId)->update([
+                'delivery_status' => $status,
+                'metadata' => json_encode($metadata, JSON_THROW_ON_ERROR),
+                'updated_at' => now(),
+            ]);
+
+            if ($message->reminder_id !== null) {
+                DB::table('appointment_reminders')
+                    ->where('tenant_id', $this->tenantId)
+                    ->where('id', $message->reminder_id)
+                    ->where('status', 'processing')
+                    ->update([
+                        'status' => $status === 'unknown' ? 'unknown' : 'failed',
+                        'last_error' => $metadata['delivery_error'],
+                        'updated_at' => now(),
+                    ]);
+            }
         });
     }
 
@@ -238,6 +325,14 @@ class DeliverWhatsAppMessage implements ShouldQueue
             'delivery_status' => 'failed',
             'metadata' => array_merge($message->metadata ?? [], ['delivery_error' => $reason]),
         ])->save();
+
+        $proposalId = $message->metadata['professional_service_proposal_id'] ?? null;
+        if (is_string($proposalId)) {
+            $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
+            if ($proposal) {
+                app(\App\Services\ProfessionalServices\ProposalWorkflowService::class)->markDeliveryFailed($proposal);
+            }
+        }
 
         if ($message->reminder_id !== null) {
             AppointmentReminder::query()
@@ -264,6 +359,33 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     ? $metadata
                     : array_merge($metadata, ['delivery_error' => $error]),
             ])->save();
+
+            $proposalId = $metadata['professional_service_proposal_id'] ?? null;
+            if (is_string($proposalId)) {
+                $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
+                if ($proposal) {
+                    $workflow = app(\App\Services\ProfessionalServices\ProposalWorkflowService::class);
+                    if ($status === 'sent') {
+                        $sentProposal = $workflow->markSent($proposal);
+                        AuditEvent::query()->create([
+                            'tenant_id' => app(TenantContext::class)->id(),
+                            'actor_user_id' => null,
+                            'event' => 'professional_service_proposal.sent',
+                            'subject_type' => \App\Models\ProfessionalServiceProposal::class,
+                            'subject_id' => $sentProposal->id,
+                            'metadata' => [
+                                'lead_id' => $sentProposal->lead_id,
+                                'revision' => $sentProposal->revision,
+                                'outbound_message_id' => $message->id,
+                                'provider_message_id' => $providerMessageId,
+                            ],
+                            'created_at' => now(),
+                        ]);
+                    } elseif (in_array($status, ['failed', 'unknown'], true)) {
+                        $workflow->markDeliveryFailed($proposal, $status === 'unknown');
+                    }
+                }
+            }
 
             Conversation::query()->whereKey($message->conversation_id)->update(['last_message_at' => now()]);
 

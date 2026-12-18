@@ -18,6 +18,8 @@ class SchedulerConfigurationTest extends TestCase
             'appointments:dispatch-reminders',
             'messages:reconcile-stale-outbound',
             'messages:dispatch-pending',
+            'orders:dispatch-status-notifications',
+            'orders:reconcile-stale-status-notifications',
         ] as $command) {
             $event = $events->first(
                 fn ($scheduled): bool => str_contains((string) $scheduled->command, $command)
@@ -28,6 +30,17 @@ class SchedulerConfigurationTest extends TestCase
             $this->assertTrue($event->withoutOverlapping, "{$command} must prevent overlapping scheduler invocations.");
         }
     }
+    public function test_expiring_meta_business_token_refresh_runs_daily_without_overlap(): void
+    {
+        $event = collect(app(Schedule::class)->events())->first(
+            fn ($scheduled): bool => str_contains((string) $scheduled->command, 'whatsapp:refresh-expiring-tokens')
+        );
+
+        $this->assertNotNull($event);
+        $this->assertSame('45 2 * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+    }
+
     public function test_ai_usage_retention_cleanup_runs_daily_without_overlap(): void
     {
         $event = collect(app(Schedule::class)->events())->first(
@@ -36,6 +49,17 @@ class SchedulerConfigurationTest extends TestCase
 
         $this->assertNotNull($event);
         $this->assertSame('15 2 * * *', $event->expression);
+        $this->assertTrue($event->withoutOverlapping);
+    }
+
+    public function test_manual_subscription_renewal_reconciliation_runs_every_five_minutes_without_overlap(): void
+    {
+        $event = collect(app(Schedule::class)->events())->first(
+            fn ($scheduled): bool => str_contains((string) $scheduled->command, 'billing:process-subscriptions')
+        );
+
+        $this->assertNotNull($event);
+        $this->assertSame('*/5 * * * *', $event->expression);
         $this->assertTrue($event->withoutOverlapping);
     }
 }

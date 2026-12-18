@@ -5,10 +5,13 @@ namespace Tests\Feature;
 use App\Models\Tenant;
 use App\Models\Staff;
 use App\Models\TenantInvitation;
+use App\Models\TenantSubscription;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Tests\TestCase;
 
 class TenantInvitationTest extends TestCase
@@ -179,6 +182,69 @@ class TenantInvitationTest extends TestCase
         $this->assertDatabaseCount('tenant_invitations', 0);
     }
 
+
+    public function test_staff_invitation_is_rejected_until_the_workspace_configures_its_own_smtp(): void
+    {
+        Notification::fake();
+        [$admin, $tenant] = $this->workspace('invite-no-smtp@example.test');
+        $tenant->settings = [];
+        $tenant->save();
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/invitations', ['email' => 'new.member@example.test', 'role' => 'staff'])
+            ->assertSessionHasErrors('email');
+
+        $this->assertDatabaseCount('tenant_invitations', 0);
+        Notification::assertNothingSent();
+    }
+
+    public function test_pending_invitations_reserve_team_seats_and_acceptance_converts_the_reservation(): void
+    {
+        [$admin, $tenant] = $this->workspace('team-seat-owner@example.test');
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $subscription->forceFill(['plan_snapshot' => array_merge($subscription->plan_snapshot ?? [], [
+            'limits' => ['team_members' => 2],
+        ])])->save();
+
+        $member = User::query()->create([
+            'name' => 'Invited Seat',
+            'email' => 'reserved-seat@example.test',
+            'password' => 'StrongPassword123',
+        ]);
+        $member->forceFill(['email_verified_at' => now()])->save();
+        $token = 'reserved-team-seat-invitation';
+        TenantInvitation::query()->create([
+            'tenant_id' => $tenant->id,
+            'invited_by' => $admin->id,
+            'email' => $member->email,
+            'role' => 'manager',
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/invitations', ['email' => 'another-seat@example.test', 'role' => 'staff'])
+            ->assertSessionHasErrors('email');
+
+        $this->actingAs($member)->post('/invitations/'.$token.'/accept')->assertRedirect(route('dashboard'));
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/invitations', ['email' => 'another-seat@example.test', 'role' => 'staff'])
+            ->assertSessionHasErrors('email');
+
+        $this->assertDatabaseHas('tenant_user', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $member->id,
+            'role' => 'manager',
+            'status' => 'active',
+        ]);
+        $this->assertDatabaseHas('tenant_invitations', [
+            'tenant_id' => $tenant->id,
+            'email' => $member->email,
+        ]);
+        $this->assertSame(2, DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('status', 'active')->count());
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create([
@@ -190,8 +256,16 @@ class TenantInvitationTest extends TestCase
         $tenant = Tenant::query()->create([
             'name' => 'Invitation Workspace',
             'slug' => str_replace(['@', '.'], '-', $email),
+            'settings' => ['smtp' => [
+                'host' => 'smtp.example.test',
+                'username' => 'workspace@example.test',
+                'password_encrypted' => Crypt::encryptString('test-smtp-password'),
+                'from_address' => 'workspace@example.test',
+                'from_name' => 'Invitation Workspace',
+            ]],
         ]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$user, $tenant];
     }

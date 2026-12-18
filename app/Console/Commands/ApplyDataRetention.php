@@ -1,0 +1,158 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\Tenant;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+
+class ApplyDataRetention extends Command
+{
+    protected $signature = 'data-retention:apply {--tenant=}';
+
+    protected $description = 'Apply each tenant workspace data-retention policy in bounded batches';
+
+    public function handle(): int
+    {
+        $tenantId = $this->option('tenant');
+        $totals = ['messages' => 0, 'webhooks' => 0, 'audit' => 0];
+
+        $applyForTenant = function (Tenant $tenant) use (&$totals): void {
+            $policy = array_merge([
+                'messages_days' => 365,
+                'webhook_payload_days' => 30,
+                'audit_days' => 2555,
+            ], is_array($tenant->settings['retention_policy'] ?? null) ? $tenant->settings['retention_policy'] : []);
+
+            $messageCutoff = now()->subDays(max(30, min(2555, (int) $policy['messages_days'])));
+            $webhookCutoff = now()->subDays(max(7, min(90, (int) $policy['webhook_payload_days'])));
+            $auditCutoff = now()->subDays(max(365, min(3650, (int) $policy['audit_days'])));
+
+            $activeHolds = fn (string $recordType) => DB::table('data_retention_holds')
+                ->select('record_id')
+                ->where('tenant_id', $tenant->id)
+                ->where('record_type', $recordType)
+                ->whereNull('released_at')
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+
+            DB::table('conversations')
+                ->where('tenant_id', $tenant->id)
+                ->whereNotIn('id', $activeHolds('conversation'))
+                ->whereNotIn('customer_id', $activeHolds('customer'))
+                ->whereNotNull('last_message_at')
+                ->where('last_message_at', '<', $messageCutoff)
+                ->select('id')
+                ->orderBy('id')
+                ->chunk(500, function ($conversations) use (&$totals, $tenant, $activeHolds, $messageCutoff): void {
+                    $ids = $conversations->pluck('id')->all();
+                    if ($ids === []) {
+                        return;
+                    }
+
+                    DB::transaction(function () use (&$totals, $tenant, $activeHolds, $messageCutoff, $ids): void {
+                        // Match legal-hold placement's customer-first row-lock order so a hold cannot race message redaction.
+                        $customerIds = DB::table('conversations')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('id', $ids)
+                            ->whereNotNull('customer_id')
+                            ->orderBy('customer_id')
+                            ->pluck('customer_id')
+                            ->unique()
+                            ->values();
+
+                        foreach ($customerIds as $customerId) {
+                            DB::table('customers')
+                                ->where('tenant_id', $tenant->id)
+                                ->where('id', $customerId)
+                                ->lockForUpdate()
+                                ->first();
+                        }
+
+                        $eligibleConversationIds = DB::table('conversations')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('id', $ids)
+                            ->whereNotNull('last_message_at')
+                            ->where('last_message_at', '<', $messageCutoff)
+                            ->whereNotIn('id', $activeHolds('conversation'))
+                            ->whereNotIn('customer_id', $activeHolds('customer'))
+                            ->pluck('id')
+                            ->all();
+
+                        if ($eligibleConversationIds === []) {
+                            return;
+                        }
+
+                        $totals['messages'] += DB::table('messages')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('conversation_id', $eligibleConversationIds)
+                            ->whereNotIn('id', $activeHolds('message'))
+                            ->where(function ($query): void {
+                                $query->whereNotNull('body')->orWhereNotNull('metadata');
+                            })
+                            ->update(['body' => null, 'metadata' => null]);
+                    });
+                });
+
+            $totals['webhooks'] += DB::table('webhook_events')
+                ->where('tenant_id', $tenant->id)
+                ->where('received_at', '<', $webhookCutoff)
+                ->whereIn('status', ['processed', 'failed'])
+                ->whereNotNull('payload')
+                ->update(['payload' => null, 'updated_at' => now()]);
+
+            DB::table('audit_events')
+                ->where('tenant_id', $tenant->id)
+                ->where('created_at', '<', $auditCutoff)
+                ->orderBy('id')
+                ->chunkById(500, function ($events) use (&$totals, $tenant, $activeHolds, $auditCutoff): void {
+                    $ids = $events->pluck('id')->all();
+                    if ($ids === []) {
+                        return;
+                    }
+
+                    DB::transaction(function () use (&$totals, $tenant, $activeHolds, $ids, $auditCutoff): void {
+                        // Legal-hold creation locks the audit row before inserting the hold.
+                        // Lock and recheck in a fresh statement before deleting old audit data.
+                        $lockedIds = DB::table('audit_events')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('id', $ids)
+                            ->orderBy('id')
+                            ->lockForUpdate()
+                            ->pluck('id')
+                            ->all();
+
+                        if ($lockedIds === []) {
+                            return;
+                        }
+
+                        $totals['audit'] += DB::table('audit_events')
+                            ->where('tenant_id', $tenant->id)
+                            ->whereIn('id', $lockedIds)
+                            ->where('created_at', '<', $auditCutoff)
+                            ->whereNotIn('id', $activeHolds('audit_event'))
+                            ->delete();
+                    });
+                });
+        };
+
+        if (is_string($tenantId) && $tenantId !== '') {
+            $tenant = Tenant::query()->findOrFail($tenantId);
+            $applyForTenant($tenant);
+        } else {
+            Tenant::query()->orderBy('id')->chunkById(100, function ($tenants) use ($applyForTenant): void {
+                foreach ($tenants as $tenant) {
+                    $applyForTenant($tenant);
+                }
+            });
+        }
+
+        $this->info(sprintf(
+            'Retention applied: %d message records redacted, %d webhook payloads purged, %d audit events removed.',
+            $totals['messages'],
+            $totals['webhooks'],
+            $totals['audit'],
+        ));
+
+        return self::SUCCESS;
+    }
+}

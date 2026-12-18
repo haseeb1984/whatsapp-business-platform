@@ -2,6 +2,7 @@
 
 namespace App\Services\AI;
 
+use App\Models\TenantSubscription;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -16,8 +17,15 @@ class AiUsageQuota
         }
 
         $tenantId = app(TenantContext::class)->id();
-        $requestLimit = max(0, (int) config('services.groq.daily_request_limit', 0));
-        $tokenLimit = max(0, (int) config('services.groq.daily_token_limit', 0));
+        $planLimits = $this->activePlanLimits($tenantId);
+        $requestLimit = $this->effectiveLimit(
+            (int) config('services.groq.daily_request_limit', 0),
+            $planLimits['ai_requests_per_day'] ?? 0,
+        );
+        $tokenLimit = $this->effectiveLimit(
+            (int) config('services.groq.daily_token_limit', 0),
+            $planLimits['ai_tokens_per_day'] ?? 0,
+        );
         $estimatedTokens = max(0, $estimatedTokens);
         $date = now()->toDateString();
 
@@ -50,6 +58,45 @@ class AiUsageQuota
 
             return true;
         }, 3);
+    }
+
+    /**
+     * Resolve immutable limits from the paid subscription snapshot. Missing or
+     * zero plan limits remain unlimited for backward compatibility.
+     */
+    private function activePlanLimits(string $tenantId): array
+    {
+        $subscription = TenantSubscription::query()
+            ->where('tenant_id', $tenantId)
+            ->whereIn('status', ['active', 'past_due', 'cancelled'])
+            ->where(function ($query): void {
+                $query->whereNull('starts_at')->orWhere('starts_at', '<=', now());
+            })
+            ->where(function ($query): void {
+                $query->whereNull('ends_at')->orWhere('ends_at', '>', now());
+            })
+            ->latest('created_at')
+            ->first(['id', 'plan_snapshot']);
+
+        $limits = $subscription?->plan_snapshot['limits'] ?? [];
+
+        return is_array($limits) ? $limits : [];
+    }
+
+    /** Zero means unlimited; otherwise apply the stricter positive ceiling. */
+    private function effectiveLimit(int $platformLimit, mixed $planLimit): int
+    {
+        $platformLimit = max(0, $platformLimit);
+        $planLimit = is_numeric($planLimit) ? max(0, (int) $planLimit) : 0;
+
+        if ($platformLimit === 0) {
+            return $planLimit;
+        }
+        if ($planLimit === 0) {
+            return $platformLimit;
+        }
+
+        return min($platformLimit, $planLimit);
     }
 
     /**

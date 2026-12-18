@@ -2,9 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Models\AuditEvent;
+use App\Models\ProfessionalServiceProposal;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Message;
+use App\Models\RestaurantReservationNotification;
 use App\Models\WebhookEvent;
 use App\Jobs\ProcessBookingConversationReply;
 use App\Support\Tenancy\TenantContext;
@@ -37,18 +40,45 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
     public function handle(): void
     {
+        // Commit the attempt before doing provider-event work. If processing throws,
+        // the business transaction may roll back, but the retry budget must not.
+        $shouldProcess = DB::transaction(function (): bool {
+            $event = WebhookEvent::query()->lockForUpdate()->find($this->eventId);
+            if (! $event || $event->status !== 'pending' || ! $event->tenant_id) {
+                return false;
+            }
+
+            // Queue-level tries reset when the stale-event reconciler dispatches
+            // a replacement job. Enforce the durable event budget as well, so
+            // repeated hard worker terminations cannot retry forever.
+            if ($event->attempts >= $this->tries) {
+                $event->forceFill([
+                    'status' => 'failed',
+                    'error_summary' => 'Webhook event exhausted its durable processing attempt budget.',
+                ])->save();
+
+                return false;
+            }
+
+            $event->forceFill([
+                'status' => 'processing',
+                'attempts' => $event->attempts + 1,
+                'error_summary' => null,
+            ])->save();
+
+            return true;
+        });
+
+        if (! $shouldProcess) {
+            return;
+        }
+
         try {
             DB::transaction(function (): void {
                 $event = WebhookEvent::query()->lockForUpdate()->find($this->eventId);
-                if (! $event || $event->status !== 'pending' || ! $event->tenant_id) {
+                if (! $event || $event->status !== 'processing' || ! $event->tenant_id) {
                     return;
                 }
-
-                $event->forceFill([
-                    'status' => 'processing',
-                    'attempts' => $event->attempts + 1,
-                    'error_summary' => null,
-                ])->save();
 
                 TenantContext::runForTenant($event->tenant_id, function () use ($event): void {
                     if ($event->event_type === 'message.received') {
@@ -62,6 +92,8 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                         }
                     } elseif ($event->event_type === 'message.status') {
                         $this->processMessageStatus($event->payload);
+                    } elseif ($event->event_type === 'account_update') {
+                        $this->processAccountUpdate($event->payload, $event->waba_id);
                     }
                 });
 
@@ -80,7 +112,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
                 $event->forceFill([
                     'status' => 'pending',
-                    'attempts' => $event->attempts + 1,
+                    // attempts was committed before processing and must not be incremented here.
                     'error_summary' => 'Webhook event processing failed; the job will retry.',
                 ])->save();
             });
@@ -104,6 +136,68 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         });
     }
 
+    /**
+     * Meta account-level updates must never silently leave a revoked or restricted
+     * WABA available for automated sends. Reconnection is deliberately manual:
+     * a later positive event does not reactivate a previously disabled channel.
+     */
+    private function processAccountUpdate(array $payload, ?string $eventWabaId): void
+    {
+        $event = $payload['event'] ?? null;
+        if (! is_string($event) || $event === '') {
+            throw new \UnexpectedValueException('Meta account update is missing its event type.');
+        }
+
+        $payloadWabaId = data_get($payload, 'waba_info.waba_id');
+        if (is_string($payloadWabaId) && $eventWabaId !== null && $payloadWabaId !== $eventWabaId) {
+            throw new \UnexpectedValueException('Meta account update WABA identity does not match its webhook entry.');
+        }
+        $wabaId = $eventWabaId;
+        if (! is_string($wabaId) || $wabaId === '') {
+            return;
+        }
+
+        $attentionEvents = [
+            'ACCOUNT_DELETED',
+            'ACCOUNT_VIOLATION',
+            'ACCOUNT_RESTRICTION',
+            'DISABLED_UPDATE',
+            'PARTNER_APP_UNINSTALLED',
+            'PARTNER_REMOVED',
+            'ACCOUNT_OFFBOARDED',
+        ];
+
+        $connectionQuery = \App\Models\WhatsAppConnection::query();
+        if ($wabaId === null) {
+            return;
+        }
+        $connectionQuery->where('waba_id', $wabaId);
+
+        $connections = $connectionQuery->lockForUpdate()->get();
+        if ($connections->isEmpty()) {
+            return;
+        }
+
+        $mustDisable = in_array($event, [
+            'ACCOUNT_DELETED',
+            'ACCOUNT_VIOLATION',
+            'ACCOUNT_RESTRICTION',
+            'DISABLED_UPDATE',
+            'PARTNER_APP_UNINSTALLED',
+            'PARTNER_REMOVED',
+            'ACCOUNT_OFFBOARDED',
+        ], true);
+
+        foreach ($connections as $connection) {
+            $connection->forceFill([
+                'status' => $mustDisable ? 'disabled' : $connection->status,
+                'meta_account_event' => $event,
+                'meta_account_event_at' => now(),
+                'meta_account_attention' => $mustDisable || $connection->status === 'disabled',
+            ])->save();
+        }
+    }
+
     private function processInboundMessage(array $payload, CarbonImmutable $receivedAt): ?array
     {
         $waId = $payload['from'] ?? null;
@@ -111,6 +205,13 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
         if (! is_string($waId) || ! ctype_digit($waId) || ! is_string($providerMessageId) || $providerMessageId === '') {
             throw new \UnexpectedValueException('Inbound Meta message is missing its sender or provider ID.');
+        }
+
+        // Meta retries provider events. Deduplicate before creating a conversation:
+        // otherwise a delayed duplicate can create a fresh open conversation after
+        // the original conversation has already been closed.
+        if (Message::query()->where('provider_message_id', $providerMessageId)->exists()) {
+            return null;
         }
 
         $customer = Customer::query()->where('whatsapp_wa_id', $waId)->lockForUpdate()->first();
@@ -204,7 +305,10 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         $current = $message->delivery_status;
         $progress = ['pending' => 0, 'unknown' => 0, 'sent' => 1, 'delivered' => 2, 'read' => 3];
 
-        if ($current === 'failed' || ($status === 'failed' && ($progress[$current] ?? 0) > 0)) {
+        // A message can be accepted by Meta (sent) and subsequently fail delivery.
+        // Preserve delivered/read acknowledgements, but do not discard a later failure
+        // merely because the earlier state was sent.
+        if ($current === 'failed' || ($status === 'failed' && in_array($current, ['delivered', 'read'], true))) {
             return;
         }
 
@@ -213,5 +317,51 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         }
 
         $message->forceFill(['delivery_status' => $status])->save();
+
+        // Proposal "sent" means Meta accepted the API request. Provider delivery
+        // callbacks are a separate lifecycle and must be visible in the tenant audit.
+        $proposalId = data_get($message->metadata, 'professional_service_proposal_id');
+        if (is_string($proposalId) && $proposalId !== '') {
+            $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
+            if ($proposal) {
+                $errors = is_array($payload['errors'] ?? null) ? $payload['errors'] : [];
+                $firstError = is_array($errors[0] ?? null) ? $errors[0] : [];
+                app(\App\Services\ProfessionalServices\ProposalWorkflowService::class)->confirmProviderAcceptance($proposal);
+
+                AuditEvent::query()->create([
+                    'tenant_id' => $message->tenant_id,
+                    'event' => 'professional_service_proposal.delivery_status_changed',
+                    'subject_type' => \App\Models\ProfessionalServiceProposal::class,
+                    'subject_id' => $proposal->id,
+                    'metadata' => [
+                        'delivery_status' => $status,
+                        'provider_message_id' => $providerMessageId,
+                        'error_code' => isset($firstError['code']) ? (string) $firstError['code'] : null,
+                    ],
+                    'created_at' => now(),
+                ]);
+            }
+        }
+
+        // Keep the restaurant reservation outbox aligned with Meta's delivery
+        // callbacks. "sent" means accepted by Meta; delivered/read are stronger
+        // provider acknowledgements. A provider failure remains visible to staff.
+        $reservationNotification = RestaurantReservationNotification::query()
+            ->where('message_id', $message->id)
+            ->first();
+
+        if ($reservationNotification) {
+            if (in_array($status, ['sent', 'delivered', 'read'], true)) {
+                $reservationNotification->forceFill([
+                    'status' => 'sent',
+                    'failure_reason' => null,
+                ])->save();
+            } elseif ($status === 'failed') {
+                $reservationNotification->forceFill([
+                    'status' => 'needs_staff_action',
+                    'failure_reason' => 'whatsapp_provider_delivery_failed',
+                ])->save();
+            }
+        }
     }
 }

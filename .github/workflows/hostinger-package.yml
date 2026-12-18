@@ -1,0 +1,143 @@
+name: Hostinger deployment package
+# Builds a repeatable archive only; it never deploys or contacts live providers.
+
+on:
+  # This marker file is changed only after the owner requests a fresh ZIP.
+  push:
+    branches:
+      - 'release/core-checkout-integrated'
+    paths:
+      - '.github/hostinger-package-request.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_pgsql, bcmath, curl, xml, intl, zip
+          coverage: none
+
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install production PHP dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Install frontend dependencies and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Assemble Hostinger public_html layout
+        run: |
+          set -euo pipefail
+          mkdir -p hostinger-package
+          rsync -a ./ hostinger-package/ \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='node_modules/' \
+            --exclude='tests/' \
+            --exclude='storage/logs/*' \
+            --exclude='storage/framework/cache/data/*' \
+            --exclude='storage/framework/sessions/*' \
+            --exclude='storage/framework/views/*' \
+            --exclude='.env' \
+            --exclude='.env.hostinger.example' \
+            --exclude='.env.example' \
+            --exclude='docs/' \
+            --exclude='README.md' \
+            --exclude='package.json' \
+            --exclude='package-lock.json' \
+            --exclude='phpunit.xml' \
+            --exclude='vite.config.ts' \
+            --exclude='tsconfig.json' \
+            --exclude='hostinger-package/' \
+            --exclude='*.sqlite' \
+            --exclude='*.sqlite-*'
+          cp .env.hostinger.example hostinger-package/.env
+          cat > hostinger-package/DEPLOYMENT-README.txt <<'TXT'
+          Junction WA - Hostinger shared-hosting package
+
+          DIRECTORY LAYOUT
+          - Extract the ZIP contents directly into Hostinger's public_html/.
+          - Keep the domain document root at public_html/ (do not change it to public_html/public).
+          - The root .htaccess internally routes requests and public assets into Laravel's public/ directory.
+          - The Laravel application root, vendor/, storage/, bootstrap/ and .env remain under public_html/.
+          - Do not remove the root .htaccess. It is required for this document-root layout.
+
+          BEFORE FIRST USE
+          1. Back up the existing website and database before replacing files.
+          2. Upload/extract the ZIP contents directly into public_html/.
+          3. Edit public_html/.env privately. It contains placeholders, not credentials.
+          4. Set APP_URL to the real HTTPS domain and PLATFORM_ADMIN_EMAILS to the intended verified platform-owner email(s). Enter Neon role/password and all provider credentials privately. Keep APP_ENV=production, APP_DEBUG=false and SESSION_SECURE_COOKIE=true.
+          5. Use the direct Neon endpoint in DB_HOST unless connection pooling is explicitly enabled for this project. The Hostinger PDO_PGSQL client must use libpq 14+ for Neon TLS SNI support; an older client can return "Endpoint ID is not specified".
+          6. Generate APP_KEY from public_html/: php artisan key:generate --force
+          7. Use PHP 8.3+ with pdo_pgsql, mbstring, bcmath, ctype, curl, dom, fileinfo, filter, hash, intl, json, openssl, pcre, PDO, session, tokenizer, xml and zip enabled.
+          8. Ensure storage/ and bootstrap/cache/ are writable by the PHP process; do not make the whole application world-writable.
+          9. Verify database connectivity and migration status before applying schema changes. Take a backup first, then run from public_html/: php artisan migrate --force
+          10. Configure a Hostinger cron entry to run php artisan schedule:run every minute from public_html/.
+          11. Configure a second bounded cron invocation for the database queue, for example: php artisan queue:work database --stop-when-empty --max-time=20 --tries=3 --sleep=1 --timeout=45. Confirm Hostinger's actual cron/process limits support the cadence; do not assume a persistent worker is available.
+          12. Run php artisan platform:preflight --strict and verify /health/ready before opening traffic.
+
+          DATABASE
+          PostgreSQL via Neon: DB_CONNECTION=pgsql, DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech,
+          DB_PORT=5432, DB_DATABASE=neondb, DB_USERNAME=<enter privately>,
+          DB_PASSWORD=<enter privately>, DB_SSLMODE=require.
+
+          This archive contains no live provider credentials. It builds an artifact only;
+          it does not deploy, run migrations, connect to Neon, or send provider traffic.
+          TXT
+
+      - name: Verify package layout and private configuration placement
+        run: |
+          test -f hostinger-package/.htaccess
+          test -f hostinger-package/artisan
+          test -f hostinger-package/vendor/autoload.php
+          test -f hostinger-package/public/build/manifest.json
+          test -f hostinger-package/bootstrap/app.php
+          test -f hostinger-package/composer.json
+          test -f hostinger-package/public/.htaccess
+          test -f hostinger-package/public/index.php
+          test -f hostinger-package/.env
+          test ! -e hostinger-package/public/.env
+          test ! -e hostinger-package/.env.example
+          test ! -e hostinger-package/.env.hostinger.example
+          test ! -e hostinger-package/tests
+          test ! -e hostinger-package/node_modules
+          ! grep -Eq '^(APP_KEY|DB_PASSWORD|MAIL_PASSWORD|META_APP_SECRET|META_WEBHOOK_VERIFY_TOKEN|GROQ_API_KEY|GOOGLE_CLIENT_SECRET)=.+$' hostinger-package/.env
+          grep -Fq 'RewriteRule ^(?:app|bootstrap|config|database|resources|routes|vendor|tests|node_modules)(?:/|$) - [F,L,NC]' hostinger-package/.htaccess
+          grep -Fq 'RewriteRule ^storage/(?:app/private|framework|logs)(?:/|$) - [F,L,NC]' hostinger-package/.htaccess
+          grep -Fq 'Require all denied' hostinger-package/.htaccess
+          grep -Fq 'DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech' hostinger-package/.env
+          grep -Fq 'DB_USERNAME=YOUR_NEON_APPLICATION_ROLE' hostinger-package/.env
+          ! grep -q '^PGOPTIONS=' hostinger-package/.env
+          grep -q 'libpq 14+' hostinger-package/DEPLOYMENT-README.txt
+          grep -q 'do not change it to public_html/public' hostinger-package/DEPLOYMENT-README.txt
+
+      - name: Create deployment ZIP
+        run: |
+          cd hostinger-package
+          zip -qr ../junction-wa-hostinger.zip .
+          zip -T ../junction-wa-hostinger.zip
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: junction-wa-hostinger
+          path: junction-wa-hostinger.zip
+          if-no-files-found: error
+          retention-days: 14

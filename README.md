@@ -14,9 +14,15 @@ A reusable multi-tenant WhatsApp Business automation platform using the official
 
 **Google Calendar and dashboards:** OAuth with state/PKCE, encrypted token storage, refresh/revocation, writable calendar selection, per-staff mappings, FreeBusy and event reconciliation are implemented. Business and platform-admin dashboards, tenant usage summaries, audit history, tenant search and CSV export are implemented.
 
+**Commerce and vertical workflows:** Retail and restaurant tenants have tenant-scoped catalogues, WhatsApp cart/order intake, product variants/modifiers, inventory movement history, delivery/pickup rules and staff order management. Salon/beauty uses the appointment workflow; professional services adds qualified leads and manager-approved proposal delivery. Clinic/healthcare remains excluded from public onboarding pending separate privacy, retention and clinical-safety review. Advanced kitchen/POS, automated refunds and other explicitly deferred workflows are not represented as complete.
+
+**Billing and onboarding:** Self-service registration is separate from optional one-time assisted setup. Subscription and onboarding invoices use manual payment-proof submission and platform-owner verification. Renewal invoices are issued seven days before the subscription anniversary, due at the paid-period end, and reconciled every five minutes; cancellation voids unpaid renewal invoices, and past-due subscriptions can be cancelled immediately. No payment gateway or automatic third-party payment collection is enabled.
+
 **Production acceptance still pending:** Actual Neon connection/TLS and migration rehearsal, Hostinger plan/runtime and cron validation, live Meta and Google account validation, penetration/abuse and load testing, browser performance profiling, deployment rehearsal, backup/restore drill and Meta production onboarding. Composer and npm lockfiles are committed, and CI uses reproducible locked installs; this does not replace live infrastructure validation.
 
-**Current CI:** The latest verified merge is PR #60, commit `aedfa2aab934649c86d9db96c45e77cdd1dd5aac`. Post-merge GitHub Actions [run 45754748966](https://github.com/actions/runs/45754748966) passed the full pipeline: SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both databases, Composer and frontend production dependency audits, lockfile-exact frontend install, Vite production build and route-level page-chunk verification. Recent PostgreSQL concurrency coverage includes two independent workers competing for one outbox dispatch lease (PR #56), two customers competing for one appointment slot (PR #58), and distinct first-contact webhook events for the same new sender (PR #59). PR #60 also aligned the README, roadmap and go-live evidence checkpoint. These are CI regressions, not live-provider or production-load evidence.
+**Current release candidate:** The integrated release branch is `release/core-checkout-integrated`, tracked by [PR #70](https://github.com/haseeb1984/whatsapp-business-platform/pull/70), which remains open and draft pending owner review. The full CI pipeline runs against the PR head and covers SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both engines, Composer validation/audit, npm locked install and production audit, Vite production build, lazy-loaded page-chunk verification, and Hostinger package security/workflow guards. Before relying on CI, confirm the green run's head SHA exactly matches the current PR head in the [live status checks](https://github.com/haseeb1984/whatsapp-business-platform/pull/70/checks); an earlier SHA's green run is not evidence for a newer head.
+
+**Hostinger packaging:** The package workflow runs only when `.github/hostinger-package-request.txt` is changed on `release/core-checkout-integrated` or a manual `workflow_dispatch` is requested. Update that marker only after the owner asks for a fresh package. Ordinary code commits and PR updates never generate ZIP artifacts. The request marker is created only for an explicitly requested build and is excluded from the uploaded archive with the rest of `.github/`. The package targets `public_html/` as the document root and internally rewrites requests into Laravel's `public/` directory. This package build does not deploy to Hostinger or verify its live PHP/PDO/Neon runtime.
 
 ## Approved stack
 
@@ -32,15 +38,20 @@ A reusable multi-tenant WhatsApp Business automation platform using the official
 
 Redis, Docker, WebSockets and always-running queue workers are not assumed to be available on Hostinger Business shared hosting.
 
+## Commercial model
+
+Each tenant brings its own Groq key, SMTP account, Google Calendar account and WhatsApp Business Account. Junction Systems owns the central Meta Developer App, while applicable WhatsApp message charges remain payable through the client's own WABA billing arrangement. Self-service setup is free; assisted onboarding is a one-time fee with launch defaults of PKR 2,000 / 3,500 / 5,000, configurable by the Platform Owner. See [Commercial Model](docs/COMMERCIAL-MODEL.md). No payment gateway, paid plan or live WhatsApp traffic is activated without explicit approval.
+
 ## Product goal
 
-One application and one codebase serve multiple independent businesses. Each tenant configures its own WhatsApp connection, business profile, FAQs, services, staff, calendars, hours, policies and users. Onboarding is configuration-driven; separate bot codebases or deployments are not required.
+One application and one codebase serve multiple independent businesses. Each tenant configures its own WhatsApp connection, business profile, FAQs, services, staff, calendars, hours, policies and users. Onboarding is configuration-driven; separate bot codebases or deployments are not required. Public self-service registration and assisted-onboarding requests currently offer retail, salon/beauty, restaurant/food and professional services. Clinic/healthcare is excluded from both flows and from new business-type changes until its privacy, retention and clinical-safety review is accepted.
 
 ## Documentation
 
 | Document | Purpose |
 |---|---|
 | [Requirements](docs/REQUIREMENTS.md) | Product scope and acceptance requirements |
+| [Commercial model](docs/COMMERCIAL-MODEL.md) | Client-owned providers, billing separation and onboarding packages |
 | [Architecture](docs/ARCHITECTURE.md) | Components, deployment topology and runtime constraints |
 | [Database](docs/DATABASE.md) | Tenant model, entities, constraints and indexes |
 | [WhatsApp](docs/WHATSAPP.md) | Meta webhooks, signatures, idempotency and messaging |
@@ -102,9 +113,7 @@ GitHub Actions is the source of truth for the full verification pipeline:
 - Vite production build and lazy-loaded Inertia page-chunk manifest guard
 - Scheduler regression coverage for minute cadence and overlap protection
 
-The latest full CI verification is [run 45754748966](https://github.com/actions/runs/45754748966) for PR #60 merge commit `aedfa2a`. It passed all pipeline steps, including SQLite and PostgreSQL 16 tests, migration rollback/replay, dependency audits, frontend build and route-level page-chunk verification. The PostgreSQL multi-worker concurrency regressions cover outbox dispatch (PR #56), appointment-slot contention (PR #58), and distinct first-contact webhook events for the same sender (PR #59).
-
-Run the checks locally with `composer validate`, `php artisan test`, and `npm run build`. The CI PostgreSQL service is a compatibility gate; it does not replace a connection and migration rehearsal against the actual Neon project.
+The current release candidate's automated verification is tracked on [PR #70 checks](https://github.com/haseeb1984/whatsapp-business-platform/pull/70/checks). The pipeline runs the SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both databases, Composer validation and audit, npm locked install and production audit, Vite production build, and lazy-loaded Inertia page-chunk verification. Always confirm the check run's head SHA matches the PR's current head before relying on it.
 
 Before a production deployment, configure the required environment variables and run `php artisan platform:preflight --strict`. This checks configuration presence and runtime assumptions without printing secrets; it does not validate live Meta/Google credentials or prove Neon connectivity.
 
