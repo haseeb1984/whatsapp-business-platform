@@ -1,0 +1,149 @@
+<?php
+
+namespace Tests\\Feature;
+
+use App\\Models\\Conversation;
+use App\\Models\\Customer;
+use App\\Models\\ProfessionalServiceLead;
+use App\\Models\\Tenant;
+use App\\Models\\User;
+use App\\Support\\Tenancy\\TenantContext;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Tests\\TestCase;
+
+class ProfessionalServiceLeadManagementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_manager_can_assign_and_qualify_a_lead_with_audit_events(): void
+    {
+        [$manager, $tenant] = $this->workspace('lead-manager@example.test', 'manager');
+        $staff = $this->member($tenant, 'lead-staff@example.test', 'staff');
+        $lead = $this->lead($tenant);
+
+        $this->actingAs($manager)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->get('/business/leads')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Business/Leads/Index')
+                ->where('can_manage', true)
+                ->has('team_members', 2)
+            );
+
+        $this->post('/business/leads/'.$lead->id.'/assignment', ['assigned_user_id' => $staff->id])->assertRedirect();
+        $this->post('/business/leads/'.$lead->id.'/status', ['status' => 'qualified'])->assertRedirect();
+
+        $this->assertDatabaseHas('professional_service_leads', [
+            'id' => $lead->id,
+            'tenant_id' => $tenant->id,
+            'assigned_user_id' => $staff->id,
+            'status' => 'qualified',
+        ]);
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'actor_user_id' => $manager->id,
+            'event' => 'professional_service_lead.assigned',
+            'subject_id' => $lead->id,
+        ]);
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'actor_user_id' => $manager->id,
+            'event' => 'professional_service_lead.status_changed',
+            'subject_id' => $lead->id,
+        ]);
+    }
+
+    public function test_staff_cannot_assign_or_change_lead_status(): void
+    {
+        [$staff, $tenant] = $this->workspace('lead-ordinary-staff@example.test', 'staff');
+        $lead = $this->lead($tenant);
+
+        $this->actingAs($staff)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/leads/'.$lead->id.'/assignment', ['assigned_user_id' => $staff->id])->assertForbidden();
+        $this->post('/business/leads/'.$lead->id.'/status', ['status' => 'qualified'])->assertForbidden();
+
+        $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'status' => 'new', 'assigned_user_id' => null]);
+        $this->assertDatabaseCount('audit_events', 0);
+    }
+
+    public function test_assignment_rejects_users_outside_the_active_tenant(): void
+    {
+        [$admin, $tenant] = $this->workspace('lead-tenant-a@example.test');
+        [, $foreignTenant] = $this->workspace('lead-tenant-b@example.test');
+        $foreignUser = $this->member($foreignTenant, 'lead-foreign-user@example.test', 'staff');
+        $lead = $this->lead($tenant);
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/leads/'.$lead->id.'/assignment', ['assigned_user_id' => $foreignUser->id])
+            ->assertSessionHasErrors('assigned_user_id');
+
+        $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'assigned_user_id' => null]);
+    }
+
+    public function test_lead_management_cannot_access_another_tenants_lead(): void
+    {
+        [$admin, $tenant] = $this->workspace('lead-isolation-a@example.test');
+        [, $foreignTenant] = $this->workspace('lead-isolation-b@example.test');
+        $foreignLead = $this->lead($foreignTenant);
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/leads/'.$foreignLead->id.'/assignment', ['assigned_user_id' => null])->assertNotFound();
+        $this->post('/business/leads/'.$foreignLead->id.'/status', ['status' => 'qualified'])->assertNotFound();
+        $this->get('/business/leads')->assertOk()->assertInertia(fn ($page) => $page->has('leads', 0));
+    }
+
+    public function test_converted_and_proposal_pending_leads_cannot_be_manually_rewritten(): void
+    {
+        [$admin, $tenant] = $this->workspace('lead-terminal-status@example.test');
+        $lead = $this->lead($tenant);
+
+        TenantContext::runForTenant($tenant->id, function () use ($lead): void {
+            $lead->forceFill(['status' => 'proposal_pending'])->save();
+        });
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/leads/'.$lead->id.'/status', ['status' => 'lost'])
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'status' => 'proposal_pending']);
+    }
+
+    private function workspace(string $email, string $role = 'business_admin'): array
+    {
+        $user = User::query()->create(['name' => 'Lead Manager', 'email' => $email, 'password' => 'StrongPassword123']);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $tenant = Tenant::query()->create([
+            'name' => 'Professional Lead Workspace',
+            'slug' => str_replace(['@', '.'], '-', $email),
+            'business_type' => 'professional_services',
+        ]);
+        $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
+        return [$user, $tenant];
+    }
+
+    private function member(Tenant $tenant, string $email, string $role): User
+    {
+        $user = User::query()->create(['name' => 'Workspace Member', 'email' => $email, 'password' => 'StrongPassword123']);
+        $user->forceFill(['email_verified_at' => now()])->save();
+        $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        return $user;
+    }
+
+    private function lead(Tenant $tenant): ProfessionalServiceLead
+    {
+        return TenantContext::runForTenant($tenant->id, function (): ProfessionalServiceLead {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+            $conversation = Conversation::query()->create(['customer_id' => $customer->id]);
+            return ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Website project',
+                'service_interest' => 'Web development',
+                'scope_summary' => 'Build a customer website.',
+                'status' => 'new',
+            ]);
+        });
+    }
+}
