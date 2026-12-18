@@ -180,7 +180,7 @@ export default function ProfessionalServiceLeadsIndex({ leads, team_members, can
                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                                 <div>
                                                     <p className="text-sm font-semibold text-slate-800">{proposal.title} · v{proposal.revision}</p>
-                                                    <p className="text-xs text-slate-500">{proposal.total_amount} {proposal.currency} · {proposal.status.replaceAll('_', ' ')}{proposal.valid_until ? ` · valid until ${proposal.valid_until}` : ''}</p>
+                                                    <p className="text-xs text-slate-500">{proposal.total_amount} {proposal.currency} · {proposal.status === 'queued' ? 'awaiting WhatsApp delivery' : proposal.status === 'delivery_unknown' ? 'delivery outcome unknown — verify before retry' : proposal.status.replaceAll('_', ' ')}{proposal.valid_until ? ` · valid until ${proposal.valid_until}` : ''}</p>
                                                 </div>
                                                 <div className="flex gap-2">
                                                     {can_manage && proposal.status === 'draft' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/approve`, {}, { preserveScroll: true })} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700">Approve</button>}
