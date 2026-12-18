@@ -547,10 +547,10 @@ Artisan::command('webhooks:reconcile-stale-processing {--tenant=}', function ():
                 return false;
             }
 
-            // Current webhook processing commits the processing and processed
-            // states in one database transaction, so a worker crash rolls both
-            // back. This lease is retained only to recover legacy/orphaned rows
-            // left by earlier versions or manual operational intervention.
+            // The worker commits its attempt counter and processing lease before
+            // opening the business-event transaction. A terminated worker can
+            // therefore leave a durable processing row; reclaim it only after the
+            // ten-minute lease expires, under this row lock, before redispatching.
             \Illuminate\Support\Facades\DB::table('webhook_events')
                 ->where('id', $eventId)
                 ->update([
