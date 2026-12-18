@@ -337,26 +337,35 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return null;
             }
 
-            $sentProposals = $lead->proposals()
-                ->where('status', 'sent')
+            $decisionProposals = $lead->proposals()
+                ->whereIn('status', ['sent', 'delivery_unknown'])
                 ->lockForUpdate()
                 ->get();
 
-            if ($sentProposals->count() !== 1) {
-                if ($sentProposals->count() > 1) {
-                    ConversationNote::query()->create([
-                        'conversation_id' => $conversation->id,
-                        'created_by_user_id' => null,
-                        'body' => 'Customer sent a proposal acceptance/decline response while multiple proposal revisions are awaiting a decision. Staff must clarify which revision the customer means; no proposal was changed.',
-                    ]);
+            if ($decisionProposals->count() > 1) {
+                ConversationNote::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'created_by_user_id' => null,
+                    'body' => 'Customer sent a proposal acceptance/decline response while multiple proposal revisions may have reached them. Staff must clarify which revision the customer means; no proposal was changed.',
+                ]);
 
-                    return ['notify' => true, 'status' => 'ambiguous'];
-                }
+                return ['notify' => true, 'status' => 'ambiguous'];
+            }
 
+            if ($decisionProposals->isEmpty()) {
                 return null;
             }
 
-            $proposal = $sentProposals->first();
+            $proposal = $decisionProposals->first();
+            if ($proposal->status !== 'sent') {
+                ConversationNote::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'created_by_user_id' => null,
+                    'body' => 'Customer replied to a proposal whose WhatsApp delivery outcome is unknown. Staff must reconcile delivery before recording acceptance or decline; no proposal was changed.',
+                ]);
+
+                return ['notify' => true, 'status' => 'delivery_unknown'];
+            }
             $updated = $accept
                 ? app(ProposalWorkflowService::class)->accept($proposal)
                 : app(ProposalWorkflowService::class)->decline($proposal);
