@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services\\ProfessionalServices;
+namespace App\Services\ProfessionalServices;
 
-use App\\Models\\Conversation;
-use App\\Models\\ProfessionalServiceLead;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\Conversation;
+use App\Models\ProfessionalServiceLead;
+use Illuminate\Support\Facades\DB;
 
 class LeadQualificationService
 {
