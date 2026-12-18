@@ -44,6 +44,16 @@ class ProfessionalServiceLeadController extends Controller
             ->limit(100)
             ->get();
 
+        $conversationIds = $leads->pluck('conversation_id')->filter()->unique()->values()->all();
+        $latestInboundByConversation = Message::query()
+            ->whereIn('conversation_id', $conversationIds)
+            ->where('direction', 'inbound')
+            ->orderByDesc('sent_at')
+            ->orderByDesc('created_at')
+            ->get()
+            ->groupBy('conversation_id')
+            ->map(fn ($messages) => $messages->first());
+
         $proposalIds = $leads->flatMap(fn (ProfessionalServiceLead $lead) => $lead->proposals->pluck('id'))->all();
         $deliveryStatuses = AuditEvent::query()
             ->where('tenant_id', $tenant->id)
@@ -83,6 +93,8 @@ class ProfessionalServiceLeadController extends Controller
                 'assigned_user_id' => $lead->assigned_user_id,
                 'assigned_user' => $lead->assignedUser?->name,
                 'conversation_id' => $lead->conversation_id,
+                'service_window_open' => ($latestInboundByConversation[$lead->conversation_id] ?? null)?->sent_at !== null
+                    && $latestInboundByConversation[$lead->conversation_id]->sent_at->gte(now()->subHours(24)),
                 'proposal_count' => $lead->proposals->count(),
                 'latest_proposal_status' => $lead->proposals->first()?->status,
                 'proposals' => $lead->proposals->map(fn ($proposal): array => [
