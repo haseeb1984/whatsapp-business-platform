@@ -74,7 +74,10 @@ class BookingConversationHandler
                 if ($session->state === 'hold_created' && $session->appointment_id) {
                     $appointment = Appointment::query()->find($session->appointment_id);
                     $canRestart = $appointment !== null
-                        && in_array($appointment->status, ['confirmed', 'failed', 'expired', 'cancelled'], true);
+                        && (
+                            in_array($appointment->status, ['failed', 'expired', 'cancelled'], true)
+                            || ($appointment->status === 'confirmed' && $appointment->calendar_sync_status === 'synced')
+                        );
                 }
 
                 if ($canRestart && $this->isBookingIntent($message)) {
@@ -388,7 +391,7 @@ class BookingConversationHandler
 
         try {
             $appointment = $this->reschedules->reschedule($session->appointment_id, $requestedStart, $idempotencyKey);
-        } catch (\\Throwable) {
+        } catch (\Throwable) {
             $session->forceFill(['state' => 'hold_created', 'offered_slots' => null, 'expires_at' => now()->addDay()])->save();
             return $this->holdStatus($session);
         }
@@ -436,13 +439,13 @@ class BookingConversationHandler
         } elseif ($appointment && $appointment->status === 'confirmed') {
             try {
                 $this->calendar->cancel($appointment->id);
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 return 'I could not confirm the cancellation with the business calendar. Your appointment has not been marked as cancelled; a team member will need to review it.';
             }
         }
 
         $session->forceFill(['state' => 'cancelled', 'expires_at' => now()])->save();
-        return $appointment && $appointment->status === 'confirmed'
+        return $appointment && in_array($appointment->status, ['confirmed', 'cancelled'], true)
             ? 'Your confirmed appointment has been cancelled and removed from the business calendar.'
             : 'Your booking request has been cancelled.';
     }

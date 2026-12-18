@@ -324,4 +324,22 @@ class BookingConversationHandlerTest extends TestCase
     }
 
 
+
+    public function test_customer_cannot_restart_booking_while_a_calendar_change_is_unresolved(): void
+    {
+        [$tenant, $conversation, $serviceId] = $this->conversation('booking-no-restart-during-reconciliation');
+        [$appointment, $session] = $this->createConfirmedConversationAppointment($conversation, $serviceId);
+        TenantContext::runForTenant($tenant->id, fn () => $appointment->forceFill(['calendar_sync_status' => 'unknown'])->save());
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+            $conversation,
+            'book',
+            'wamid-book-during-calendar-reconciliation',
+        ));
+
+        $this->assertStringContainsString('still being reconciled', strtolower($reply));
+        $this->assertDatabaseHas('conversation_booking_sessions', ['id' => $session->id, 'state' => 'hold_created']);
+    }
+
+
 }

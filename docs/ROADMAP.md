@@ -827,4 +827,4 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Allow explicit customer cancellation of a confirmed appointment through the guarded Calendar deletion orchestrator; only mark cancelled after provider deletion succeeds.
 - [x] Preserve booking-session state and tenant/customer ownership checks; prevent restarting or making another change while a Calendar operation remains unresolved.
 - [x] Add conversation-level regression tests for customer rescheduling and cancellation; underlying Calendar orchestration and retry behavior remain covered by their dedicated suites.
-- [ ] Verify consolidated SQLite/PostgreSQL CI, migration rollback/replay and all frontend/dependency gates.
+- [ ] Verify consolidated SQLite/PostgreSQL CI, migration rollback/replay and all frontend/dependency gates; initial run #2921 exposed a PHP catch-clause escaping error, now corrected before re-verification.
