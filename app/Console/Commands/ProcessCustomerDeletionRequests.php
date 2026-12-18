@@ -149,6 +149,38 @@ class ProcessCustomerDeletionRequests extends Command
                             ->whereIn('conversation_id', clone $conversationIds)
                             ->update(['body' => Crypt::encryptString(''), 'updated_at' => now()]);
 
+                        $commerceSessionIds = DB::table('commerce_order_sessions')
+                            ->select('id')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('conversation_id', clone $conversationIds);
+                        DB::table('commerce_order_session_items')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('session_id', clone $commerceSessionIds)
+                            ->delete();
+                        DB::table('commerce_order_sessions')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('conversation_id', clone $conversationIds)
+                            ->update([
+                                'state' => 'expired',
+                                'product_id' => null,
+                                'variant_id' => null,
+                                'quantity' => null,
+                                'shipping_address' => null,
+                                'last_reply' => null,
+                                'updated_at' => now(),
+                            ]);
+                        DB::table('restaurant_reservation_sessions')
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('conversation_id', clone $conversationIds)
+                            ->update([
+                                'state' => 'expired',
+                                'reservation_id' => null,
+                                'party_size' => null,
+                                'local_date' => null,
+                                'local_time' => null,
+                                'updated_at' => now(),
+                            ]);
+
                         DB::table('orders')
                             ->where('tenant_id', $request->tenant_id)
                             ->where('customer_id', $request->customer_id)
