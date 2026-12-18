@@ -38,6 +38,33 @@ class SubscriptionCancellationTest extends TestCase
         ]);
     }
 
+    public function test_past_due_subscription_can_be_cancelled_immediately(): void
+    {
+        [$user, $tenant, $subscription, $invoice] = $this->customerWithRenewalInvoice();
+        $subscription->forceFill([
+            'status' => 'past_due',
+            'ends_at' => now()->subMinute(),
+            'next_billing_at' => now()->subMinute(),
+        ])->save();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/billing/subscriptions/cancel')
+            ->assertRedirect(route('business.billing.index'));
+
+        $subscription->refresh();
+        $invoice->refresh();
+
+        $this->assertSame('cancelled', $subscription->status);
+        $this->assertFalse($subscription->cancel_at_period_end);
+        $this->assertNotNull($subscription->cancelled_at);
+        $this->assertSame('voided', $invoice->status);
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'event' => 'tenant.subscription.cancelled',
+            'subject_id' => $subscription->id,
+        ]);
+    }
+
     public function test_cancellation_is_blocked_while_renewal_payment_proof_is_awaiting_review(): void
     {
         [$user, $tenant, $subscription, $invoice] = $this->customerWithRenewalInvoice();
