@@ -22,7 +22,8 @@ class BusinessDataGovernanceController extends Controller
     private const RECORD_TABLES = [
         'customer' => 'customers', 'conversation' => 'conversations', 'message' => 'messages',
         'order' => 'orders', 'invoice' => 'billing_invoices', 'appointment' => 'appointments',
-        'audit_event' => 'audit_events',
+        'audit_event' => 'audit_events', 'restaurant_reservation' => 'restaurant_reservations',
+        'professional_service_lead' => 'professional_service_leads', 'professional_service_proposal' => 'professional_service_proposals',
     ];
 
     public function index(): Response
@@ -70,7 +71,8 @@ class BusinessDataGovernanceController extends Controller
                 'customer' => $record->id,
                 'conversation' => $record->customer_id,
                 'message' => DB::table('conversations')->where('tenant_id', $tenantId)->where('id', $record->conversation_id)->value('customer_id'),
-                'order', 'appointment' => $record->customer_id,
+                'order', 'appointment', 'restaurant_reservation', 'professional_service_lead' => $record->customer_id,
+                'professional_service_proposal' => DB::table('professional_service_leads')->where('tenant_id', $tenantId)->where('id', $record->lead_id)->value('customer_id'),
                 default => null,
             };
 
@@ -100,7 +102,8 @@ class BusinessDataGovernanceController extends Controller
                 'customer' => $lockedRecord->id,
                 'conversation' => $lockedRecord->customer_id,
                 'message' => DB::table('conversations')->where('tenant_id', $tenantId)->where('id', $lockedRecord->conversation_id)->value('customer_id'),
-                'order', 'appointment' => $lockedRecord->customer_id,
+                'order', 'appointment', 'restaurant_reservation', 'professional_service_lead' => $lockedRecord->customer_id,
+                'professional_service_proposal' => DB::table('professional_service_leads')->where('tenant_id', $tenantId)->where('id', $lockedRecord->lead_id)->value('customer_id'),
                 default => null,
             };
 
