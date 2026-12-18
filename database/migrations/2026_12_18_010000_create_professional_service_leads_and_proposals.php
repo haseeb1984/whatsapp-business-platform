@@ -19,7 +19,7 @@ return new class extends Migration {
             $table->string('budget_currency', 3)->nullable();
             $table->decimal('budget_amount', 12, 2)->nullable();
             $table->string('preferred_timeline', 120)->nullable();
-            $table->json('qualification_data')->nullable();
+            $table->text('qualification_data')->nullable();
             $table->string('status', 32)->default('new');
             $table->timestampTz('qualified_at')->nullable();
             $table->timestampTz('converted_at')->nullable();
@@ -42,7 +42,7 @@ return new class extends Migration {
             $table->foreignId('approved_by_user_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('title', 180);
             $table->text('scope_summary');
-            $table->json('line_items');
+            $table->text('line_items');
             $table->decimal('subtotal_amount', 12, 2);
             $table->decimal('tax_amount', 12, 2)->default(0);
             $table->decimal('total_amount', 12, 2);
