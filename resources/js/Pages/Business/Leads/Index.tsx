@@ -1,6 +1,20 @@
 import { Head, router, useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+type Proposal = {
+    id: string;
+    revision: number;
+    title: string;
+    scope_summary: string;
+    line_items: { description: string; quantity: number; unit_amount: string; line_total: string }[];
+    subtotal_amount: string;
+    tax_amount: string;
+    total_amount: string;
+    currency: string;
+    status: string;
+    valid_until: string | null;
+};
+
 type Lead = {
     id: string;
     title: string | null;
@@ -16,6 +30,7 @@ type Lead = {
     conversation_id: string | null;
     proposal_count: number;
     latest_proposal_status: string | null;
+    proposals: Proposal[];
     updated_at: string | null;
 };
 
@@ -26,6 +41,61 @@ type Props = {
     can_manage: boolean;
     filters: { status: string; search: string };
 };
+
+function ProposalComposer({ lead }: { lead: Lead }) {
+    const form = useForm({
+        title: lead.title || lead.service_interest || 'Project proposal',
+        scope_summary: lead.scope_summary || '',
+        currency: 'PKR',
+        line_items: [{ description: lead.service_interest || 'Professional services', quantity: 1, unit_amount: '0.00' }],
+        tax_amount: '0.00',
+        valid_until: '',
+    });
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        form.transform(data => ({ ...data, valid_until: data.valid_until || null }));
+        form.post(`/business/leads/${lead.id}/proposals`, { preserveScroll: true });
+    }
+
+    return (
+        <details className="mt-4 rounded-lg border border-slate-200 bg-slate-50">
+            <summary className="cursor-pointer px-3 py-2.5 text-sm font-semibold text-blue-700">Create proposal draft</summary>
+            <form onSubmit={submit} className="grid gap-3 border-t border-slate-200 p-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-600">Proposal title
+                    <input required maxLength={180} value={form.data.title} onChange={event => form.setData('title', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Currency (ISO code)
+                    <input required minLength={3} maxLength={3} value={form.data.currency} onChange={event => form.setData('currency', event.target.value.toUpperCase())} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Scope of work
+                    <textarea required maxLength={10000} rows={3} value={form.data.scope_summary} onChange={event => form.setData('scope_summary', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Line item
+                    <input required maxLength={500} value={form.data.line_items[0].description} onChange={event => form.setData('line_items', [{ ...form.data.line_items[0], description: event.target.value }])} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Quantity
+                    <input required type="number" min="1" max="10000" step="1" value={form.data.line_items[0].quantity} onChange={event => form.setData('line_items', [{ ...form.data.line_items[0], quantity: Number(event.target.value) }])} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Unit amount
+                    <input required inputMode="decimal" pattern="\\d+(?:\\.\\d{1,2})?" value={form.data.line_items[0].unit_amount} onChange={event => form.setData('line_items', [{ ...form.data.line_items[0], unit_amount: event.target.value }])} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Tax amount
+                    <input inputMode="decimal" pattern="\\d+(?:\\.\\d{1,2})?" value={form.data.tax_amount} onChange={event => form.setData('tax_amount', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Valid until (optional)
+                    <input type="date" value={form.data.valid_until} onChange={event => form.setData('valid_until', event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900" />
+                </label>
+                {form.errors.proposal && <p className="text-xs text-red-700 sm:col-span-2">{form.errors.proposal}</p>}
+                {form.errors.line_items && <p className="text-xs text-red-700 sm:col-span-2">{form.errors.line_items}</p>}
+                <div className="sm:col-span-2">
+                    <button type="submit" disabled={form.processing} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{form.processing ? 'Saving…' : 'Save draft'}</button>
+                    <p className="mt-2 text-xs text-slate-500">Drafts are internal only. A manager must approve before the proposal can be marked as sent.</p>
+                </div>
+            </form>
+        </details>
+    );
+}
 
 export default function ProfessionalServiceLeadsIndex({ leads, team_members, can_manage, filters }: Props) {
     const form = useForm({ status: filters.status, search: filters.search });
@@ -100,8 +170,32 @@ export default function ProfessionalServiceLeadsIndex({ leads, team_members, can
                                 {lead.budget && <span>Budget: {lead.budget}</span>}
                                 {lead.preferred_timeline && <span>Timeline: {lead.preferred_timeline}</span>}
                                 <span>Assigned: {lead.assigned_user || 'Unassigned'}</span>
-                                <span>Proposals: {lead.proposal_count}{lead.latest_proposal_status ? ` · latest ${lead.latest_proposal_status}` : ''}</span>
                             </div>
+
+                            {lead.proposals.length > 0 && (
+                                <div className="mt-4 space-y-2">
+                                    <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">Proposal revisions</h3>
+                                    {lead.proposals.map(proposal => (
+                                        <div key={proposal.id} className="rounded-lg border border-slate-200 p-3">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <div>
+                                                    <p className="text-sm font-semibold text-slate-800">{proposal.title} · v{proposal.revision}</p>
+                                                    <p className="text-xs text-slate-500">{proposal.total_amount} {proposal.currency} · {proposal.status.replaceAll('_', ' ')}{proposal.valid_until ? ` · valid until ${proposal.valid_until}` : ''}</p>
+                                                </div>
+                                                <div className="flex gap-2">
+                                                    {can_manage && proposal.status === 'draft' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/approve`, {}, { preserveScroll: true })} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700">Approve</button>}
+                                                    {can_manage && proposal.status === 'approved' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/send`, {}, { preserveScroll: true })} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Mark sent</button>}
+                                                </div>
+                                            </div>
+                                            <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{proposal.scope_summary}</p>
+                                            <ul className="mt-2 space-y-1 text-xs text-slate-600">
+                                                {proposal.line_items.map((item, index) => <li key={index}>{item.description} × {item.quantity}: {item.line_total} {proposal.currency}</li>)}
+                                            </ul>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+
                             {can_manage && (
                                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                                     <label className="text-xs font-semibold text-slate-600">
@@ -119,6 +213,7 @@ export default function ProfessionalServiceLeadsIndex({ leads, team_members, can
                                     {['new', 'qualified'].includes(lead.status) && <button type="button" onClick={() => changeStatus(lead.id, 'lost')} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Mark lost</button>}
                                 </div>
                             )}
+                            {!['converted', 'lost'].includes(lead.status) && <ProposalComposer lead={lead} />}
                         </article>
                     ))}
                 </div>
