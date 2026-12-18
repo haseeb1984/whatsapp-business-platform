@@ -85,7 +85,9 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
                 $event->forceFill([
                     'status' => 'pending',
-                    'attempts' => $event->attempts + 1,
+                    // The attempt was already counted when the event entered processing.
+                    // Do not increment again in the exception path.
+                    'attempts' => $event->attempts,
                     'error_summary' => 'Webhook event processing failed; the job will retry.',
                 ])->save();
             });
