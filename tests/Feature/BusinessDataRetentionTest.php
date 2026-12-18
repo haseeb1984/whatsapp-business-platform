@@ -366,9 +366,10 @@ class BusinessDataRetentionTest extends TestCase
         $lead = null;
         $proposal = null;
         $hold = null;
+        $proposalHold = null;
         $deletion = null;
 
-        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$hold, &$deletion): void {
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$hold, &$proposalHold, &$deletion): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer']);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
@@ -420,6 +421,11 @@ class BusinessDataRetentionTest extends TestCase
                 'record_id' => $reservation->id,
                 'reason' => 'Retain reservation details for a dispute',
             ]);
+            $proposalHold = DataRetentionHold::query()->create([
+                'record_type' => 'professional_service_proposal',
+                'record_id' => $proposal->id,
+                'reason' => 'Retain the approved proposal for a dispute',
+            ]);
             $deletion = CustomerDeletionRequest::query()->create([
                 'customer_id' => $customer->id,
                 'requested_by_user_id' => $user->id,
@@ -434,8 +440,9 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'on_hold']);
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => 'Private anniversary surprise details']);
 
-        TenantContext::runForTenant($tenant->id, function () use ($hold): void {
+        TenantContext::runForTenant($tenant->id, function () use ($hold, $proposalHold): void {
             $hold->forceFill(['released_at' => now()])->save();
+            $proposalHold->forceFill(['released_at' => now()])->save();
         });
         Artisan::call('customer-deletions:process');
 
@@ -446,6 +453,7 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => null]);
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'title' => null, 'scope_summary' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
         $this->assertDatabaseHas('professional_service_proposals', ['id' => $proposal->id, 'scope_summary' => '']);
+        $this->assertSame([], \App\Models\ProfessionalServiceProposal::query()->findOrFail($proposal->id)->line_items);
 
         TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
             $note = ConversationNote::query()->where('conversation_id', $conversation->id)->firstOrFail();
