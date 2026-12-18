@@ -48,7 +48,9 @@ class FaqRetrievalService
 
             $matches[] = [
                 'faq' => $faq,
-                'score' => $overlap / count($tokens),
+                // Penalize a one-word query matching one token in a much longer FAQ.
+                // A short keyword must not be treated as an exact, high-confidence question match.
+                'score' => $overlap / max(count($tokens), count($faqTokens)),
             ];
         }
 
