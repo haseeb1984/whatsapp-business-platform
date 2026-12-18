@@ -68,6 +68,20 @@ class RestaurantReservationTest extends TestCase
             'restaurant_reservation_duration_minutes' => 180,
         ]));
         $this->assertTrue($savedEnd->equalTo($reservation->fresh()->ends_at), 'Changing the default must not rewrite an existing reservation interval.');
+
+        TenantContext::runForTenant($tenant->id, function () use ($customer): void {
+            try {
+                app(RestaurantReservationService::class)->requestReservation(
+                    $customer->id,
+                    '2026-12-02 19:00',
+                    2,
+                    'configured-seating-duration',
+                );
+                $this->fail('Reusing an idempotency key with a different calculated end time must be rejected.');
+            } catch (ValidationException $exception) {
+                $this->assertArrayHasKey('idempotency_key', $exception->errors());
+            }
+        });
     }
 
     public function test_reservation_request_allocates_smallest_suitable_table_and_is_idempotent(): void
