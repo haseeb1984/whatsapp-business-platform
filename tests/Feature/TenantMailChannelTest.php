@@ -25,7 +25,7 @@ class TenantMailChannelTest extends TestCase
         $tenant = new Tenant(['name' => 'Tenant Mail Workspace', 'slug' => 'tenant-mail-workspace']);
         $tenant->settings = [
             'smtp' => [
-                'host' => 'smtp.tenant.example.test',
+                'host' => 'smtp.tenant.example.com',
                 'port' => 465,
                 'encryption' => 'ssl',
                 'username' => 'tenant-mailbox@example.test',
@@ -46,7 +46,7 @@ class TenantMailChannelTest extends TestCase
             return is_array($config)
                 && ($config['host'] ?? null) === '93.184.216.34'
                 && ($config['scheme'] ?? null) === 'smtps'
-                && ($config['stream']['ssl']['peer_name'] ?? null) === 'smtp.tenant.example.test'
+                && ($config['stream']['ssl']['peer_name'] ?? null) === 'smtp.tenant.example.com'
                 && ($config['username'] ?? null) === 'tenant-mailbox@example.test'
                 && ($config['password'] ?? null) === 'tenant-smtp-password'
                 && ($data['__laravel_notification'] ?? null) === TenantStaffInvitation::class;
@@ -96,8 +96,8 @@ class TenantMailChannelTest extends TestCase
     public function test_sequential_notifications_keep_each_tenants_smtp_transport_isolated(): void
     {
         $tenants = collect([
-            ['name' => 'First Mail Workspace', 'slug' => 'first-mail-workspace', 'host' => 'smtp.first.example.test'],
-            ['name' => 'Second Mail Workspace', 'slug' => 'second-mail-workspace', 'host' => 'smtp.second.example.test'],
+            ['name' => 'First Mail Workspace', 'slug' => 'first-mail-workspace', 'host' => 'smtp.first.example.com'],
+            ['name' => 'Second Mail Workspace', 'slug' => 'second-mail-workspace', 'host' => 'smtp.second.example.com'],
         ])->map(function (array $data): Tenant {
             $tenant = new Tenant(['name' => $data['name'], 'slug' => $data['slug']]);
             $tenant->settings = [
