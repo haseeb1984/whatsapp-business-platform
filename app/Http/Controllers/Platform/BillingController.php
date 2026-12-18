@@ -156,11 +156,22 @@ class BillingController extends Controller
             // Match the subscription -> invoice lock order used by the renewal
             // scheduler so simultaneous approval and renewal reconciliation cannot
             // deadlock by acquiring these two rows in opposite order.
-            $invoiceReference = BillingInvoice::query()->findOrFail($locked->billing_invoice_id);
+            $invoiceReference = BillingInvoice::query()
+                ->where('tenant_id', $locked->tenant_id)
+                ->whereKey($locked->billing_invoice_id)
+                ->firstOrFail();
             $subscription = $invoiceReference->tenant_subscription_id
-                ? TenantSubscription::query()->whereKey($invoiceReference->tenant_subscription_id)->lockForUpdate()->firstOrFail()
+                ? TenantSubscription::query()
+                    ->where('tenant_id', $invoiceReference->tenant_id)
+                    ->whereKey($invoiceReference->tenant_subscription_id)
+                    ->lockForUpdate()
+                    ->firstOrFail()
                 : null;
-            $invoice = BillingInvoice::query()->whereKey($locked->billing_invoice_id)->lockForUpdate()->firstOrFail();
+            $invoice = BillingInvoice::query()
+                ->where('tenant_id', $locked->tenant_id)
+                ->whereKey($locked->billing_invoice_id)
+                ->lockForUpdate()
+                ->firstOrFail();
             abort_unless((string) $locked->tenant_id === (string) $invoice->tenant_id, 409, 'Payment and invoice tenant mismatch.');
             abort_unless(
                 ! $subscription || (string) $subscription->tenant_id === (string) $invoice->tenant_id,
