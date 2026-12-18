@@ -790,7 +790,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Reconcile definite delivery failures back to an approved/retryable state; keep unknown provider outcomes blocked from automatic resend.
 - [x] Process explicit customer accept/decline replies from the same WhatsApp conversation; ambiguous wording or multiple pending revisions never auto-accept.
 - [ ] Verify this phase with consolidated SQLite/PostgreSQL CI, migration rollback/replay, frontend build, and dependency audits.
-- [ ] Add approved WhatsApp-template delivery for proposals after the 24-hour customer service window.
-- [ ] Reconcile Meta delivered/read/failed status webhooks with proposal delivery status and customer-facing audit history.
+- [x] Add approved WhatsApp-template delivery for proposals after the 24-hour customer service window, using tenant-owned Meta-approved templates and explicit placeholder values.
+- [x] Reconcile Meta delivered/read/failed status webhooks with proposal delivery status and customer-facing audit history.
 
-**Status:** Application implementation and focused feature coverage are present on the draft integration branch. Provider acceptance is distinct from queued delivery; an unknown provider outcome is not automatically resent. Full CI and the remaining template/webhook acceptance gates are still pending. No production deployment or database changes are included.
+**Status:** The proposal workflow now supports approved-template delivery after the 24-hour service window, while staff-authorized template sends remain compatible with human handover. Meta delivery callbacks are recorded as tenant audit events and the latest provider delivery status is shown in the lead inbox; `sent` remains distinct from `delivered` and `read`. Focused CI passed on commit `6588e20`; subsequent service-window timestamp ordering and inbox availability hardening are awaiting the latest full CI rerun. No production deployment or database changes are included.
