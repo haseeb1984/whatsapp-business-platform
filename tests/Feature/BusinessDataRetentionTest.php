@@ -455,6 +455,7 @@ class BusinessDataRetentionTest extends TestCase
             $lead = \App\Models\ProfessionalServiceLead::query()->create([
                 'customer_id' => $customer->id, 'title' => 'Private client project',
                 'scope_summary' => 'Confidential business requirements', 'service_interest' => 'Consulting',
+                'budget_currency' => 'PKR', 'budget_amount' => 50000,
                 'preferred_timeline' => 'Next month', 'qualification_data' => ['private_contact' => 'client@example.test'],
             ]);
             $proposal = \App\Models\ProfessionalServiceProposal::query()->create([
@@ -508,8 +509,8 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => null]);
-        $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'title' => null, 'scope_summary' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
-        $this->assertDatabaseHas('professional_service_proposals', ['id' => $proposal->id, 'scope_summary' => '']);
+        $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'title' => null, 'scope_summary' => null, 'budget_currency' => null, 'budget_amount' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
+        $this->assertDatabaseHas('professional_service_proposals', ['id' => $proposal->id, 'title' => 'Redacted proposal', 'scope_summary' => '']);
         $this->assertSame([], \App\Models\ProfessionalServiceProposal::query()->findOrFail($proposal->id)->line_items);
 
         TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
