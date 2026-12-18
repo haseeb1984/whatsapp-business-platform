@@ -314,9 +314,6 @@ class BusinessDataRetentionTest extends TestCase
         Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
 
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
-        $this->assertDatabaseHas('commerce_order_sessions', ['id' => $commerceSession->id, 'state' => 'expired', 'shipping_address' => null, 'last_reply' => null, 'product_id' => null, 'quantity' => null]);
-        $this->assertDatabaseMissing('commerce_order_session_items', ['id' => $commerceSessionItem->id]);
-        $this->assertDatabaseHas('restaurant_reservation_sessions', ['id' => $reservationSession->id, 'state' => 'expired', 'reservation_id' => null, 'party_size' => null, 'local_date' => null, 'local_time' => null]);
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
             ->post('/business/data-governance/holds', [
                 'record_type' => 'message',
@@ -523,11 +520,14 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'completed']);
         $this->assertDatabaseHas('customers', ['id' => $customer->id, 'display_name' => 'Deleted customer', 'whatsapp_wa_id' => 'deleted-'.$customer->id]);
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
+        $this->assertDatabaseHas('commerce_order_sessions', ['id' => $commerceSession->id, 'state' => 'expired', 'shipping_address' => null, 'last_reply' => null, 'product_id' => null, 'quantity' => null]);
+        $this->assertDatabaseMissing('commerce_order_session_items', ['id' => $commerceSessionItem->id]);
+        $this->assertDatabaseHas('restaurant_reservation_sessions', ['id' => $reservationSession->id, 'state' => 'expired', 'reservation_id' => null, 'party_size' => null, 'local_date' => null, 'local_time' => null]);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => null]);
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'conversation_id' => null, 'title' => null, 'service_interest' => null, 'scope_summary' => null, 'budget_currency' => null, 'budget_amount' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
         $this->assertDatabaseHas('professional_service_proposals', ['id' => $proposal->id, 'title' => 'Redacted proposal', 'scope_summary' => '']);
-        $this->assertSame([], \App\Models\ProfessionalServiceProposal::query()->findOrFail($proposal->id)->line_items);
+        $this->assertSame([], TenantContext::runForTenant($tenant->id, fn () => \App\Models\ProfessionalServiceProposal::query()->findOrFail($proposal->id)->line_items));
 
         TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
             $note = ConversationNote::query()->where('conversation_id', $conversation->id)->firstOrFail();
