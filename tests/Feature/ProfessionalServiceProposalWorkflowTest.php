@@ -198,6 +198,25 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_proposal_cannot_be_sent_as_freeform_text_after_the_24_hour_window(): void
+    {
+        [$user, $tenant, $lead] = $this->workspace('proposal-window-closed@example.test');
+        $proposal = TenantContext::runForTenant($tenant->id, function () use ($user, $lead) {
+            $workflow = app(ProposalWorkflowService::class);
+            $draft = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Follow-up proposal',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+            return $workflow->approve($draft, $user->id);
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/proposals/'.$proposal->id.'/send')->assertUnprocessable();
+        $this->assertSame('approved', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
+    }
+
     public function test_proposal_routes_reject_invalid_currency_and_foreign_tenant_proposal_ids(): void
     {
         [$admin, $tenant, $lead] = $this->workspace('proposal-route-validation@example.test');
