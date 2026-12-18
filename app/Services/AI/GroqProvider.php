@@ -24,12 +24,13 @@ class GroqProvider implements AiProviderInterface
                 try { $apiKey = Crypt::decryptString($encryptedKey); } catch (\Throwable) { $apiKey = null; }
             }
         }
-        $model = config('services.groq.model');
         $baseUrl = rtrim((string) config('services.groq.base_url'), '/');
 
-        if (! is_string($apiKey) || $apiKey === '' || ! is_string($model) || $model === '' || $baseUrl === '') {
+        if (! is_string($apiKey) || $apiKey === '' || $baseUrl === '') {
             throw new AiProviderException('Groq is not configured.', false);
         }
+
+        $model = app(GroqModelResolver::class)->resolve($apiKey);
 
         $tenantId = app(TenantContext::class)->id();
         $cooldownKey = 'groq:rate_limit_cooldown:tenant:'.$tenantId;
