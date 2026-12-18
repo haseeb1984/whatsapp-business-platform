@@ -334,6 +334,19 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     : array_merge($metadata, ['delivery_error' => $error]),
             ])->save();
 
+            $proposalId = $metadata['professional_service_proposal_id'] ?? null;
+            if (is_string($proposalId)) {
+                $proposal = \\App\\Models\\ProfessionalServiceProposal::query()->find($proposalId);
+                if ($proposal) {
+                    $workflow = app(\\App\\Services\\ProfessionalServices\\ProposalWorkflowService::class);
+                    if ($status === 'sent') {
+                        $workflow->markSent($proposal);
+                    } elseif (in_array($status, ['failed', 'unknown'], true)) {
+                        $workflow->markDeliveryFailed($proposal, $status === 'unknown');
+                    }
+                }
+            }
+
             Conversation::query()->whereKey($message->conversation_id)->update(['last_message_at' => now()]);
 
             if ($message->reminder_id !== null) {
