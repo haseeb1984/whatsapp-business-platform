@@ -255,7 +255,7 @@ class ProfessionalServiceLeadController extends Controller
             AuditEvent::query()->create([
                 'tenant_id' => $tenantId,
                 'actor_user_id' => $request->user()->id,
-                'event' => 'professional_service_proposal.sent',
+                'event' => 'professional_service_proposal.queued',
                 'subject_type' => ProfessionalServiceProposal::class,
                 'subject_id' => $queued->id,
                 'metadata' => [
