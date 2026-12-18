@@ -214,6 +214,7 @@ class AuthController extends Controller
                 $invoiceCurrency ??= $packageCurrency;
 
                 $onboardingRequest = AssistedOnboardingRequest::query()->create([
+                    'tenant_id' => $tenant->id,
                     'onboarding_package_id' => $package->id,
                     'package_name_snapshot' => $package->name,
                     'setup_fee_snapshot' => $package->price,
