@@ -362,10 +362,13 @@ class BusinessDataRetentionTest extends TestCase
         $conversation = null;
         $message = null;
         $order = null;
+        $reservation = null;
+        $lead = null;
+        $proposal = null;
         $hold = null;
         $deletion = null;
 
-        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$hold, &$deletion): void {
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$hold, &$deletion): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer']);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
