@@ -9,6 +9,7 @@ use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
 use App\Models\User;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -33,21 +34,22 @@ class BillingPaymentReviewTest extends TestCase
             'business_type' => 'retail',
             'status' => 'active',
         ]);
-        $onboardingRequest = AssistedOnboardingRequest::query()->create([
-            'tenant_id' => $otherTenant->id,
-            'package_name_snapshot' => 'Legacy onboarding',
-            'setup_fee_snapshot' => 5000,
-            'currency_snapshot' => 'PKR',
-            'contact_name' => 'Other Contact',
-            'business_name' => 'Other Business',
-            'email' => 'other-contact@example.test',
-            'phone' => '+923009998877',
-            'business_type' => 'retail',
-            'requirements' => 'Other tenant request',
-            'consent_to_contact' => true,
-            'status' => 'requested',
-            'payment_status' => 'pending',
-        ]);
+        $onboardingRequest = TenantContext::runForTenant($otherTenant->id, function (): AssistedOnboardingRequest {
+            return AssistedOnboardingRequest::query()->create([
+                'package_name_snapshot' => 'Legacy onboarding',
+                'setup_fee_snapshot' => 5000,
+                'currency_snapshot' => 'PKR',
+                'contact_name' => 'Other Contact',
+                'business_name' => 'Other Business',
+                'email' => 'other-contact@example.test',
+                'phone' => '+923009998877',
+                'business_type' => 'retail',
+                'requirements' => 'Other tenant request',
+                'consent_to_contact' => true,
+                'status' => 'requested',
+                'payment_status' => 'pending',
+            ]);
+        });
 
         $invoice->update([
             'tenant_subscription_id' => null,
