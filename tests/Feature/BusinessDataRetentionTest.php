@@ -412,16 +412,19 @@ class BusinessDataRetentionTest extends TestCase
         $commerceSession = null;
         $commerceSessionItem = null;
         $reservationSession = null;
+        $bookingSession = null;
         $hold = null;
         $proposalHold = null;
         $deletion = null;
 
-        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$hold, &$proposalHold, &$deletion): void {
-            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer']);
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$bookingSession, &$hold, &$proposalHold, &$deletion): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer', 'profile_metadata' => ['email' => 'private@example.test', 'notes' => 'customer-specific note']]);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
-                'status' => 'closed',
+                'status' => 'open',
                 'automation_state' => 'AUTO_ACTIVE',
+                'handover_reason' => 'Private customer context',
+                'labels' => ['private-customer-label'],
                 'last_message_at' => now()->subDays(40),
             ]);
             $message = Message::query()->create([
@@ -456,6 +459,15 @@ class BusinessDataRetentionTest extends TestCase
                 'party_size' => 4,
                 'local_date' => now()->addDay()->toDateString(),
                 'local_time' => '19:00',
+                'expires_at' => now()->addDay(),
+            ]);
+            $bookingSession = \App\Models\ConversationBookingSession::query()->create([
+                'conversation_id' => $conversation->id,
+                'state' => 'awaiting_service',
+                'local_date' => now()->addDay()->toDateString(),
+                'offered_services' => [['id' => 'private-service', 'name' => 'Private treatment']],
+                'offered_staff' => [['id' => 'private-staff', 'name' => 'Private stylist']],
+                'offered_slots' => [['starts_at' => now()->addDay()->toIso8601String()]],
                 'expires_at' => now()->addDay(),
             ]);
             $reservation = \App\Models\RestaurantReservation::query()->create([
@@ -518,11 +530,13 @@ class BusinessDataRetentionTest extends TestCase
         Artisan::call('customer-deletions:process');
 
         $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'completed']);
-        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'display_name' => 'Deleted customer', 'whatsapp_wa_id' => 'deleted-'.$customer->id]);
+        $this->assertDatabaseHas('customers', ['id' => $customer->id, 'display_name' => 'Deleted customer', 'whatsapp_wa_id' => 'deleted-'.$customer->id, 'profile_metadata' => null]);
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
         $this->assertDatabaseHas('commerce_order_sessions', ['id' => $commerceSession->id, 'state' => 'expired', 'shipping_address' => null, 'last_reply' => null, 'product_id' => null, 'quantity' => null]);
         $this->assertDatabaseMissing('commerce_order_session_items', ['id' => $commerceSessionItem->id]);
         $this->assertDatabaseHas('restaurant_reservation_sessions', ['id' => $reservationSession->id, 'state' => 'expired', 'reservation_id' => null, 'party_size' => null, 'local_date' => null, 'local_time' => null]);
+        $this->assertDatabaseHas('conversation_booking_sessions', ['id' => $bookingSession->id, 'state' => 'expired', 'service_id' => null, 'staff_id' => null, 'local_date' => null, 'offered_services' => null, 'offered_staff' => null, 'offered_slots' => null, 'appointment_id' => null]);
+        $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'status' => 'closed', 'automation_state' => 'WAITING_FOR_STAFF', 'handover_reason' => null, 'labels' => null, 'last_message_at' => null]);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => null]);
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'conversation_id' => null, 'title' => null, 'service_interest' => null, 'scope_summary' => null, 'budget_currency' => null, 'budget_amount' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
