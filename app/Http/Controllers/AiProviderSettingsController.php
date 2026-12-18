@@ -22,7 +22,7 @@ class AiProviderSettingsController extends Controller
         return Inertia::render('Business/Integrations/AiProvider', [
             'groq' => [
                 'configured' => is_string($encrypted) && $encrypted !== '',
-                'model' => config('services.groq.model') ?: 'Automatically selected by platform',
+                'model' => config('services.groq.model') ?: 'Automatically selected from compatible models available to this Groq key',
                 'base_url' => config('services.groq.base_url'),
             ],
         ]);
