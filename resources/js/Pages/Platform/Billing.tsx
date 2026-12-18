@@ -33,9 +33,19 @@ function InvoiceForm({ tenants, plans }: { tenants: Tenant[]; plans: Plan[] }) {
 function PaymentReviewButtons({ paymentId }: { paymentId: string }) {
     const approve = useForm({ decision: 'approve', review_note: '' });
     const reject = useForm({ decision: 'reject', review_note: '' });
-    return <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={approve.processing} onClick={() => approve.post('/platform/billing/payments/' + paymentId + '/review')} className={buttonClass}>Approve payment</button>
-        <button type="button" disabled={reject.processing} onClick={() => reject.post('/platform/billing/payments/' + paymentId + '/review')} className="rounded-lg border border-rose-700 px-4 py-2 text-sm text-rose-300">Reject</button>
+    return <div className="w-full space-y-2">
+        <label className="block text-xs text-slate-400">Review note (optional)
+            <textarea rows={2} maxLength={1000} value={approve.data.review_note} onChange={event => {
+                approve.setData('review_note', event.target.value);
+                reject.setData('review_note', event.target.value);
+            }} className={inputClass} placeholder="Explain the decision or what the customer should correct." />
+        </label>
+        <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={approve.processing || reject.processing} onClick={() => approve.post('/platform/billing/payments/' + paymentId + '/review')} className={buttonClass}>Approve payment</button>
+            <button type="button" disabled={approve.processing || reject.processing} onClick={() => reject.post('/platform/billing/payments/' + paymentId + '/review')} className="rounded-lg border border-rose-700 px-4 py-2 text-sm text-rose-300">Reject</button>
+        </div>
+        {Object.values(approve.errors).length > 0 && <p role="alert" className="text-xs text-rose-300">{Object.values(approve.errors).join(' ')}</p>}
+        {Object.values(reject.errors).length > 0 && <p role="alert" className="text-xs text-rose-300">{Object.values(reject.errors).join(' ')}</p>}
     </div>;
 }
 
