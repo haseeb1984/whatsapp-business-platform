@@ -53,11 +53,10 @@ class PlatformPreflightCommandTest extends TestCase
         $pendingMigration = '2026_12_18_030000_add_conversation_labels';
         DB::connection('pgsql')->table('migrations')->where('migration', $pendingMigration)->delete();
 
-        $exitCode = Artisan::call('platform:preflight', ['--strict' => true]);
-
-        $this->assertSame(1, $exitCode, Artisan::output());
-        $this->assertStringContainsString($pendingMigration, Artisan::output());
-        $this->assertStringContainsString('No schema changes were applied', Artisan::output());
+        $this->artisan('platform:preflight', ['--strict' => true])
+            ->expectsOutputToContain($pendingMigration)
+            ->expectsOutputToContain('No schema changes were applied')
+            ->assertExitCode(1);
     }
 
     public function test_strict_preflight_fails_when_production_integrations_are_missing(): void
