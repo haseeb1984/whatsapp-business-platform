@@ -292,8 +292,7 @@ class ProfessionalServiceLeadController extends Controller
             $latestInbound = \App\Models\Message::query()
                 ->where('conversation_id', $conversation->id)
                 ->where('direction', 'inbound')
-                ->orderByDesc('sent_at')
-                ->orderByDesc('created_at')
+                ->orderByRaw('COALESCE(sent_at, created_at) DESC')
                 ->first();
             $lastInboundAt = $latestInbound?->sent_at ?? $latestInbound?->created_at;
             $serviceWindowOpen = $lastInboundAt !== null && $lastInboundAt->gte(now()->subHours(24));
