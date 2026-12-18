@@ -195,6 +195,7 @@ class BillingController extends Controller
                         ->whereKey($lineItem['onboarding_request_id'])
                         ->lockForUpdate()
                         ->firstOrFail();
+                    abort_unless($onboardingRequest->status !== 'cancelled', 409, 'Cancelled onboarding requests cannot be paid.');
 
                     $onboardingRequest->update([
                         'payment_status' => 'paid',
