@@ -47,14 +47,14 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
                 $workflow->markSent($proposal);
                 $this->fail('A draft proposal must not be sent.');
             } catch (ValidationException) {
-                $this->assertSame('draft', $proposal->fresh()->status);
+                $this->assertSame('draft', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
             }
 
             $approved = $workflow->approve($proposal, $user->id);
             $this->assertSame('approved', $approved->status);
             $sent = $workflow->markSent($approved);
             $this->assertSame('sent', $sent->status);
-            $this->assertSame('proposal_pending', $lead->fresh()->status);
+            $this->assertSame('proposal_pending', TenantContext::runForTenant($tenant->id, fn () => $lead->fresh()->status));
 
             $accepted = $workflow->accept($sent);
             $this->assertSame('accepted', $accepted->status);
