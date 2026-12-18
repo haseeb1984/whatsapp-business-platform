@@ -415,11 +415,12 @@ class BusinessDataRetentionTest extends TestCase
         $bookingSession = null;
         $webhookInbound = null;
         $webhookStatus = null;
+        $webhookPending = null;
         $hold = null;
         $proposalHold = null;
         $deletion = null;
 
-        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$bookingSession, &$webhookInbound, &$webhookStatus, &$hold, &$proposalHold, &$deletion): void {
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$bookingSession, &$webhookInbound, &$webhookStatus, &$webhookPending, &$hold, &$proposalHold, &$deletion): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer', 'profile_metadata' => ['email' => 'private@example.test', 'notes' => 'customer-specific note']]);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
@@ -506,6 +507,21 @@ class BusinessDataRetentionTest extends TestCase
                 'received_at' => now(),
                 'processed_at' => now(),
             ]);
+            $webhookPending = WebhookEvent::query()->create([
+                'tenant_id' => $customer->tenant_id,
+                'provider' => 'meta_whatsapp',
+                'provider_event_key' => hash('sha256', 'customer-deletion-pending-webhook'),
+                'event_type' => 'message.received',
+                'payload' => [
+                    'from' => '923009998877',
+                    'id' => 'wamid.customer-deletion-pending',
+                    'type' => 'text',
+                    'text' => ['body' => 'Pending private content'],
+                ],
+                'status' => 'pending',
+                'attempts' => 0,
+                'received_at' => now(),
+            ]);
             $reservation = \App\Models\RestaurantReservation::query()->create([
                 'customer_id' => $customer->id, 'party_size' => 2,
                 'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour(),
@@ -583,6 +599,11 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertTrue($statusWebhookPayload['redacted']);
         $this->assertArrayNotHasKey('recipient_id', $statusWebhookPayload);
         $this->assertSame('delivered', $statusWebhookPayload['status']);
+        $this->assertDatabaseHas('webhook_events', ['id' => $webhookPending->id, 'status' => 'failed']);
+        $pendingWebhookPayload = $webhookPending->fresh()->payload;
+        $this->assertTrue($pendingWebhookPayload['redacted']);
+        $this->assertArrayNotHasKey('from', $pendingWebhookPayload);
+        $this->assertArrayNotHasKey('text', $pendingWebhookPayload);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => null]);
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'conversation_id' => null, 'title' => null, 'service_interest' => null, 'scope_summary' => null, 'budget_currency' => null, 'budget_amount' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
