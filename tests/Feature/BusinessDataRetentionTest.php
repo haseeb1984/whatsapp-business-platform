@@ -429,6 +429,7 @@ class BusinessDataRetentionTest extends TestCase
 
         Artisan::call('customer-deletions:process');
         $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'on_hold']);
+        $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => 'Private anniversary surprise details']);
 
         TenantContext::runForTenant($tenant->id, function () use ($hold): void {
             $hold->forceFill(['released_at' => now()])->save();
@@ -439,7 +440,7 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('customers', ['id' => $customer->id, 'display_name' => 'Deleted customer', 'whatsapp_wa_id' => 'deleted-'.$customer->id]);
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
-        $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => 'Private anniversary surprise details']);
+        $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => null]);
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'title' => null, 'scope_summary' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
         $this->assertDatabaseHas('professional_service_proposals', ['id' => $proposal->id, 'scope_summary' => '']);
 
