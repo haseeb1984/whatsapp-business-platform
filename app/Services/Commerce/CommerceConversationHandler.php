@@ -245,6 +245,55 @@ class CommerceConversationHandler
             return 'Removed '.$removedName.'. Cart: '.($this->cartSummary($s) ?: 'empty')."\\nReply with another item number, REMOVE 1, CLEAR CART, or DONE.";
         }
 
+        if (preg_match('/^(?:qty|quantity|update)\\s+([1-9][0-9]*)\\s+([1-9][0-9]*)$/iu', trim($m), $matches) === 1) {
+            $items = CommerceOrderSessionItem::query()
+                ->with('product')
+                ->where('session_id', $s->id)
+                ->get()
+                ->sortBy(fn (CommerceOrderSessionItem $cartItem) => $cartItem->product?->name ?? '')
+                ->values();
+            $item = $items->get((int) $matches[1] - 1);
+            $quantity = (int) $matches[2];
+
+            if (! $item) {
+                return 'That cart item number was not found. Please check your cart and try again.';
+            }
+            if ($quantity < 1 || $quantity > 20) {
+                return 'Please choose a quantity from 1 to 20.';
+            }
+
+            $product = $item->product;
+            if (! $product || ! $product->active) {
+                return 'That cart item is no longer available. Remove it and choose another item.';
+            }
+
+            $selectedVariant = $item->selected_variant ?? [];
+            $variant = null;
+            if (! empty($selectedVariant)) {
+                $variant = collect($product->variants ?? [])->first(
+                    fn (array $candidate): bool => ($candidate['id'] ?? null) === ($selectedVariant['id'] ?? null)
+                        && (bool) ($candidate['active'] ?? false),
+                );
+                if (! $variant) {
+                    return 'That product option is no longer available. Remove the item and choose another option.';
+                }
+            }
+
+            $tracksVariantInventory = $variant !== null && $this->variantTracksInventory($variant, $product);
+            if ($tracksVariantInventory || $product->track_inventory) {
+                $availableStock = $tracksVariantInventory
+                    ? (int) ($variant['stock_quantity'] ?? 0)
+                    : (int) $product->stock_quantity;
+                if ($quantity > $availableStock) {
+                    return 'Only '.$availableStock.' unit(s) are currently available. Your cart quantity remains '.$item->quantity.'.';
+                }
+            }
+
+            $item->forceFill(['quantity' => $quantity])->save();
+
+            return 'Updated '.$product->name.' quantity to '.$quantity.'. Cart: '.$this->cartSummary($s)."\\nYou can use UPDATE 1 3 to change a quantity, REMOVE 1 to remove a line, CLEAR CART, or DONE.";
+        }
+
         if (strtoupper($m) === 'DONE') {
             if (! CommerceOrderSessionItem::query()->where('session_id', $s->id)->exists()) {
                 return 'Please select at least one item before continuing.';
@@ -286,7 +335,7 @@ class CommerceConversationHandler
             if ($cart !== '') {
                 $lines[] = 'Your cart: '.$cart;
             }
-            $lines[] = 'Reply with an item number to add it, or DONE to continue. Send “cancel” to stop.';
+            $lines[] = 'Reply with an item number to add it; UPDATE 1 3 changes cart line 1 to quantity 3; REMOVE 1 removes a line; CLEAR CART empties the cart; DONE continues. Send “cancel” to stop.';
 
             return implode("\n", $lines);
         }
