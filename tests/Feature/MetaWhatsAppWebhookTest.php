@@ -2,7 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditEvent;
 use App\Models\Tenant;
+use App\Models\Customer;
+use App\Models\ProfessionalServiceLead;
+use App\Models\ProfessionalServiceProposal;
+use App\Models\User;
+use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\WebhookEvent;
@@ -467,4 +473,86 @@ class MetaWhatsAppWebhookTest extends TestCase
             'status' => 'unmatched',
         ]);
     }
+
+    public function test_meta_status_webhook_resolves_a_proposal_with_unknown_send_outcome(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Proposal Status Reconciliation Workspace',
+            'slug' => 'proposal-status-reconciliation',
+            'business_type' => 'professional_services',
+        ]);
+
+        [$proposal, $message, $event] = TenantContext::runForTenant($tenant->id, function () use ($tenant): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001223344']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'WAITING_FOR_STAFF',
+            ]);
+            $lead = ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Webhook reconciliation proposal',
+                'status' => 'qualified',
+            ]);
+            $user = User::query()->create([
+                'name' => 'Proposal Owner',
+                'email' => 'proposal-webhook-owner@example.test',
+                'password' => 'StrongPassword123',
+            ]);
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Proposal awaiting delivery confirmation',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+            $workflow->approve($proposal, $user->id);
+            $queued = $workflow->markQueued($proposal);
+            $proposal = $workflow->markDeliveryFailed($queued, true);
+
+            $message = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Proposal details',
+                'provider_message_id' => 'wamid.proposal-status-reconciliation',
+                'delivery_status' => 'unknown',
+                'metadata' => ['professional_service_proposal_id' => $proposal->id],
+                'sent_at' => now(),
+            ]);
+            $event = WebhookEvent::query()->create([
+                'tenant_id' => $tenant->id,
+                'provider' => 'meta_whatsapp',
+                'provider_event_key' => hash('sha256', 'proposal-status-reconciliation'),
+                'event_type' => 'message.status',
+                'payload' => [
+                    'id' => 'wamid.proposal-status-reconciliation',
+                    'status' => 'delivered',
+                    'timestamp' => (string) now()->timestamp,
+                ],
+                'status' => 'pending',
+                'attempts' => 0,
+                'received_at' => now(),
+            ]);
+
+            return [$proposal, $message, $event];
+        });
+
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        TenantContext::runForTenant($tenant->id, function () use ($proposal, $message): void {
+            $this->assertSame('sent', $proposal->fresh()->status);
+            $this->assertSame('delivered', $message->fresh()->delivery_status);
+        });
+        $this->assertDatabaseHas('webhook_events', ['id' => $event->id, 'status' => 'processed']);
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'event' => 'professional_service_proposal.delivery_status_changed',
+            'subject_id' => $proposal->id,
+        ]);
+    }
+
+
 }
