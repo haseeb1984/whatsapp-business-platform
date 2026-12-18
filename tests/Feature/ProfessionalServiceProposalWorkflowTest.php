@@ -165,9 +165,9 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
     public function test_proposal_routes_reject_invalid_currency_and_foreign_tenant_proposal_ids(): void
     {
         [$admin, $tenant, $lead] = $this->workspace('proposal-route-validation@example.test');
-        [, $foreignTenant, $foreignLead] = $this->workspace('proposal-route-foreign@example.test');
-        $foreignProposal = TenantContext::runForTenant($foreignTenant->id, function () use ($foreignLead, $admin): ProfessionalServiceProposal {
-            return app(ProposalWorkflowService::class)->createDraft($foreignLead, $admin->id, [
+        [$foreignAdmin, $foreignTenant, $foreignLead] = $this->workspace('proposal-route-foreign@example.test');
+        $foreignProposal = TenantContext::runForTenant($foreignTenant->id, function () use ($foreignLead, $foreignAdmin): ProfessionalServiceProposal {
+            return app(ProposalWorkflowService::class)->createDraft($foreignLead, $foreignAdmin->id, [
                 'title' => 'Foreign proposal',
                 'scope_summary' => 'Foreign scope.',
                 'currency' => 'PKR',
