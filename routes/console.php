@@ -32,7 +32,7 @@ Artisan::command('platform:preflight {--strict}', function (): int {
             $pendingMigrationNames = array_values(array_diff($availableMigrations, $appliedMigrations));
             $migrationsCurrent = $pendingMigrationNames === [];
         }
-    } catch (\\Throwable) {
+    } catch (\Throwable) {
         // Keep diagnostics secret-safe; never print connection strings or provider exceptions.
     }
 
