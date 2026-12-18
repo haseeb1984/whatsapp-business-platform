@@ -299,6 +299,7 @@ class BusinessDataRetentionTest extends TestCase
 
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
         $this->assertDatabaseHas('commerce_order_sessions', ['id' => $commerceSession->id, 'state' => 'expired', 'shipping_address' => null, 'last_reply' => null, 'product_id' => null, 'quantity' => null]);
+        $this->assertDatabaseMissing('commerce_order_session_items', ['id' => $commerceSessionItem->id]);
         $this->assertDatabaseHas('restaurant_reservation_sessions', ['id' => $reservationSession->id, 'state' => 'expired', 'reservation_id' => null, 'party_size' => null, 'local_date' => null, 'local_time' => null]);
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
             ->post('/business/data-governance/holds', [
@@ -396,12 +397,13 @@ class BusinessDataRetentionTest extends TestCase
         $lead = null;
         $proposal = null;
         $commerceSession = null;
+        $commerceSessionItem = null;
         $reservationSession = null;
         $hold = null;
         $proposalHold = null;
         $deletion = null;
 
-        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$reservationSession, &$hold, &$proposalHold, &$deletion): void {
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$hold, &$proposalHold, &$deletion): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer']);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
@@ -426,6 +428,14 @@ class BusinessDataRetentionTest extends TestCase
                 'shipping_address' => 'Private temporary shipping address',
                 'last_reply' => 'Please confirm delivery to private address',
                 'expires_at' => now()->addDay(),
+            ]);
+            $cartProduct = \App\Models\Product::query()->create(['name' => 'Private cart item', 'price_amount' => 100, 'currency' => 'PKR']);
+            $commerceSessionItem = \App\Models\CommerceOrderSessionItem::query()->create([
+                'session_id' => $commerceSession->id,
+                'product_id' => $cartProduct->id,
+                'quantity' => 2,
+                'selected_modifiers' => ['private' => 'customer preference'],
+                'unit_price_snapshot' => 100,
             ]);
             $reservationSession = \App\Models\RestaurantReservationSession::query()->create([
                 'conversation_id' => $conversation->id,
