@@ -128,6 +128,20 @@ class ProposalWorkflowService
         });
     }
 
+    public function confirmProviderAcceptance(ProfessionalServiceProposal $proposal): ProfessionalServiceProposal
+    {
+        return DB::transaction(function () use ($proposal): ProfessionalServiceProposal {
+            $locked = $this->lockProposal($proposal);
+            if (! in_array($locked->status, ['queued', 'delivery_unknown', 'approved'], true)) {
+                return $locked;
+            }
+
+            $locked->forceFill(['status' => 'sent', 'sent_at' => $locked->sent_at ?? now()])->save();
+
+            return $locked->refresh();
+        });
+    }
+
     public function markDeliveryFailed(ProfessionalServiceProposal $proposal, bool $outcomeUnknown = false): ProfessionalServiceProposal
     {
         return DB::transaction(function () use ($proposal, $outcomeUnknown): ProfessionalServiceProposal {
