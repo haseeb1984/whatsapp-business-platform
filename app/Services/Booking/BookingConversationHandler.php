@@ -338,18 +338,6 @@ class BookingConversationHandler
         }
 
         $slot = $slots[$index];
-        $appointment = Appointment::query()
-            ->whereKey($session->appointment_id)
-            ->where('customer_id', $session->conversation->customer_id)
-            ->where('status', 'confirmed')
-            ->where('calendar_sync_status', 'synced')
-            ->first();
-
-        if (! $appointment) {
-            $session->forceFill(['state' => 'hold_created', 'offered_slots' => null, 'expires_at' => now()->addDay()])->save();
-            return 'The appointment changed while you were choosing a new time. Please check its current status with the team before trying again.';
-        }
-
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         $localStart = CarbonImmutable::parse($slot['starts_at'])->setTimezone($timezone);
 
@@ -437,6 +425,18 @@ class BookingConversationHandler
         if ($index === null || ! isset($slots[$index])) return 'Please reply with one of the listed new time numbers, or send “cancel” to stop.';
 
         $slot = $slots[$index];
+        $appointment = Appointment::query()
+            ->whereKey($session->appointment_id)
+            ->where('customer_id', $session->conversation->customer_id)
+            ->where('status', 'confirmed')
+            ->where('calendar_sync_status', 'synced')
+            ->first();
+
+        if (! $appointment) {
+            $session->forceFill(['state' => 'hold_created', 'offered_slots' => null, 'expires_at' => now()->addDay()])->save();
+            return 'The appointment changed while you were choosing a new time. Please check its current status with the team before trying again.';
+        }
+
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         $requestedStart = CarbonImmutable::parse($slot['starts_at'])->setTimezone($timezone);
         $idempotencyKey = 'whatsapp-reschedule:'.substr(hash('sha256', $inboundMessageId), 0, 48);
