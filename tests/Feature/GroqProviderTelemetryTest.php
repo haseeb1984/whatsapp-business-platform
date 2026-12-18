@@ -40,6 +40,79 @@ class GroqProviderTelemetryTest extends TestCase
         Cache::flush();
     }
 
+    public function test_model_is_auto_selected_from_the_tenant_available_production_models(): void
+    {
+        config(['services.groq.model' => null]);
+        Http::fake([
+            'api.groq.com/openai/v1/models' => Http::response([
+                'data' => [
+                    ['id' => 'minimaxai/minimax-m2.7', 'active' => true],
+                    ['id' => 'qwen/qwen3.8-27b', 'active' => true],
+                    ['id' => 'meta-llama/retired-model', 'active' => false],
+                ],
+            ]),
+            'api.groq.com/openai/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => 'Auto-selected answer']]],
+                'usage' => ['prompt_tokens' => 20, 'completion_tokens' => 8, 'total_tokens' => 28],
+            ]),
+        ]);
+
+        $this->assertSame('Auto-selected answer', app(GroqProvider::class)->generate([
+            ['role' => 'user', 'content' => 'Which model should be used?'],
+        ]));
+
+        Http::assertSent(fn (\Illuminate\Http\Client\Request $request): bool =>
+            str_ends_with($request->url(), '/chat/completions')
+            && $request['model'] === 'qwen/qwen3.8-27b'
+        );
+        Http::assertSentCount(2);
+    }
+
+    public function test_auto_selected_model_is_cached_per_tenant_and_groq_credential(): void
+    {
+        config(['services.groq.model' => null]);
+        Http::fake([
+            'api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'qwen/qwen3.8-27b', 'active' => true]],
+            ]),
+            'api.groq.com/openai/v1/chat/completions' => Http::sequence()
+                ->push(['choices' => [['message' => ['content' => 'First']]], 'usage' => []])
+                ->push(['choices' => [['message' => ['content' => 'Second']]], 'usage' => []]),
+        ]);
+
+        $provider = app(GroqProvider::class);
+        $this->assertSame('First', $provider->generate([['role' => 'user', 'content' => 'one']]));
+        $this->assertSame('Second', $provider->generate([['role' => 'user', 'content' => 'two']]));
+
+        Http::assertSentCount(3);
+        Http::assertSent(fn (\Illuminate\Http\Client\Request $request): bool =>
+            str_ends_with($request->url(), '/models')
+        );
+    }
+
+    public function test_auto_selection_fails_closed_when_no_supported_chat_model_is_available(): void
+    {
+        config(['services.groq.model' => null]);
+        Http::fake([
+            'api.groq.com/openai/v1/models' => Http::response([
+                'data' => [
+                    ['id' => 'whisper-large-v3', 'active' => true],
+                    ['id' => 'qwen/qwen3.8-27b', 'active' => false],
+                ],
+            ]),
+        ]);
+
+        try {
+            app(GroqProvider::class)->generate([['role' => 'user', 'content' => 'hello']]);
+            $this->fail('Auto-selection must not choose an unsupported or inactive model.');
+        } catch (AiProviderException $exception) {
+            $this->assertFalse($exception->retryable);
+            $this->assertStringContainsString('No supported chat model', $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+    }
+
     public function test_success_logs_latency_and_token_counts_without_customer_content(): void
     {
         Http::fake([
