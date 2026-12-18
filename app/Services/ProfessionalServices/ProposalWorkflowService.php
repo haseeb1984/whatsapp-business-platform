@@ -154,7 +154,7 @@ class ProposalWorkflowService
             $locked->forceFill(['status' => $nextStatus])->save();
             if (! $outcomeUnknown) {
                 $lead = $locked->lead()->lockForUpdate()->firstOrFail();
-                if (! $this->hasCustomerVisibleProposal($lead)) {
+                if ($lead->status === 'proposal_pending' && ! $this->hasCustomerVisibleProposal($lead)) {
                     $lead->forceFill(['status' => 'qualified'])->save();
                 }
             }
