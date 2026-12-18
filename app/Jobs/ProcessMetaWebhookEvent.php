@@ -180,6 +180,13 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             throw new \UnexpectedValueException('Inbound Meta message is missing its sender or provider ID.');
         }
 
+        // Meta retries provider events. Deduplicate before creating a conversation:
+        // otherwise a delayed duplicate can create a fresh open conversation after
+        // the original conversation has already been closed.
+        if (Message::query()->where('provider_message_id', $providerMessageId)->exists()) {
+            return null;
+        }
+
         $customer = Customer::query()->where('whatsapp_wa_id', $waId)->lockForUpdate()->first();
         if (! $customer) {
             // The unique tenant/sender index is the concurrency arbiter when two
