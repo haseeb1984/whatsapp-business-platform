@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\AssistedOnboardingRequest;
+use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
 use App\Models\AuditEvent;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -31,6 +34,35 @@ class AssistedOnboardingAdminController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $onboardingRequest, $validated): void {
+            $invoiceIds = collect();
+            $invoices = collect();
+            if ($validated['status'] === 'cancelled' && $onboardingRequest->tenant_id) {
+                $invoiceIds = BillingInvoice::query()
+                    ->where('tenant_id', $onboardingRequest->tenant_id)
+                    ->whereIn('status', ['unpaid', 'overdue'])
+                    ->whereJsonContains('line_items', ['onboarding_request_id' => $onboardingRequest->getKey()])
+                    ->orderBy('id')
+                    ->pluck('id');
+
+                $invoices = BillingInvoice::query()
+                    ->where('tenant_id', $onboardingRequest->tenant_id)
+                    ->whereIn('id', $invoiceIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                $hasPendingPaymentProof = BillingPayment::query()
+                    ->where('tenant_id', $onboardingRequest->tenant_id)
+                    ->whereIn('billing_invoice_id', $invoices->pluck('id'))
+                    ->where('status', 'pending')
+                    ->exists();
+                if ($hasPendingPaymentProof) {
+                    throw ValidationException::withMessages([
+                        'status' => 'Review or reject the pending payment proof before cancelling this onboarding request.',
+                    ]);
+                }
+            }
+
             $lockedRequest = AssistedOnboardingRequest::query()
                 ->whereKey($onboardingRequest->getKey())
                 ->lockForUpdate()
@@ -45,6 +77,40 @@ class AssistedOnboardingAdminController extends Controller
                 ? ($lockedRequest->completed_at ?? now())
                 : null;
             $lockedRequest->update($changes);
+
+            $adjustedInvoiceCount = 0;
+            if ($validated['status'] === 'cancelled') {
+                foreach ($invoices as $invoice) {
+                    if (! in_array($invoice->status, ['unpaid', 'overdue'], true)) {
+                        continue;
+                    }
+
+                    $lineItems = $invoice->line_items ?? [];
+                    $remainingItems = array_values(array_filter(
+                        $lineItems,
+                        fn (array $item): bool => ($item['onboarding_request_id'] ?? null) !== $lockedRequest->getKey(),
+                    ));
+                    if (count($remainingItems) === count($lineItems)) {
+                        continue;
+                    }
+
+                    $subtotal = round(array_sum(array_map(
+                        fn (array $item): float => (float) ($item['total'] ?? 0),
+                        $remainingItems,
+                    )), 2);
+                    $discount = $remainingItems === [] ? 0.0 : (float) $invoice->discount_total;
+                    $total = max(0, round($subtotal - $discount, 2));
+
+                    $invoice->forceFill([
+                        'line_items' => $remainingItems,
+                        'subtotal' => $subtotal,
+                        'discount_total' => $discount,
+                        'total' => $total,
+                        'status' => $remainingItems === [] ? 'voided' : $invoice->status,
+                    ])->save();
+                    $adjustedInvoiceCount++;
+                }
+            }
 
             AuditEvent::query()->create([
                 'tenant_id' => null,
@@ -61,6 +127,7 @@ class AssistedOnboardingAdminController extends Controller
                     'new_payment_status' => $lockedRequest->payment_status,
                     'scheduled_at_changed' => $previousScheduledAt !== $lockedRequest->scheduled_at?->toISOString(),
                     'internal_notes_changed' => array_key_exists('internal_notes', $lockedRequest->getChanges()),
+                    'outstanding_invoices_adjusted' => $adjustedInvoiceCount,
                 ],
                 'created_at' => now(),
             ]);
