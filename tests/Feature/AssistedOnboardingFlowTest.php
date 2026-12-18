@@ -331,7 +331,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'timezone' => 'Asia/Karachi',
             'password' => 'StrongPassword123',
             'password_confirmation' => 'StrongPassword123',
-            'subscription_plan_id' => $plan->id,
+            'plan_id' => $plan->id,
             'billing_cycle' => 'yearly',
             'onboarding_package_id' => $package->id,
             'phone' => '+923001234567',
