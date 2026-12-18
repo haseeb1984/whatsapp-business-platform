@@ -28,6 +28,7 @@ use App\Http\Controllers\StaffWorkingHoursController;
 use App\Http\Controllers\FaqController;
 use App\Http\Controllers\WhatsAppConnectionController;
 use App\Http\Controllers\ConversationController;
+use App\Http\Controllers\ProfessionalServiceLeadController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\BookingPolicyController;
 use App\Http\Controllers\StaffAvailabilityExceptionController;
@@ -256,6 +257,9 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
         Route::post('/conversations/{conversation}/handover', [ConversationController::class, 'requestHandover'])->middleware('throttle:tenant-admin-write')->name('conversations.handover');
         Route::post('/conversations/{conversation}/reply', [ConversationController::class, 'reply'])->middleware('throttle:60,1')->name('conversations.reply');
         Route::post('/conversations/{conversation}/notes', [ConversationController::class, 'addNote'])->middleware('throttle:30,1')->name('conversations.notes.store');
+        Route::middleware('business.type:professional_services')->group(function (): void {
+            Route::get('/business/leads', [ProfessionalServiceLeadController::class, 'index'])->name('business.leads.index');
+        });
         Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
             Route::get('/business/appointments', [AppointmentController::class, 'index'])->name('business.appointments.index');
             Route::get('/business/appointments/availability', [AppointmentController::class, 'availability'])->name('business.appointments.availability');
