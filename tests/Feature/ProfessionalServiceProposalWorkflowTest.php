@@ -150,6 +150,14 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         $this->assertSame('draft', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
 
         $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+        TenantContext::runForTenant($tenant->id, fn () => Message::query()->create([
+            'conversation_id' => $lead->conversation_id,
+            'direction' => 'inbound',
+            'message_type' => 'text',
+            'body' => 'Please send the proposal.',
+            'delivery_status' => 'received',
+            'sent_at' => now(),
+        ]));
         $this->post('/business/proposals/'.$proposal->id.'/approve')->assertRedirect();
         $this->assertSame('approved', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
 
