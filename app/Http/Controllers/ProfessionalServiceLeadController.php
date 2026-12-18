@@ -42,6 +42,18 @@ class ProfessionalServiceLeadController extends Controller
             ->limit(100)
             ->get();
 
+        $proposalIds = $leads->flatMap(fn (ProfessionalServiceLead $lead) => $lead->proposals->pluck('id'))->all();
+        $deliveryStatuses = AuditEvent::query()
+            ->where('tenant_id', $tenant->id)
+            ->where('event', 'professional_service_proposal.delivery_status_changed')
+            ->whereIn('subject_id', $proposalIds)
+            ->orderByDesc('created_at')
+            ->get()
+            ->unique('subject_id')
+            ->mapWithKeys(fn (AuditEvent $event): array => [
+                $event->subject_id => $event->metadata['delivery_status'] ?? null,
+            ]);
+
         return Inertia::render('Business/Leads/Index', [
             'leads' => $leads->map(fn (ProfessionalServiceLead $lead): array => [
                 'id' => $lead->id,
@@ -69,6 +81,7 @@ class ProfessionalServiceLeadController extends Controller
                     'total_amount' => $proposal->total_amount,
                     'currency' => $proposal->currency,
                     'status' => $proposal->status,
+                    'delivery_status' => $deliveryStatuses[$proposal->id] ?? null,
                     'valid_until' => $proposal->valid_until?->toDateString(),
                 ])->values()->all(),
                 'updated_at' => $lead->updated_at?->toIso8601String(),
