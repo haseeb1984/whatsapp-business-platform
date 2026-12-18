@@ -169,6 +169,22 @@ class BusinessDataRetentionTest extends TestCase
                 'message_type' => 'text',
                 'body' => '+SUM(1,1)',
             ]);
+            \App\Models\RestaurantReservation::query()->create([
+                'customer_id' => $customer->id, 'party_size' => 2,
+                'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour(),
+                'status' => 'confirmed', 'source' => 'dashboard', 'idempotency_key' => 'csv-export-reservation',
+                'customer_note' => 'CSV export note',
+            ]);
+            $lead = \App\Models\ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id, 'title' => 'CSV export lead',
+                'scope_summary' => 'CSV export scope',
+            ]);
+            \App\Models\ProfessionalServiceProposal::query()->create([
+                'lead_id' => $lead->id, 'revision' => 1, 'title' => 'CSV export proposal',
+                'scope_summary' => 'CSV export proposal scope', 'line_items' => [['description' => 'Work']],
+                'subtotal_amount' => 100, 'tax_amount' => 0, 'total_amount' => 100,
+                'currency' => 'PKR', 'status' => 'sent',
+            ]);
         });
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
