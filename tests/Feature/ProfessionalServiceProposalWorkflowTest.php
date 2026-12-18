@@ -65,6 +65,29 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         });
     }
 
+    public function test_provider_status_callback_can_confirm_a_previously_unknown_proposal_send(): void
+    {
+        [$user, $tenant, $lead] = $this->workspace('proposal-unknown-confirmed@example.test');
+
+        TenantContext::runForTenant($tenant->id, function () use ($user, $lead): void {
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Delivery-unknown proposal',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+            $workflow->approve($proposal, $user->id);
+            $queued = $workflow->markQueued($proposal);
+            $unknown = $workflow->markDeliveryFailed($queued, true);
+            $this->assertSame('delivery_unknown', $unknown->status);
+
+            $confirmed = $workflow->markSent($unknown);
+            $this->assertSame('sent', $confirmed->status);
+            $this->assertSame('sent', $workflow->markSent($confirmed)->status);
+        });
+    }
+
     public function test_withdrawing_last_sent_proposal_returns_lead_to_qualified(): void
     {
         [$user, $tenant, $lead] = $this->workspace('proposal-withdraw-status@example.test');
