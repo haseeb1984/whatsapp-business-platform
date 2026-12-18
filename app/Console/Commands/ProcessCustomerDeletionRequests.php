@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\AuditEvent;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\WebhookEvent;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Crypt;
@@ -80,6 +81,7 @@ class ProcessCustomerDeletionRequests extends Command
                         if (! $customer) {
                             return 'skipped';
                         }
+                        $originalWhatsAppId = (string) $customer->whatsapp_wa_id;
 
                         $conversationIds = DB::table('conversations')
                             ->select('id')
@@ -268,6 +270,35 @@ class ProcessCustomerDeletionRequests extends Command
                                 'line_items' => Crypt::encryptString('[]'),
                                 'updated_at' => now(),
                             ]);
+
+                        WebhookEvent::query()
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('event_type', ['message.received', 'message.status'])
+                            ->orderBy('id')
+                            ->chunkById(300, function ($events) use ($originalWhatsAppId): void {
+                                foreach ($events as $event) {
+                                    $payload = $event->payload;
+                                    if (! is_array($payload)) {
+                                        continue;
+                                    }
+
+                                    $recipient = $event->event_type === 'message.received'
+                                        ? ($payload['from'] ?? null)
+                                        : ($payload['recipient_id'] ?? null);
+                                    if (! is_string($recipient) || ! hash_equals($originalWhatsAppId, $recipient)) {
+                                        continue;
+                                    }
+
+                                    $redactedPayload = ['redacted' => true];
+                                    foreach (['id', 'timestamp', 'type', 'status'] as $field) {
+                                        if (isset($payload[$field]) && (is_string($payload[$field]) || is_numeric($payload[$field]))) {
+                                            $redactedPayload[$field] = $payload[$field];
+                                        }
+                                    }
+
+                                    $event->forceFill(['payload' => $redactedPayload])->save();
+                                }
+                            });
 
                         DB::table('customers')
                             ->where('tenant_id', $request->tenant_id)
