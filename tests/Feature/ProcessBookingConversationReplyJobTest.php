@@ -628,4 +628,85 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         });
     }
 
+
+    public function test_customer_decision_is_not_applied_when_another_proposal_delivery_is_unknown(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Proposal Delivery Ambiguity Workspace',
+            'slug' => 'proposal-delivery-ambiguity',
+            'business_type' => 'professional_services',
+        ]);
+        $this->activatePaidWorkspace($tenant);
+
+        [$conversation, $inbound, $sentProposal, $unknownProposal, $lead] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009991144']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'WAITING_FOR_STAFF',
+            ]);
+            $lead = ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Multiple proposal revisions',
+                'status' => 'qualified',
+            ]);
+            $workflow = app(ProposalWorkflowService::class);
+            $attributes = [
+                'title' => 'Proposal revision',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ];
+            $sentProposal = $workflow->createDraft($lead, null, $attributes);
+            $approver = User::query()->create(['name' => 'Proposal Approver', 'email' => 'proposal-approver-unknown@example.test', 'password' => 'StrongPassword123']);
+            $workflow->approve($sentProposal, $approver->id);
+            $workflow->markQueued($sentProposal);
+            $sentProposal = $workflow->markSent($sentProposal);
+
+            $unknownProposal = $workflow->createDraft($lead, null, [...$attributes, 'title' => 'Second revision']);
+            $workflow->approve($unknownProposal, $approver->id);
+            $unknownQueued = $workflow->markQueued($unknownProposal);
+            $unknownProposal = $workflow->markDeliveryFailed($unknownQueued, true);
+
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'I accept this proposal',
+                'provider_message_id' => 'wamid.proposal-delivery-unknown',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound, $sentProposal, $unknownProposal, $lead];
+        });
+
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
+
+        TenantContext::runForTenant($tenant->id, function () use ($sentProposal, $unknownProposal, $lead): void {
+            $this->assertSame('sent', $sentProposal->fresh()->status);
+            $this->assertSame('delivery_unknown', $unknownProposal->fresh()->status);
+            $this->assertSame('proposal_pending', $lead->fresh()->status);
+            $note = ConversationNote::query()->firstOrFail();
+            $this->assertStringContainsString('multiple proposal revisions may have reached them', $note->body);
+        });
+    }
+
+
 }
