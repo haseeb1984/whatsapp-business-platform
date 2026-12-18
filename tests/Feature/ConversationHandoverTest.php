@@ -271,14 +271,14 @@ class ConversationHandoverTest extends TestCase
 
     public function test_conversation_labels_are_validated_and_cannot_be_changed_cross_tenant(): void
     {
-        [$user, $tenantA] = $this->workspace('conversation-labels-tenant-a@example.test', 'business_admin');
-        [, $tenantB] = $this->workspace('conversation-labels-tenant-b@example.test', 'business_admin');
+        [$userA, $tenantA] = $this->workspace('conversation-labels-tenant-a@example.test', 'business_admin');
+        [$userB, $tenantB] = $this->workspace('conversation-labels-tenant-b@example.test', 'business_admin');
         $conversation = $this->conversation($tenantB, 'WAITING_FOR_STAFF');
 
-        $this->actingAs($user)->withSession(['current_tenant_id' => $tenantA->id]);
+        $this->actingAs($userA)->withSession(['current_tenant_id' => $tenantA->id]);
         $this->put('/conversations/'.$conversation->id.'/labels', ['labels' => ['VIP']])->assertNotFound();
 
-        $this->withSession(['current_tenant_id' => $tenantB->id])
+        $this->actingAs($userB)->withSession(['current_tenant_id' => $tenantB->id])
             ->put('/conversations/'.$conversation->id.'/labels', ['labels' => array_map(fn (int $i): string => 'label-'.$i, range(1, 11))])
             ->assertSessionHasErrors('labels');
         $this->assertDatabaseMissing('audit_events', ['event' => 'conversations.labels_updated', 'subject_id' => $conversation->id]);
