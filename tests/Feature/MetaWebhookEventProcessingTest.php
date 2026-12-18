@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\ProfessionalServiceLead;
+use App\Models\ProfessionalServiceProposal;
 use App\Jobs\ProcessBookingConversationReply;
 use App\Jobs\ProcessMetaWebhookEvent;
 use App\Models\Conversation;
