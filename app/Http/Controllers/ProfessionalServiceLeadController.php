@@ -295,8 +295,8 @@ class ProfessionalServiceLeadController extends Controller
                 ->orderByDesc('sent_at')
                 ->orderByDesc('created_at')
                 ->first();
-            $serviceWindowOpen = $latestInbound?->sent_at !== null
-                && $latestInbound->sent_at->gte(now()->subHours(24));
+            $lastInboundAt = $latestInbound?->sent_at ?? $latestInbound?->created_at;
+            $serviceWindowOpen = $lastInboundAt !== null && $lastInboundAt->gte(now()->subHours(24));
 
             if ($validated['template_id'] ?? null) {
                 $template = WhatsAppTemplate::query()
