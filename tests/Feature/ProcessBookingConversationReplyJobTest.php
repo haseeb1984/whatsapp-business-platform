@@ -7,6 +7,8 @@ use App\Models\ConversationNote;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Message;
+use App\Models\ProfessionalServiceLead;
+use App\Models\User;
 use App\Models\Tenant;
 use App\Models\RestaurantReservationSession;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
@@ -15,6 +17,7 @@ use App\Services\Commerce\CommerceConversationHandler;
 use App\Services\Restaurant\RestaurantReservationConversationHandler;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\Messaging\ConversationNotificationService;
+use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
@@ -516,7 +519,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
                 'currency' => 'PKR',
                 'line_items' => [['description' => 'Development', 'quantity' => 1, 'unit_amount' => '50000.00']],
             ]);
-            $workflow->approve($proposal, 1);
+            $approver = User::query()->create(['name' => 'Proposal Approver', 'email' => 'proposal-approver-acceptance@example.test', 'password' => 'StrongPassword123']);
+            $workflow->approve($proposal, $approver->id);
             $workflow->markSent($proposal);
 
             $inbound = Message::query()->create([
@@ -586,7 +590,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
                 'currency' => 'PKR',
                 'line_items' => [['description' => 'Development', 'quantity' => 1, 'unit_amount' => '100000.00']],
             ]);
-            $workflow->approve($proposal, 1);
+            $approver = User::query()->create(['name' => 'Proposal Approver', 'email' => 'proposal-approver-ambiguous@example.test', 'password' => 'StrongPassword123']);
+            $workflow->approve($proposal, $approver->id);
             $workflow->markSent($proposal);
             $inbound = Message::query()->create([
                 'conversation_id' => $conversation->id,
