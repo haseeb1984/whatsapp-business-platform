@@ -271,6 +271,7 @@ class BookingConversationHandlerTest extends TestCase
     {
         [$tenant, $conversation, $serviceId] = $this->conversation('booking-customer-cancel');
         [$appointment, $session] = $this->createConfirmedConversationAppointment($conversation, $serviceId);
+        TenantContext::runForTenant($tenant->id, fn () => $session->delete());
         $cancelled = $appointment->forceFill(['status' => 'cancelled']);
 
         $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
@@ -284,7 +285,7 @@ class BookingConversationHandlerTest extends TestCase
         ));
 
         $this->assertStringContainsString('confirmed appointment has been cancelled', strtolower($reply));
-        $this->assertDatabaseHas('conversation_booking_sessions', ['id' => $session->id, 'state' => 'cancelled']);
+        $this->assertDatabaseHas('conversation_booking_sessions', ['conversation_id' => $conversation->id, 'appointment_id' => $appointment->id, 'state' => 'cancelled']);
     }
 
     private function createConfirmedConversationAppointment(Conversation $conversation, string $serviceId): array

@@ -88,7 +88,28 @@ class BookingConversationHandler
             }
 
             if (! $this->isBookingIntent($message)) {
-                return null;
+                if (! $this->isAppointmentManagementIntent($message)) {
+                    return null;
+                }
+
+                $appointment = Appointment::query()
+                    ->where('customer_id', $conversation->customer_id)
+                    ->whereIn('status', ['pending_hold', 'calendar_pending', 'confirmed'])
+                    ->orderByDesc('starts_at')
+                    ->first();
+
+                if (! $appointment) {
+                    return null;
+                }
+
+                return ConversationBookingSession::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'state' => 'hold_created',
+                    'service_id' => $appointment->service_id,
+                    'staff_id' => $appointment->staff_id,
+                    'appointment_id' => $appointment->id,
+                    'expires_at' => now()->addDay(),
+                ]);
             }
 
             $services = Service::query()->where('active', true)->orderBy('name')->limit(10)->get();
@@ -127,6 +148,10 @@ class BookingConversationHandler
 
     private function isBookingIntent(string $message): bool
     {
+        if ($this->isAppointmentManagementIntent($message)) {
+            return false;
+        }
+
         if (preg_match('/^\s*(book|booking|appointment|schedule|reserve)\s*$/i', $message) === 1
             || preg_match('/\b(book|reserve|schedule)\s+(an?\s+)?(appointment|slot|visit)\b/i', $message) === 1
             || preg_match('/\b(i want|i need|i would like|i\'d like|can i|could i|please)\b.{0,40}\b(book|booking|appointment|schedule|reserve)\b/i', $message) === 1
