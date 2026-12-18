@@ -56,16 +56,19 @@ class AiProviderSettingsController extends Controller
 
         try {
             $key = Crypt::decryptString($encrypted);
+            $response = Http::withToken($key)->acceptJson()->timeout(10)
+                ->get(rtrim((string) config('services.groq.base_url'), '/').'/models');
+
+            if (! $response->successful()) {
+                throw new AiProviderException('Groq rejected this API key. Check that the key is active in your own Groq account.', $response->status() === 429 || $response->status() >= 500);
+            }
 
             if (trim((string) config('services.groq.model')) === '') {
-                app(GroqModelResolver::class)->resolve($key);
-            } else {
-                $response = Http::withToken($key)->acceptJson()->timeout(10)
-                    ->get(rtrim((string) config('services.groq.base_url'), '/').'/models');
-
-                if (! $response->successful()) {
-                    throw new AiProviderException('Groq rejected this API key. Check that the key is active in your own Groq account.', $response->status() === 429 || $response->status() >= 500);
+                $models = $response->json('data');
+                if (! is_array($models)) {
+                    throw new AiProviderException('Groq returned an invalid model list.', false);
                 }
+                app(GroqModelResolver::class)->resolve($key, $models);
             }
         } catch (ConnectionException) {
             throw ValidationException::withMessages(['groq' => 'Groq could not be reached. Check your network and try again.']);
