@@ -46,7 +46,7 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
                 $workflow->markSent($proposal);
                 $this->fail('A draft proposal must not be sent.');
             } catch (ValidationException) {
-                $this->assertSame('draft', $proposal->fresh()->status);
+                $this->assertSame('draft', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
             }
 
             $approved = $workflow->approve($proposal, $user->id);
@@ -139,7 +139,7 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
 
         $this->actingAs($staff)->withSession(['current_tenant_id' => $tenant->id]);
         $this->post('/business/leads/'.$lead->id.'/proposals', $payload)->assertRedirect();
-        $proposal = ProfessionalServiceProposal::query()->firstOrFail();
+        $proposal = TenantContext::runForTenant($tenant->id, fn () => ProfessionalServiceProposal::query()->firstOrFail());
         $this->assertSame('draft', $proposal->status);
         $this->post('/business/proposals/'.$proposal->id.'/approve')->assertForbidden();
         $this->post('/business/proposals/'.$proposal->id.'/send')->assertForbidden();
@@ -147,7 +147,7 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
 
         $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
         $this->post('/business/proposals/'.$proposal->id.'/approve')->assertRedirect();
-        $this->assertSame('approved', $proposal->fresh()->status);
+        $this->assertSame('approved', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
 
         $outbound = new Message();
         $outbound->setAttribute('id', (string) \\Illuminate\\Support\\Str::uuid());
@@ -163,7 +163,7 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         $this->app->instance(WhatsAppMessageService::class, $messenger);
 
         $this->post('/business/proposals/'.$proposal->id.'/send')->assertRedirect();
-        $this->assertSame('sent', $proposal->fresh()->status);
+        $this->assertSame('sent', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
         $this->assertSame('proposal_pending', $lead->fresh()->status);
 
         $this->assertDatabaseHas('audit_events', [
