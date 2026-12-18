@@ -95,17 +95,48 @@ class ProposalWorkflowService
         });
     }
 
-    public function markSent(ProfessionalServiceProposal $proposal): ProfessionalServiceProposal
+    public function markQueued(ProfessionalServiceProposal $proposal): ProfessionalServiceProposal
     {
         return DB::transaction(function () use ($proposal): ProfessionalServiceProposal {
             $locked = $this->lockProposal($proposal);
             $this->requireStatus($locked, 'approved');
             $this->ensureLeadIsOpen($locked);
             if ($locked->valid_until !== null && $locked->valid_until->isPast()) {
-                throw ValidationException::withMessages(['proposal' => 'An expired proposal cannot be sent.']);
+                throw ValidationException::withMessages(['proposal' => 'An expired proposal cannot be queued.']);
             }
-            $locked->forceFill(['status' => 'sent', 'sent_at' => now()])->save();
+            $locked->forceFill(['status' => 'queued'])->save();
             $locked->lead()->lockForUpdate()->firstOrFail()->forceFill(['status' => 'proposal_pending'])->save();
+
+            return $locked->refresh();
+        });
+    }
+
+    public function markSent(ProfessionalServiceProposal $proposal): ProfessionalServiceProposal
+    {
+        return DB::transaction(function () use ($proposal): ProfessionalServiceProposal {
+            $locked = $this->lockProposal($proposal);
+            $this->requireStatus($locked, 'queued');
+            $this->ensureLeadIsOpen($locked);
+            $locked->forceFill(['status' => 'sent', 'sent_at' => now()])->save();
+
+            return $locked->refresh();
+        });
+    }
+
+    public function markDeliveryFailed(ProfessionalServiceProposal $proposal, bool $outcomeUnknown = false): ProfessionalServiceProposal
+    {
+        return DB::transaction(function () use ($proposal, $outcomeUnknown): ProfessionalServiceProposal {
+            $locked = $this->lockProposal($proposal);
+            if ($locked->status !== 'queued') {
+                return $locked;
+            }
+            $locked->forceFill(['status' => $outcomeUnknown ? 'delivery_unknown' : 'approved'])->save();
+            if (! $outcomeUnknown) {
+                $lead = $locked->lead()->lockForUpdate()->firstOrFail();
+                if (! $lead->proposals()->whereIn('status', ['queued', 'sent'])->exists()) {
+                    $lead->forceFill(['status' => 'qualified'])->save();
+                }
+            }
 
             return $locked->refresh();
         });
