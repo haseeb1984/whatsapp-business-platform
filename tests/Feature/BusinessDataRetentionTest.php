@@ -384,6 +384,25 @@ class BusinessDataRetentionTest extends TestCase
                 'created_by_user_id' => $user->id,
                 'body' => 'private staff note',
             ]);
+            $reservation = \App\Models\RestaurantReservation::query()->create([
+                'customer_id' => $customer->id, 'party_size' => 2,
+                'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour(),
+                'status' => 'confirmed', 'source' => 'dashboard',
+                'idempotency_key' => 'delete-customer-reservation',
+                'customer_note' => 'Private anniversary surprise details',
+            ]);
+            $lead = \App\Models\ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id, 'title' => 'Private client project',
+                'scope_summary' => 'Confidential business requirements', 'service_interest' => 'Consulting',
+                'preferred_timeline' => 'Next month', 'qualification_data' => ['private_contact' => 'client@example.test'],
+            ]);
+            $proposal = \App\Models\ProfessionalServiceProposal::query()->create([
+                'lead_id' => $lead->id, 'revision' => 1, 'title' => 'Consulting proposal',
+                'scope_summary' => 'Confidential proposal scope',
+                'line_items' => [['description' => 'Private deliverable', 'amount' => 100]],
+                'subtotal_amount' => 100, 'tax_amount' => 0, 'total_amount' => 100,
+                'currency' => 'PKR', 'status' => 'sent',
+            ]);
             $order = Order::query()->create([
                 'customer_id' => $customer->id,
                 'order_number' => 'DEL-1001',
@@ -394,9 +413,9 @@ class BusinessDataRetentionTest extends TestCase
                 'customer_note' => 'Private order note',
             ]);
             $hold = DataRetentionHold::query()->create([
-                'record_type' => 'order',
-                'record_id' => $order->id,
-                'reason' => 'Retain this order for a dispute',
+                'record_type' => 'restaurant_reservation',
+                'record_id' => $reservation->id,
+                'reason' => 'Retain reservation details for a dispute',
             ]);
             $deletion = CustomerDeletionRequest::query()->create([
                 'customer_id' => $customer->id,
@@ -420,6 +439,9 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('customers', ['id' => $customer->id, 'display_name' => 'Deleted customer', 'whatsapp_wa_id' => 'deleted-'.$customer->id]);
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
+        $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => 'Private anniversary surprise details']);
+        $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'title' => null, 'scope_summary' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
+        $this->assertDatabaseHas('professional_service_proposals', ['id' => $proposal->id, 'scope_summary' => '']);
 
         TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
             $note = ConversationNote::query()->where('conversation_id', $conversation->id)->firstOrFail();
