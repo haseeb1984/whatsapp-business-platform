@@ -11,6 +11,7 @@ use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Booking\BookingConversationHandler;
 use App\Services\Commerce\CommerceConversationHandler;
 use App\Services\Restaurant\RestaurantReservationConversationHandler;
+use App\Services\ProfessionalServices\LeadQualificationService;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\Messaging\ConversationNotificationService;
@@ -206,6 +207,11 @@ class ProcessBookingConversationReply implements ShouldQueue
 
             if (app(TenantContext::class)->tenant()->business_type === 'professional_services'
                 && $this->requiresQuoteHandover($context['inbound']->body)) {
+                app(LeadQualificationService::class)->captureQuoteRequest(
+                    $context['conversation'],
+                    $context['inbound']->body,
+                    $this->inboundMessageId,
+                );
                 $conversation = DB::transaction(function () use ($context): ?Conversation {
                     $conversation = Conversation::query()->lockForUpdate()->find($context['conversation']->id);
                     if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
