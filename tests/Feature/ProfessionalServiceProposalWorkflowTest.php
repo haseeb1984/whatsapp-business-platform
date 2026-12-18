@@ -144,7 +144,7 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         $this->assertSame('draft', $proposal->status);
         $this->post('/business/proposals/'.$proposal->id.'/approve')->assertForbidden();
         $this->post('/business/proposals/'.$proposal->id.'/send')->assertForbidden();
-        $this->assertSame('draft', $proposal->fresh()->status);
+        $this->assertSame('draft', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
 
         $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
         $this->post('/business/proposals/'.$proposal->id.'/approve')->assertRedirect();
@@ -165,7 +165,7 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
 
         $this->post('/business/proposals/'.$proposal->id.'/send')->assertRedirect();
         $this->assertSame('sent', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
-        $this->assertSame('proposal_pending', $lead->fresh()->status);
+        $this->assertSame('proposal_pending', TenantContext::runForTenant($tenant->id, fn () => $lead->fresh()->status));
 
         $this->assertDatabaseHas('audit_events', [
             'event' => 'professional_service_proposal.drafted',
