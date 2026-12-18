@@ -71,6 +71,38 @@ class TenantMailChannelTest extends TestCase
         $this->assertArrayNotHasKey($mailerName, config('mail.mailers', []));
     }
 
+    public function test_tenant_notification_rejects_private_smtp_host_from_stored_settings(): void
+    {
+        $tenant = new Tenant(['name' => 'Private SMTP Workspace', 'slug' => 'private-smtp-workspace']);
+        $tenant->settings = [
+            'smtp' => [
+                'host' => '169.254.169.254',
+                'port' => 587,
+                'encryption' => 'tls',
+                'username' => 'tenant-mailbox@example.test',
+                'password_encrypted' => Crypt::encryptString('tenant-smtp-password'),
+                'from_address' => 'tenant-mailbox@example.test',
+                'from_name' => 'Private SMTP Workspace',
+            ],
+        ];
+        $tenant->save();
+
+        $notification = new TenantStaffInvitation(
+            $tenant->id,
+            $tenant->name,
+            'Workspace Owner',
+            'manager',
+            'https://wa.example.test/invitations/token',
+            now()->addDays(7)->toDayDateTimeString(),
+        );
+        $notifiable = (new AnonymousNotifiable)->route('mail', 'recipient@example.test');
+        $channel = new TenantMailChannel(app(MailFactory::class), app(Markdown::class));
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('SMTP host is not publicly routable');
+        $channel->send($notifiable, $notification);
+    }
+
     public function test_tenant_notification_fails_closed_when_own_smtp_is_not_configured(): void
     {
         $tenant = Tenant::query()->create([
