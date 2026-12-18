@@ -298,6 +298,8 @@ class BusinessDataRetentionTest extends TestCase
         Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
 
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
+        $this->assertDatabaseHas('commerce_order_sessions', ['id' => $commerceSession->id, 'state' => 'expired', 'shipping_address' => null, 'last_reply' => null, 'product_id' => null, 'quantity' => null]);
+        $this->assertDatabaseHas('restaurant_reservation_sessions', ['id' => $reservationSession->id, 'state' => 'expired', 'reservation_id' => null, 'party_size' => null, 'local_date' => null, 'local_time' => null]);
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
             ->post('/business/data-governance/holds', [
                 'record_type' => 'message',
@@ -393,11 +395,13 @@ class BusinessDataRetentionTest extends TestCase
         $reservation = null;
         $lead = null;
         $proposal = null;
+        $commerceSession = null;
+        $reservationSession = null;
         $hold = null;
         $proposalHold = null;
         $deletion = null;
 
-        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$hold, &$proposalHold, &$deletion): void {
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$reservationSession, &$hold, &$proposalHold, &$deletion): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer']);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
@@ -415,6 +419,21 @@ class BusinessDataRetentionTest extends TestCase
                 'conversation_id' => $conversation->id,
                 'created_by_user_id' => $user->id,
                 'body' => 'private staff note',
+            ]);
+            $commerceSession = \App\Models\CommerceOrderSession::query()->create([
+                'conversation_id' => $conversation->id,
+                'state' => 'awaiting_address',
+                'shipping_address' => 'Private temporary shipping address',
+                'last_reply' => 'Please confirm delivery to private address',
+                'expires_at' => now()->addDay(),
+            ]);
+            $reservationSession = \App\Models\RestaurantReservationSession::query()->create([
+                'conversation_id' => $conversation->id,
+                'state' => 'awaiting_time',
+                'party_size' => 4,
+                'local_date' => now()->addDay()->toDateString(),
+                'local_time' => '19:00',
+                'expires_at' => now()->addDay(),
             ]);
             $reservation = \App\Models\RestaurantReservation::query()->create([
                 'customer_id' => $customer->id, 'party_size' => 2,
