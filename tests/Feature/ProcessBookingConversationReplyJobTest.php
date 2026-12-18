@@ -521,7 +521,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             ]);
             $approver = User::query()->create(['name' => 'Proposal Approver', 'email' => 'proposal-approver-acceptance@example.test', 'password' => 'StrongPassword123']);
             $workflow->approve($proposal, $approver->id);
-            $workflow->markSent($proposal);
+            $queued = $workflow->markQueued($proposal);
+            $workflow->markSent($queued);
 
             $inbound = Message::query()->create([
                 'conversation_id' => $conversation->id,
@@ -592,7 +593,8 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             ]);
             $approver = User::query()->create(['name' => 'Proposal Approver', 'email' => 'proposal-approver-ambiguous@example.test', 'password' => 'StrongPassword123']);
             $workflow->approve($proposal, $approver->id);
-            $workflow->markSent($proposal);
+            $queued = $workflow->markQueued($proposal);
+            $workflow->markSent($queued);
             $inbound = Message::query()->create([
                 'conversation_id' => $conversation->id,
                 'direction' => 'inbound',
