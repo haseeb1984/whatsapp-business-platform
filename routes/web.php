@@ -252,6 +252,7 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
         Route::post('/business/notifications/{notification}/read', [NotificationInboxController::class, 'markRead'])->middleware('throttle:30,1')->name('business.notifications.read');
         Route::get('/conversations', [ConversationController::class, 'index'])->name('conversations.index');
         Route::get('/conversations/{conversation}', [ConversationController::class, 'show'])->name('conversations.show');
+        Route::put('/conversations/{conversation}/labels', [ConversationController::class, 'updateLabels'])->middleware('throttle:tenant-admin-write')->name('conversations.labels.update');
         Route::post('/conversations/{conversation}/take', [ConversationController::class, 'take'])->middleware('throttle:tenant-admin-write')->name('conversations.take');
         Route::post('/conversations/{conversation}/release', [ConversationController::class, 'release'])->middleware('throttle:tenant-admin-write')->name('conversations.release');
         Route::post('/conversations/{conversation}/handover', [ConversationController::class, 'requestHandover'])->middleware('throttle:tenant-admin-write')->name('conversations.handover');

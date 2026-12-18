@@ -25,12 +25,14 @@ class ConversationController extends Controller
             'state' => ['nullable', Rule::in(['all', 'AUTO_ACTIVE', 'WAITING_FOR_STAFF', 'HUMAN_ACTIVE'])],
             'status' => ['nullable', Rule::in(['open', 'closed', 'all'])],
             'search' => ['nullable', 'string', 'max:100'],
+            'label' => ['nullable', 'string', 'max:40'],
         ]);
 
         $conversations = Conversation::query()
             ->with(['customer', 'assignedUser', 'latestMessage'])
             ->when(($filters['state'] ?? 'all') !== 'all', fn ($query) => $query->where('automation_state', $filters['state']))
             ->when(($filters['status'] ?? 'open') !== 'all', fn ($query) => $query->where('status', $filters['status'] ?? 'open'))
+            ->when($filters['label'] ?? null, fn ($query, string $label) => $query->whereJsonContains('labels', $label))
             ->when(
                 app(TenantContext::class)->tenant()->business_type === 'clinic' && app(TenantContext::class)->role() === 'staff',
                 fn ($query) => $query->where('assigned_user_id', $request->user()->id),
@@ -52,6 +54,7 @@ class ConversationController extends Controller
                 'whatsapp_wa_id' => $conversation->customer?->whatsapp_wa_id,
                 'status' => $conversation->status,
                 'automation_state' => $conversation->automation_state,
+                'labels' => $conversation->labels ?? [],
                 'assigned_user' => $conversation->assignedUser?->name,
                 'last_message' => $conversation->latestMessage?->body
                     ? mb_substr($conversation->latestMessage->body, 0, 140)
@@ -62,6 +65,7 @@ class ConversationController extends Controller
                 'state' => $filters['state'] ?? 'all',
                 'status' => $filters['status'] ?? 'open',
                 'search' => $filters['search'] ?? '',
+                'label' => $filters['label'] ?? '',
             ],
             'current_user_id' => (int) $request->user()->id,
         ]);
@@ -101,6 +105,7 @@ class ConversationController extends Controller
                 'assigned_user_name' => $conversation->assignedUser?->name,
                 'handover_requested_at' => $conversation->handover_requested_at?->toIso8601String(),
                 'handover_reason' => $conversation->handover_reason,
+                'labels' => $conversation->labels ?? [],
             ],
             'messages' => $conversation->messages->map(fn (Message $message): array => [
                 'id' => $message->id,
@@ -120,6 +125,44 @@ class ConversationController extends Controller
             'current_user_id' => (int) request()->user()->id,
             'current_user_role' => app(TenantContext::class)->role(),
         ]);
+    }
+
+    public function updateLabels(Request $request, string $conversationId): RedirectResponse
+    {
+        $validated = $request->validate([
+            'labels' => ['present', 'array', 'max:10'],
+            'labels.*' => ['required', 'string', 'min:1', 'max:40', 'distinct:ignore_case'],
+        ]);
+
+        $labels = collect($validated['labels'])
+            ->map(fn (string $label): string => trim((string) preg_replace('/\\s+/u', ' ', strip_tags($label))))
+            ->filter()
+            ->unique(fn (string $label): string => mb_strtolower($label))
+            ->values()
+            ->all();
+
+        DB::transaction(function () use ($request, $conversationId, $labels): void {
+            $conversation = Conversation::query()->lockForUpdate()->findOrFail($conversationId);
+            if (app(TenantContext::class)->tenant()->business_type === 'clinic'
+                && app(TenantContext::class)->role() === 'staff') {
+                abort_unless($conversation->assigned_user_id === $request->user()->id, 403);
+            }
+
+            $conversation->forceFill(['labels' => $labels])->save();
+            AuditEvent::query()->create([
+                'tenant_id' => app(TenantContext::class)->id(),
+                'actor_user_id' => $request->user()->id,
+                'event' => 'conversations.labels_updated',
+                'subject_type' => Conversation::class,
+                'subject_id' => $conversation->id,
+                'ip_address' => $request->ip(),
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 500),
+                'metadata' => ['label_count' => count($labels)],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Conversation labels updated.');
     }
 
     public function take(Request $request, string $conversationId): RedirectResponse

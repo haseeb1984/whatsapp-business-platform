@@ -828,3 +828,12 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Preserve booking-session state and tenant/customer ownership checks; prevent restarting or making another change while a Calendar operation remains unresolved.
 - [x] Add conversation-level regression tests for customer rescheduling and cancellation; underlying Calendar orchestration and retry behavior remain covered by their dedicated suites.
 - [x] Full CI run #2928 passed on exact code head `8d1e14b2c19babc978846138225b55625b85f7b2`: SQLite 602 passed / 5 skipped (3,706 assertions); PostgreSQL 16 606 passed / 1 skipped (3,739 assertions); migration rollback/replay on both engines, frontend dependency audit/build, route chunks, Hostinger package/security checks and Composer audit all passed.
+
+
+## Conversation labels — 2026-12-18
+
+- [x] Persist up to ten tenant-scoped labels on each conversation and expose them in the inbox and conversation detail.
+- [x] Add staff-editable labels with input normalization, duplicate/length/count validation and optional inbox filtering by label.
+- [x] Enforce clinic staff assignment boundaries and tenant scoping; record label updates in audit history without copying label text into audit metadata.
+- [x] Add feature coverage for update/filter, validation, audit event creation and cross-tenant mutation rejection.
+- [ ] Verify consolidated SQLite/PostgreSQL CI, migration rollback/replay and frontend/dependency gates.

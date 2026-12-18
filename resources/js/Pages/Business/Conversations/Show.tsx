@@ -8,7 +8,7 @@ type Note = { id: string; body: string; author: string; created_at: string | nul
 type TeamMember = { id: number; name: string; email: string };
 type Conversation = {
     id: string; customer_name: string | null; whatsapp_wa_id: string; status: string; automation_state: string;
-    assigned_user_id: number | null; assigned_user_name: string | null; handover_requested_at: string | null; handover_reason: string | null;
+    assigned_user_id: number | null; assigned_user_name: string | null; handover_requested_at: string | null; handover_reason: string | null; labels: string[];
 };
 const deliveryLabels: Record<string, string> = {
     pending: 'Queued',
@@ -31,6 +31,7 @@ export default function ConversationShow() {
     const reply = useForm({ body: '' });
     const note = useForm({ body: '' });
     const assignment = useForm({ assigned_user_id: conversation.assigned_user_id ? String(conversation.assigned_user_id) : '' });
+    const labelsForm = useForm({ labels_text: (conversation.labels || []).join(', ') });
 
     useEffect(() => {
         const refresh = () => {
@@ -61,6 +62,11 @@ export default function ConversationShow() {
         event.preventDefault();
         assignment.put('/conversations/' + conversation.id + '/assign');
     }
+    function saveLabels(event: FormEvent) {
+        event.preventDefault();
+        labelsForm.transform(data => ({ labels: data.labels_text.split(',').map(label => label.trim()).filter(Boolean) }));
+        labelsForm.put('/conversations/' + conversation.id + '/labels');
+    }
 
     const field = 'mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900';
     return (
@@ -81,6 +87,14 @@ export default function ConversationShow() {
                         {isAdmin && conversation.status === 'open' && <button onClick={() => router.post('/conversations/' + conversation.id + '/close')} className="rounded-lg border border-slate-300 px-4 py-2 text-sm text-slate-700">Close conversation</button>}
                         {isAdmin && conversation.status === 'closed' && <button onClick={() => router.post('/conversations/' + conversation.id + '/reopen')} className="rounded-lg border border-blue-300 px-4 py-2 text-sm text-blue-800">Reopen for staff</button>}
                     </div>
+                    <form onSubmit={saveLabels} className="mt-5 border-t border-slate-100 pt-4">
+                        <FormErrorSummary errors={labelsForm.errors} />
+                        <label className="block text-sm font-medium text-slate-700">Conversation labels <span className="font-normal text-slate-500">(comma-separated, up to 10)</span>
+                            <input className={field} maxLength={500} value={labelsForm.data.labels_text} onChange={event => labelsForm.setData('labels_text', event.target.value)} placeholder="VIP, follow-up, billing" />
+                        </label>
+                        <div className="mt-2 flex flex-wrap gap-2">{(conversation.labels || []).map(label => <span key={label} className="rounded-full bg-blue-50 px-2.5 py-1 text-xs text-blue-800">{label}</span>)}</div>
+                        <button disabled={labelsForm.processing} className="mt-3 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Save labels</button>
+                    </form>
                     {isAdmin && conversation.status === 'open' && <form onSubmit={assign} className="mt-5 flex flex-wrap items-end gap-2 border-t border-slate-100 pt-4">
                         <FormErrorSummary errors={assignment.errors} /><label className="min-w-64 flex-1 text-sm font-medium text-slate-700">Assign to workspace user<select className={field} value={assignment.data.assigned_user_id} onChange={event => assignment.setData('assigned_user_id', event.target.value)} required><option value="">Choose team member</option>{team_members.map(member => <option key={member.id} value={member.id}>{member.name} · {member.email}</option>)}</select></label><button disabled={assignment.processing} className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700">Assign</button></form>}
                 </div>

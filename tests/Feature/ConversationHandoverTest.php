@@ -242,6 +242,48 @@ class ConversationHandoverTest extends TestCase
         $this->get('/conversations/'.$foreignConversation->id)->assertNotFound();
     }
 
+    public function test_staff_can_update_conversation_labels_and_filter_the_inbox_by_label(): void
+    {
+        [$user, $tenant] = $this->workspace('conversation-labels@example.test', 'staff');
+        $conversation = $this->conversation($tenant, 'WAITING_FOR_STAFF');
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->put('/conversations/'.$conversation->id.'/labels', ['labels' => ['VIP', 'follow-up']])
+            ->assertRedirect();
+
+        $stored = TenantContext::runForTenant($tenant->id, fn () => Conversation::query()->findOrFail($conversation->id));
+        $this->assertSame(['VIP', 'follow-up'], $stored->labels);
+
+        $this->get('/conversations?label=VIP')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('Business/Conversations/Index')
+                ->has('conversations', 1)
+                ->where('conversations.0.labels', ['VIP', 'follow-up']));
+
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'actor_user_id' => $user->id,
+            'event' => 'conversations.labels_updated',
+            'subject_id' => $conversation->id,
+        ]);
+    }
+
+    public function test_conversation_labels_are_validated_and_cannot_be_changed_cross_tenant(): void
+    {
+        [$user, $tenantA] = $this->workspace('conversation-labels-tenant-a@example.test', 'business_admin');
+        [, $tenantB] = $this->workspace('conversation-labels-tenant-b@example.test', 'business_admin');
+        $conversation = $this->conversation($tenantB, 'WAITING_FOR_STAFF');
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenantA->id]);
+        $this->put('/conversations/'.$conversation->id.'/labels', ['labels' => ['VIP']])->assertNotFound();
+
+        $this->withSession(['current_tenant_id' => $tenantB->id])
+            ->put('/conversations/'.$conversation->id.'/labels', ['labels' => array_map(fn (int $i): string => 'label-'.$i, range(1, 11))])
+            ->assertSessionHasErrors('labels');
+        $this->assertDatabaseMissing('audit_events', ['event' => 'conversations.labels_updated', 'subject_id' => $conversation->id]);
+    }
+
     public function test_internal_junction_workspace_can_use_the_ordinary_conversation_inbox_and_handover_flow(): void
     {
         [$user, $tenant] = $this->workspace('junction-internal-inbox@example.test', 'business_admin');
