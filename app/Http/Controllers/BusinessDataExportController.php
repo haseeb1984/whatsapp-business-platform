@@ -9,6 +9,9 @@ use App\Models\Message;
 use App\Models\Order;
 use App\Models\BillingInvoice;
 use App\Models\Appointment;
+use App\Models\RestaurantReservation;
+use App\Models\ProfessionalServiceLead;
+use App\Models\ProfessionalServiceProposal;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -70,6 +73,21 @@ class BusinessDataExportController extends Controller
                 Appointment::query()->with('customer')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($appointments) use ($out, $writeCsv): void {
                     foreach ($appointments as $appointment) {
                         $writeCsv(['appointment', $appointment->id, $appointment->customer_id, '', $appointment->created_at?->toIso8601String(), '', '', json_encode(['service_name'=>$appointment->service_name,'starts_at'=>$appointment->starts_at?->toIso8601String(),'ends_at'=>$appointment->ends_at?->toIso8601String(),'price_amount'=>$appointment->price_amount,'currency'=>$appointment->currency], JSON_UNESCAPED_UNICODE), $appointment->status, $appointment->customer?->display_name, $appointment->customer?->whatsapp_wa_id]);
+                    }
+                });
+                RestaurantReservation::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($reservations) use ($writeCsv): void {
+                    foreach ($reservations as $reservation) {
+                        $writeCsv(['restaurant_reservation', $reservation->id, $reservation->customer_id, '', $reservation->created_at?->toIso8601String(), '', '', json_encode(['party_size'=>$reservation->party_size,'starts_at'=>$reservation->starts_at?->toIso8601String(),'ends_at'=>$reservation->ends_at?->toIso8601String(),'customer_note'=>$reservation->customer_note], JSON_UNESCAPED_UNICODE), $reservation->status, '', '']);
+                    }
+                });
+                ProfessionalServiceLead::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($leads) use ($writeCsv): void {
+                    foreach ($leads as $lead) {
+                        $writeCsv(['professional_service_lead', $lead->id, $lead->customer_id, $lead->conversation_id, $lead->created_at?->toIso8601String(), '', '', json_encode(['title'=>$lead->title,'service_interest'=>$lead->service_interest,'scope_summary'=>$lead->scope_summary,'preferred_timeline'=>$lead->preferred_timeline,'qualification_data'=>$lead->qualification_data], JSON_UNESCAPED_UNICODE), $lead->status, '', '']);
+                    }
+                });
+                ProfessionalServiceProposal::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($proposals) use ($writeCsv): void {
+                    foreach ($proposals as $proposal) {
+                        $writeCsv(['professional_service_proposal', $proposal->id, '', '', $proposal->created_at?->toIso8601String(), '', '', json_encode(['lead_id'=>$proposal->lead_id,'revision'=>$proposal->revision,'title'=>$proposal->title,'scope_summary'=>$proposal->scope_summary,'line_items'=>$proposal->line_items,'subtotal_amount'=>$proposal->subtotal_amount,'tax_amount'=>$proposal->tax_amount,'total_amount'=>$proposal->total_amount,'currency'=>$proposal->currency], JSON_UNESCAPED_UNICODE), $proposal->status, '', '']);
                     }
                 });
                 fclose($out);
@@ -145,6 +163,33 @@ class BusinessDataExportController extends Controller
                 foreach ($appointments as $appointment) {
                     if (! $first) fwrite($stream, ',');
                     fwrite($stream, json_encode(['id'=>$appointment->id,'customer_id'=>$appointment->customer_id,'customer'=>($appointment->customer ? ['id'=>$appointment->customer->id,'display_name'=>$appointment->customer->display_name,'whatsapp_wa_id'=>$appointment->customer->whatsapp_wa_id] : null),'service_name'=>$appointment->service_name,'price_amount'=>$appointment->price_amount,'currency'=>$appointment->currency,'duration_minutes'=>$appointment->duration_minutes,'starts_at'=>$appointment->starts_at?->toIso8601String(),'ends_at'=>$appointment->ends_at?->toIso8601String(),'status'=>$appointment->status,'source'=>$appointment->source,'calendar_sync_status'=>$appointment->calendar_sync_status,'created_at'=>$appointment->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"restaurant_reservations\":[");
+            $first = true;
+            RestaurantReservation::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($reservations) use ($stream, &$first): void {
+                foreach ($reservations as $reservation) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode(['id'=>$reservation->id,'customer_id'=>$reservation->customer_id,'restaurant_table_id'=>$reservation->restaurant_table_id,'party_size'=>$reservation->party_size,'starts_at'=>$reservation->starts_at?->toIso8601String(),'ends_at'=>$reservation->ends_at?->toIso8601String(),'status'=>$reservation->status,'source'=>$reservation->source,'customer_note'=>$reservation->customer_note,'created_at'=>$reservation->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"professional_service_leads\":[");
+            $first = true;
+            ProfessionalServiceLead::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($leads) use ($stream, &$first): void {
+                foreach ($leads as $lead) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode(['id'=>$lead->id,'customer_id'=>$lead->customer_id,'conversation_id'=>$lead->conversation_id,'title'=>$lead->title,'service_interest'=>$lead->service_interest,'scope_summary'=>$lead->scope_summary,'budget_currency'=>$lead->budget_currency,'budget_amount'=>$lead->budget_amount,'preferred_timeline'=>$lead->preferred_timeline,'qualification_data'=>$lead->qualification_data,'status'=>$lead->status,'created_at'=>$lead->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"professional_service_proposals\":[");
+            $first = true;
+            ProfessionalServiceProposal::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($proposals) use ($stream, &$first): void {
+                foreach ($proposals as $proposal) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode(['id'=>$proposal->id,'lead_id'=>$proposal->lead_id,'revision'=>$proposal->revision,'title'=>$proposal->title,'scope_summary'=>$proposal->scope_summary,'line_items'=>$proposal->line_items,'subtotal_amount'=>$proposal->subtotal_amount,'tax_amount'=>$proposal->tax_amount,'total_amount'=>$proposal->total_amount,'currency'=>$proposal->currency,'status'=>$proposal->status,'created_at'=>$proposal->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                     $first = false;
                 }
             });
