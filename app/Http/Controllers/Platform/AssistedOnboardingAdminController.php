@@ -78,7 +78,7 @@ class AssistedOnboardingAdminController extends Controller
                 : null;
             $lockedRequest->update($changes);
 
-            $adjustedInvoiceCount = 0;
+            $invoiceAdjustments = [];
             if ($validated['status'] === 'cancelled') {
                 foreach ($invoices as $invoice) {
                     if (! in_array($invoice->status, ['unpaid', 'overdue'], true)) {
@@ -94,21 +94,28 @@ class AssistedOnboardingAdminController extends Controller
                         continue;
                     }
 
+                    $previousTotal = (float) $invoice->total;
                     $subtotal = round(array_sum(array_map(
                         fn (array $item): float => (float) ($item['total'] ?? 0),
                         $remainingItems,
                     )), 2);
                     $discount = $remainingItems === [] ? 0.0 : (float) $invoice->discount_total;
                     $total = max(0, round($subtotal - $discount, 2));
+                    $newStatus = $remainingItems === [] ? 'voided' : $invoice->status;
 
                     $invoice->forceFill([
                         'line_items' => $remainingItems,
                         'subtotal' => $subtotal,
                         'discount_total' => $discount,
                         'total' => $total,
-                        'status' => $remainingItems === [] ? 'voided' : $invoice->status,
+                        'status' => $newStatus,
                     ])->save();
-                    $adjustedInvoiceCount++;
+                    $invoiceAdjustments[] = [
+                        'invoice_id' => (string) $invoice->getKey(),
+                        'previous_total' => $previousTotal,
+                        'new_total' => $total,
+                        'new_status' => $newStatus,
+                    ];
                 }
             }
 
@@ -127,7 +134,7 @@ class AssistedOnboardingAdminController extends Controller
                     'new_payment_status' => $lockedRequest->payment_status,
                     'scheduled_at_changed' => $previousScheduledAt !== $lockedRequest->scheduled_at?->toISOString(),
                     'internal_notes_changed' => array_key_exists('internal_notes', $lockedRequest->getChanges()),
-                    'outstanding_invoices_adjusted' => $adjustedInvoiceCount,
+                    'outstanding_invoice_adjustments' => $invoiceAdjustments,
                 ],
                 'created_at' => now(),
             ]);
