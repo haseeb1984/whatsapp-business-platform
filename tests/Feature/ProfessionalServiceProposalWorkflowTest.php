@@ -65,6 +65,35 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         });
     }
 
+    public function test_late_definite_failure_does_not_reopen_a_converted_lead(): void
+    {
+        [$user, $tenant, $lead] = $this->workspace('proposal-late-failure-converted@example.test');
+
+        TenantContext::runForTenant($tenant->id, function () use ($user, $lead): void {
+            $workflow = app(ProposalWorkflowService::class);
+            $attributes = [
+                'title' => 'Proposal revision',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ];
+            $acceptedDraft = $workflow->createDraft($lead, $user->id, $attributes);
+            $workflow->approve($acceptedDraft, $user->id);
+            $workflow->markQueued($acceptedDraft);
+            $accepted = $workflow->markSent($acceptedDraft);
+
+            $unknownDraft = $workflow->createDraft($lead, $user->id, [...$attributes, 'title' => 'Second revision']);
+            $workflow->approve($unknownDraft, $user->id);
+            $unknown = $workflow->markDeliveryFailed($workflow->markQueued($unknownDraft), true);
+
+            $workflow->accept($accepted);
+            $workflow->markDeliveryFailed($unknown, false);
+
+            $this->assertSame('converted', $lead->fresh()->status);
+            $this->assertSame('approved', $unknown->fresh()->status);
+        });
+    }
+
     public function test_provider_status_callback_can_confirm_a_previously_unknown_proposal_send(): void
     {
         [$user, $tenant, $lead] = $this->workspace('proposal-unknown-confirmed@example.test');
