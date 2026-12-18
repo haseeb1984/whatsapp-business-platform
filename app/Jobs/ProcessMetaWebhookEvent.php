@@ -282,6 +282,29 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
         $message->forceFill(['delivery_status' => $status])->save();
 
+        // Proposal "sent" means Meta accepted the API request. Provider delivery
+        // callbacks are a separate lifecycle and must be visible in the tenant audit.
+        $proposalId = data_get($message->metadata, 'professional_service_proposal_id');
+        if (is_string($proposalId) && $proposalId !== '') {
+            $proposal = \\App\\Models\\ProfessionalServiceProposal::query()->find($proposalId);
+            if ($proposal) {
+                $errors = is_array($payload['errors'] ?? null) ? $payload['errors'] : [];
+                $firstError = is_array($errors[0] ?? null) ? $errors[0] : [];
+                AuditEvent::query()->create([
+                    'tenant_id' => $message->tenant_id,
+                    'event' => 'professional_service_proposal.delivery_status_changed',
+                    'subject_type' => \\App\\Models\\ProfessionalServiceProposal::class,
+                    'subject_id' => $proposal->id,
+                    'metadata' => [
+                        'delivery_status' => $status,
+                        'provider_message_id' => $providerMessageId,
+                        'error_code' => isset($firstError['code']) ? (string) $firstError['code'] : null,
+                    ],
+                    'created_at' => now(),
+                ]);
+            }
+        }
+
         // Keep the restaurant reservation outbox aligned with Meta's delivery
         // callbacks. "sent" means accepted by Meta; delivered/read are stronger
         // provider acknowledgements. A provider failure remains visible to staff.
