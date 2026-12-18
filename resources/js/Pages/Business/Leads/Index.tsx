@@ -222,6 +222,15 @@ export default function ProfessionalServiceLeadsIndex({ leads, team_members, can
                                                     {can_manage && proposal.status === 'approved' && lead.service_window_open && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/send`, {}, { preserveScroll: true })} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Send via WhatsApp</button>}
                                                 </div>
                                             </div>
+                                            {can_manage && proposal.status === 'delivery_unknown' && (
+                                                <div className="mt-2 rounded-md border border-amber-200 bg-amber-50 p-3">
+                                                    <p className="text-xs text-amber-900">Check the message in Meta Business Manager before choosing. This decision controls whether the proposal can be resent.</p>
+                                                    <div className="mt-2 flex flex-wrap gap-2">
+                                                        <button type="button" onClick={() => { if (window.confirm('Confirm that Meta accepted this proposal message?')) router.post(`/business/proposals/${proposal.id}/reconcile`, { outcome: 'sent' }, { preserveScroll: true }); }} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700">Confirm sent</button>
+                                                        <button type="button" onClick={() => { if (window.confirm('Confirm that Meta did not accept this proposal message? This will allow another send attempt.')) router.post(`/business/proposals/${proposal.id}/reconcile`, { outcome: 'not_sent' }, { preserveScroll: true }); }} className="rounded-lg bg-amber-700 px-3 py-1.5 text-xs font-semibold text-white">Confirm not sent</button>
+                                                    </div>
+                                                </div>
+                                            )}
                                             {can_manage && proposal.status === 'approved' && !lead.service_window_open && approved_templates.length > 0 && (
                                                 <ProposalTemplateSender proposalId={proposal.id} templates={approved_templates} />
                                             )}
