@@ -59,7 +59,9 @@ Do not call Groq, Google Calendar, or other slow remote services before acknowle
 - Selecting a slot creates a tenant-idempotent temporary hold. The queued booking reply job invokes the Google Calendar confirmation saga and re-reads persisted appointment state before replying.
 - The customer is told an appointment is confirmed only after Google event creation and local confirmation succeed. Definite conflicts/failures are reported as not confirmed; ambiguous outcomes remain pending.
 - The booking-first router falls back to grounded FAQ processing for non-booking messages. Human takeover remains a hard send gate.
-- Rescheduling and customer-initiated cancellation of already-confirmed appointments are not implemented; confirmed cancellations remain staff-managed through the dashboard.
+- Implemented: customers can request a new date/time for an already-confirmed appointment through WhatsApp. The flow checks availability with the existing team member and commits the new time only after Google Calendar confirms the update; ambiguous outcomes retain the previous confirmed time while reconciliation runs.
+- Implemented: customers can cancel a confirmed appointment through WhatsApp. The calendar deletion must succeed before the appointment is marked cancelled; an ambiguous/failed calendar result is not reported as a completed cancellation.
+- Cancellation is not automated while a calendar confirmation is already in progress; the customer is directed to staff for review.
 
 ## 6. Outbound messaging
 
