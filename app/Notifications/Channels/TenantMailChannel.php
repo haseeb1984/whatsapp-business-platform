@@ -3,11 +3,13 @@
 namespace App\Notifications\Channels;
 
 use App\Models\Tenant;
+use App\Services\Mail\SmtpEndpointResolver;
 use Illuminate\Notifications\Channels\MailChannel;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Facades\Crypt;
 use RuntimeException;
+use InvalidArgumentException;
 
 class TenantMailChannel extends MailChannel
 {
@@ -43,19 +45,31 @@ class TenantMailChannel extends MailChannel
             throw new RuntimeException('Tenant mail channel only supports Laravel MailMessage notifications.');
         }
 
+        try {
+            $endpoint = app(SmtpEndpointResolver::class)->resolve($smtp['host']);
+        } catch (InvalidArgumentException $exception) {
+            throw new RuntimeException('This workspace SMTP host is not publicly routable.');
+        }
+
         $mailerName = 'tenant-'.$tenant->getKey();
         $encryption = $smtp['encryption'] ?? 'tls';
 
         config([
             'mail.mailers.'.$mailerName => [
                 'transport' => 'smtp',
-                'host' => $smtp['host'],
+                'host' => $endpoint['connect_host'],
                 'port' => (int) ($smtp['port'] ?? 587),
                 'scheme' => $encryption === 'ssl' ? 'smtps' : 'smtp',
                 'auto_tls' => $encryption !== 'none',
                 'username' => $smtp['username'],
                 'password' => $password,
                 'timeout' => 10,
+                'stream' => ['ssl' => [
+                    'peer_name' => $endpoint['peer_name'],
+                    'verify_peer' => true,
+                    'verify_peer_name' => true,
+                    'SNI_enabled' => true,
+                ]],
             ],
         ]);
 
