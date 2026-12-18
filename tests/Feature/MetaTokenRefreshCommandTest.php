@@ -1,14 +1,15 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Models\Tenant;
-use App\Models\WhatsAppConnection;
-use App\Support\Tenancy\TenantContext;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Http;
-use Tests\TestCase;
+use App\\Models\\Tenant;
+use App\\Models\\WhatsAppConnection;
+use App\\Support\\Tenancy\\TenantContext;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\Artisan;
+use Illuminate\\Support\\Facades\\Http;
+use Symfony\\Component\\Console\\Command\\Command;
+use Tests\\TestCase;
 
 class MetaTokenRefreshCommandTest extends TestCase
 {
@@ -65,7 +66,7 @@ class MetaTokenRefreshCommandTest extends TestCase
 
         $exitCode = Artisan::call('whatsapp:refresh-expiring-tokens');
 
-        $this->assertSame(Artisan::FAILURE, $exitCode);
+        $this->assertSame(Command::FAILURE, $exitCode);
         $this->assertSame(101, $calls);
         Http::assertSentCount(101);
 
