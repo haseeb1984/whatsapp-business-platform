@@ -48,6 +48,18 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                 return false;
             }
 
+            // Queue-level tries reset when the stale-event reconciler dispatches
+            // a replacement job. Enforce the durable event budget as well, so
+            // repeated hard worker terminations cannot retry forever.
+            if ($event->attempts >= $this->tries) {
+                $event->forceFill([
+                    'status' => 'failed',
+                    'error_summary' => 'Webhook event exhausted its durable processing attempt budget.',
+                ])->save();
+
+                return false;
+            }
+
             $event->forceFill([
                 'status' => 'processing',
                 'attempts' => $event->attempts + 1,
