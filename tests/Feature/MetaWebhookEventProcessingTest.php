@@ -312,7 +312,7 @@ class MetaWebhookEventProcessingTest extends TestCase
         (new ProcessMetaWebhookEvent($event->id))->handle();
 
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'delivery_status' => 'delivered']);
-        $audit = \\App\\Models\\AuditEvent::query()
+        $audit = \App\Models\AuditEvent::query()
             ->where('tenant_id', $tenant->id)
             ->where('event', 'professional_service_proposal.delivery_status_changed')
             ->first();
