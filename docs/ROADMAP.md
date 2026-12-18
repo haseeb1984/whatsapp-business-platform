@@ -160,7 +160,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Rescheduling and reminder schedule replacement; pending reminder records are cancelled and new reminders are keyed to the new appointment time.
 - [x] Retry-safe automated reconciliation for ambiguous Calendar updates; both old and requested slots remain reserved until the provider event is confirmed.
 
-**Status:** Booking, reminder scheduling, cancellation, rescheduling and ambiguous Calendar update recovery are implemented and CI-tested. Reminder rows remain `processing` while the outbox delivery is pending and are finalized by the delivery worker after provider response. Live Google account validation and PostgreSQL migration rehearsal remain acceptance gates.
+**Status:** Booking, reminder scheduling, staff lifecycle operations, ambiguous Calendar update recovery, and WhatsApp customer self-service rescheduling/cancellation are implemented and CI-tested. Reminder rows remain `processing` while the outbox delivery is pending and are finalized by the delivery worker after provider response. Live Google account validation and PostgreSQL migration rehearsal remain acceptance gates.
 
 ## Milestone 8 — Google Calendar integration
 - [x] Tenant-scoped OAuth with session state, PKCE, current-user/workspace binding and expiry checks.

@@ -88,7 +88,7 @@ Supported business types:
 - Order lifecycle: received, accepted, preparing, ready, picked up/out for delivery, delivered, rejected/cancelled.
 - Customer status updates, duplicate event protection, kitchen/business notifications and human handover.
 - Food order cancellation rules and refund request routing; no payment claim without a verified payment callback.
-- Restaurant table reservation is distinct from staff/service appointment booking. WhatsApp collects guest count, date and time, allocates the smallest suitable table as a short-lived pending hold, checks business hours/holidays and prevents overlapping table holds; the customer is told clearly that staff confirmation is still required. Restaurant admins can configure named tables, capacity and active/inactive status, then confirm or cancel requests from the dashboard. Expired pending holds release capacity; confirmed bookings remain blocking until cancelled or their time window ends.
+- Restaurant table reservation is distinct from staff/service appointment booking. WhatsApp collects guest count, date and time, offers available local-time slots, allocates the smallest suitable table as a short-lived pending hold, checks business hours/holidays and prevents overlapping table holds; the customer is told clearly that staff confirmation is still required. Restaurant admins can configure named tables, capacity and active/inactive status, then confirm or cancel requests from the dashboard. Confirmed reservation notifications use the durable outbox and are reconciled against Meta delivery callbacks. Expired pending holds release capacity; confirmed bookings remain blocking until cancelled or their time window ends.
 - Staff confirmation/cancellation creates an idempotent notification outbox event. Automated WhatsApp notification is allowed only while automation is active and the customer-service window is open; otherwise the record is marked for an approved template or staff follow-up.
 - Provider delivery callbacks reconcile notification state. A failed delivery after provider acceptance is surfaced for staff action; successful delivery is marked sent. Stale processing records move to staff review and are never blindly resent because provider acceptance may be ambiguous.
 - Acceptance tests cover outbox dispatch, delivery success/failure callbacks, 24-hour template requirement, human handover, missing conversation, duplicate job execution, stale-worker recovery and inbound messages missing provider timestamps. These tests still require a successful full CI run on the current branch.
@@ -99,7 +99,7 @@ Supported business types:
 - Staff profiles, service qualifications, up to eight weekly working intervals per weekday, split shifts, overnight availability, breaks, leave, one-off exceptions and overlapping schedules. Staff intervals are intersected with the business opening windows before appointment slots are offered.
 - Service selection, staff preference/any staff, date, available slots, timezone/DST and booking confirmation.
 - Double-booking prevention under concurrent requests; booking hold expiry; Google Calendar sync pending/unknown/failure/retry.
-- Reschedule, cancellation, no-show, late arrival, reminders, deposits only if approved payment flow exists.
+- Customer reschedule and confirmed-appointment cancellation through WhatsApp are supported with Calendar reconciliation; staff workflows also cover appointment lifecycle. No-show, late arrival, deposits (only if an approved payment flow exists), resource/chair constraints and walk-ins require further vertical-specific validation.
 - Multiple staff/resources and service duration plus buffers; staff leaves or service deactivation after booking.
 - Walk-in/manual booking entered by staff and audit trail.
 
@@ -108,7 +108,7 @@ Supported business types:
 - Consultation/service catalogue, fixed or starting prices, quote-required services and variable duration.
 - Enquiry qualification, scope questions, quote request, human review, proposal follow-up and lead status.
 - Consultation booking where configured; multiple meeting types (in-person/phone/video) and location/instructions.
-- Appointment availability, staff assignment, reschedule/cancel, reminders and calendar sync.
+- Appointment availability, staff assignment, WhatsApp customer reschedule/cancel, reminders and Calendar sync. Multiple meeting types and location/instructions remain additional workflows to validate.
 - No automatic promise of project price, delivery date or scope unless explicitly approved in business data.
 
 ## Clinic / Healthcare scenarios
@@ -146,7 +146,7 @@ The following are present in the current branch or are being covered by the in-p
 - **Professional Services:** shared service/consultation appointment workflow, FAQ/knowledge, human handover and calendar integration exist. WhatsApp enquiry qualification, tenant-scoped lead inbox, immutable proposal revisions, manager approval, 24-hour-window/template-aware delivery, explicit customer accept/decline, and Meta delivery-status audit are implemented and covered by the passing consolidated CI. Project follow-up and multiple meeting-type/location workflows remain gaps.
 - **Clinic:** only the shared service/appointment foundation exists. Clinic conversation, appointment and patient-picker access is now scoped to the assigned practitioner for staff while managers/admins retain supervisory access; appointment creation also checks assigned patient and practitioner. Emergency/medication advice is handed to staff. Sensitive-message minimization/redaction, retention controls, comprehensive clinical-intent boundaries and secure patient workflows are not yet proven. Clinic must not be marketed as clinically safe or production-ready until those gates pass.
 
-The internal Junction Systems tenant has regression coverage for dashboard, products, FAQs, appointment holds, conversation handover, booking intent, retail order placement and order management. Restaurant pickup/delivery, add-on pricing, cart removal, allergen escalation and clinic safety have dedicated regression tests; the latest branch CI run must pass before release.
+The internal Junction Systems tenant has regression coverage for dashboard, products, FAQs, appointment holds, conversation handover, booking intent, retail order placement and order management. Restaurant pickup/delivery, add-on pricing, cart removal, allergen escalation and clinic safety have dedicated regression tests. WhatsApp customer appointment rescheduling/cancellation and Roman Urdu commerce escalation are covered. Consolidated CI run #2925 passed on exact head `06fb1135535f23cf7694f90cd1221a3c8608a281`; this is automated verification, not live-provider or production sign-off.
 
 ## Required test strategy
 
