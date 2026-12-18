@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\AiProviderException;
+use App\Services\AI\GroqModelResolver;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
@@ -54,19 +56,26 @@ class AiProviderSettingsController extends Controller
 
         try {
             $key = Crypt::decryptString($encrypted);
-            $response = Http::withToken($key)->acceptJson()->timeout(10)
-                ->get(rtrim((string) config('services.groq.base_url'), '/').'/models');
+
+            if (trim((string) config('services.groq.model')) === '') {
+                app(GroqModelResolver::class)->resolve($key);
+            } else {
+                $response = Http::withToken($key)->acceptJson()->timeout(10)
+                    ->get(rtrim((string) config('services.groq.base_url'), '/').'/models');
+
+                if (! $response->successful()) {
+                    throw new AiProviderException('Groq rejected this API key. Check that the key is active in your own Groq account.', $response->status() === 429 || $response->status() >= 500);
+                }
+            }
         } catch (ConnectionException) {
             throw ValidationException::withMessages(['groq' => 'Groq could not be reached. Check your network and try again.']);
+        } catch (AiProviderException $exception) {
+            throw ValidationException::withMessages(['groq' => $exception->getMessage()]);
         } catch (\Throwable) {
             throw ValidationException::withMessages(['groq' => 'The saved Groq credential could not be validated. Replace the key and try again.']);
         }
 
-        if (! $response->successful()) {
-            throw ValidationException::withMessages(['groq' => 'Groq rejected this API key. Check that the key is active in your own Groq account.']);
-        }
-
-        return back()->with('success', 'Groq connection verified. The provider account and usage remain yours.');
+        return back()->with('success', 'Groq connection verified. A compatible chat model is ready for this workspace.');
     }
 
     public function destroy(): RedirectResponse
