@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
 use App\Models\BillingPayment;
 use App\Models\SubscriptionPlan;
@@ -21,6 +22,53 @@ class BillingPaymentReviewTest extends TestCase
         parent::setUp();
 
         config(['platform.admin_emails' => ['billing-admin@example.test']]);
+    }
+
+    public function test_invoice_cannot_mark_another_tenants_onboarding_request_as_paid(): void
+    {
+        [$admin, , $invoice, $payment] = $this->pendingSubscriptionPayment();
+        $otherTenant = Tenant::query()->create([
+            'name' => 'Other Onboarding Workspace',
+            'slug' => 'other-onboarding-'.Str::lower(Str::random(8)),
+            'business_type' => 'retail',
+            'status' => 'active',
+        ]);
+        $onboardingRequest = AssistedOnboardingRequest::query()->create([
+            'tenant_id' => $otherTenant->id,
+            'contact_name' => 'Other Contact',
+            'business_name' => 'Other Business',
+            'email' => 'other-contact@example.test',
+            'phone' => '+923009998877',
+            'business_type' => 'retail',
+            'requirements' => 'Other tenant request',
+            'consent' => true,
+            'status' => 'requested',
+            'payment_status' => 'pending',
+        ]);
+
+        $invoice->update([
+            'tenant_subscription_id' => null,
+            'subtotal' => 5000,
+            'total' => 5000,
+            'line_items' => [[
+                'type' => 'onboarding',
+                'onboarding_request_id' => $onboardingRequest->id,
+                'description' => 'Assisted onboarding',
+                'quantity' => 1,
+                'unit_price' => 5000,
+                'total' => 5000,
+            ]],
+        ]);
+        $payment->update(['amount' => 5000]);
+
+        $this->review($admin, $payment, 'approve')->assertRedirect();
+
+        $this->assertDatabaseHas('assisted_onboarding_requests', [
+            'id' => $onboardingRequest->id,
+            'tenant_id' => $otherTenant->id,
+            'status' => 'requested',
+            'payment_status' => 'pending',
+        ]);
     }
 
     public function test_platform_admin_can_create_onboarding_invoice_without_custom_description(): void
