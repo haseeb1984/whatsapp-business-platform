@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
+use App\Models\OnboardingPackage;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
@@ -67,6 +69,42 @@ class RegistrationVerificationCheckoutTest extends TestCase
         $this->assertSame((string) $tenant->id, session('current_tenant_id'));
         $this->assertSame('pending', $subscription->fresh()->status);
         $this->assertSame('unpaid', $invoice->fresh()->status);
+    }
+
+    public function test_registration_links_assisted_onboarding_request_to_the_new_tenant(): void
+    {
+        Notification::fake();
+        $package = OnboardingPackage::query()->create([
+            'name' => 'Registration Assisted Setup',
+            'slug' => 'registration-assisted-setup',
+            'description' => 'One-time setup.',
+            'price' => 5000,
+            'currency' => 'PKR',
+            'features' => ['Setup'],
+            'is_active' => true,
+            'sort_order' => 1,
+        ]);
+
+        $this->post('/register', [
+            'name' => 'Assisted Owner',
+            'email' => 'assisted-owner@example.test',
+            'business_name' => 'Assisted Registration Workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'onboarding_package_id' => $package->id,
+            'phone' => '+923001112233',
+            'consent_to_contact' => '1',
+            'password' => 'StrongPassword123',
+            'password_confirmation' => 'StrongPassword123',
+        ])->assertRedirect(route('verification.notice'));
+
+        $tenant = Tenant::query()->where('slug', 'assisted-registration-workspace')->firstOrFail();
+        $request = AssistedOnboardingRequest::query()->where('email', 'assisted-owner@example.test')->firstOrFail();
+        $invoice = BillingInvoice::query()->where('tenant_id', $tenant->id)->firstOrFail();
+
+        $this->assertSame($tenant->id, $request->tenant_id);
+        $this->assertSame($request->id, $invoice->line_items[0]['onboarding_request_id']);
+        $this->assertSame('unpaid', $invoice->status);
     }
 
     public function test_unverified_customer_cannot_open_dashboard_or_submit_billing_payment(): void
