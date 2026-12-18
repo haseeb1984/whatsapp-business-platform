@@ -315,7 +315,7 @@ class MetaWhatsAppWebhookTest extends TestCase
             try {
                 $job->handle();
                 $this->fail('Malformed inbound webhook should fail processing.');
-            } catch (\\UnexpectedValueException) {
+            } catch (\UnexpectedValueException) {
                 // Expected: each failed worker execution consumes exactly one attempt.
             }
 
@@ -326,7 +326,7 @@ class MetaWhatsAppWebhookTest extends TestCase
             ]);
         }
 
-        $job->failed(new \\RuntimeException('Queue retry limit exhausted'));
+        $job->failed(new \RuntimeException('Queue retry limit exhausted'));
 
         $this->assertDatabaseHas('webhook_events', [
             'id' => $event->id,
