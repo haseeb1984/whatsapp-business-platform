@@ -41,7 +41,7 @@ The fee is one-time per selected onboarding package. It is separate from recurri
 - When a customer chooses self-service, do not create an onboarding request or onboarding fee line item. The subscription charge remains separate from the optional setup service.
 - A customer who later wants assistance can purchase an active onboarding package from Billing. This creates a separate one-time invoice and must not replace, extend or change the subscription.
 - Creating an invoice does not process or capture a payment. The customer submits a manual payment proof against the invoice; an authorized Platform Owner reviews and approves or rejects it.
-- The subscription activates only after the initial subscription invoice is approved. Renewal invoices are generated separately by the billing scheduler and require the same manual payment review.
+- The subscription activates only after the initial subscription invoice is approved. A renewal invoice is generated seven days before the subscription's billing anniversary, is due by the end of the current paid period, and requires the same manual payment review. Approval before expiry extends from the existing period end, preserving the original monthly/yearly anniversary.
 - An onboarding request's payment status is controlled by the linked invoice payment review. The onboarding operations screen can update service-delivery status and notes but cannot mark a fee paid or waived.
 - An onboarding fee is never recurring and must not appear on subscription renewal invoices.
 - No paid third-party plan, paid API usage, Meta live traffic or other billable activation without the relevant approval.
@@ -52,7 +52,7 @@ The fee is one-time per selected onboarding package. It is separate from recurri
 - A customer workspace has full application access only while a subscription has a paid period in force: status is active, past_due or cancelled and its paid-through date has not passed. A pending initial subscription never grants application access.
 - Before the first subscription payment is approved, and after a paid period expires without an approved renewal, customer members are restricted to Billing. Billing remains available to the business admin for invoice history, payment-proof submission and optional one-time onboarding purchases.
 - A rejected payment does not activate or extend a subscription. The customer remains in Billing and may submit a corrected payment proof against a payable invoice.
-- A cancellation stops future renewal but does not shorten the already-paid period. Full access remains until the paid-through date; after that, Billing-only access applies.
+- A cancellation scheduled during an active paid period stops future renewal but does not shorten the already-paid period. Any unpaid/overdue renewal invoice is voided; cancellation is blocked while a submitted renewal payment proof is awaiting review. Full access remains until the paid-through date; after that, Billing-only access applies. A past-due subscription can be cancelled immediately, which voids its unpaid renewal invoice.
 - The first-party Junction Systems workspace is exempt from customer subscription entitlement checks.
 - Outbound WhatsApp delivery workers must re-check subscription entitlement immediately before contacting Meta; blocking browser routes alone is not sufficient.
 - Tenant suspension remains a separate, stronger control and blocks tenant access regardless of subscription payment.
