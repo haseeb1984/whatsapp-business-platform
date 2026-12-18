@@ -9,6 +9,8 @@ class PlatformPreflightCommandTest extends TestCase
 {
     public function test_strict_preflight_passes_when_production_runtime_configuration_is_complete(): void
     {
+        $this->prepareMigrationReadinessDatabase();
+
         config([
             'app.env' => 'production',
             'app.debug' => false,
@@ -42,8 +44,24 @@ class PlatformPreflightCommandTest extends TestCase
         $this->assertSame(0, $exitCode, Artisan::output());
     }
 
+    public function test_strict_preflight_fails_and_lists_pending_release_migrations(): void
+    {
+        $this->prepareMigrationReadinessDatabase();
+
+        $pendingMigration = '2026_12_18_030000_add_conversation_labels';
+        DB::connection('pgsql')->table('migrations')->where('migration', $pendingMigration)->delete();
+
+        $exitCode = Artisan::call('platform:preflight', ['--strict' => true]);
+
+        $this->assertSame(1, $exitCode, Artisan::output());
+        $this->assertStringContainsString($pendingMigration, Artisan::output());
+        $this->assertStringContainsString('No schema changes were applied', Artisan::output());
+    }
+
     public function test_strict_preflight_fails_when_production_integrations_are_missing(): void
     {
+        $this->prepareMigrationReadinessDatabase();
+
         config([
             'app.env' => 'production',
             'app.debug' => false,
@@ -62,5 +80,27 @@ class PlatformPreflightCommandTest extends TestCase
         ]);
 
         $this->artisan('platform:preflight', ['--strict' => true])->assertExitCode(1);
+    }
+
+    private function prepareMigrationReadinessDatabase(): void
+    {
+        config(['database.connections.pgsql' => config('database.connections.sqlite')]);
+        DB::purge('pgsql');
+
+        Schema::connection('pgsql')->create('migrations', function ($table): void {
+            $table->id();
+            $table->string('migration');
+            $table->integer('batch');
+        });
+
+        $migrationNames = array_keys(app('migrator')->getMigrationFiles([database_path('migrations')]));
+        $rows = array_map(
+            fn (string $migration): array => ['migration' => $migration, 'batch' => 1],
+            $migrationNames,
+        );
+
+        if ($rows !== []) {
+            DB::connection('pgsql')->table('migrations')->insert($rows);
+        }
     }
 }
