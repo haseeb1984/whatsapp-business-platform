@@ -259,6 +259,8 @@ Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subs
         Route::post('/conversations/{conversation}/notes', [ConversationController::class, 'addNote'])->middleware('throttle:30,1')->name('conversations.notes.store');
         Route::middleware('business.type:professional_services')->group(function (): void {
             Route::get('/business/leads', [ProfessionalServiceLeadController::class, 'index'])->name('business.leads.index');
+            Route::post('/business/leads/{lead}/assignment', [ProfessionalServiceLeadController::class, 'assign'])->middleware('throttle:tenant-admin-write')->name('business.leads.assign');
+            Route::post('/business/leads/{lead}/status', [ProfessionalServiceLeadController::class, 'updateStatus'])->middleware('throttle:tenant-admin-write')->name('business.leads.status');
         });
         Route::middleware('business.type:salon_beauty,professional_services,clinic')->group(function (): void {
             Route::get('/business/appointments', [AppointmentController::class, 'index'])->name('business.appointments.index');
