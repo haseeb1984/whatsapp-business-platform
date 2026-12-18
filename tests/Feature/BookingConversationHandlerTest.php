@@ -230,6 +230,40 @@ class BookingConversationHandlerTest extends TestCase
         return TenantContext::runForTenant($tenant->id, fn () => Service::query()->value('id'));
     }
 
+    public function test_appointment_management_targets_the_next_upcoming_appointment(): void
+    {
+        [$tenant, $conversation, $serviceId] = $this->conversation('booking-next-upcoming-management');
+        [$nextAppointment, $session] = $this->createConfirmedConversationAppointment($conversation, $serviceId);
+
+        TenantContext::runForTenant($tenant->id, function () use ($nextAppointment, $session): void {
+            $laterAppointment = $nextAppointment->replicate();
+            $laterStart = $nextAppointment->starts_at->copy()->addDays(10);
+            $laterAppointment->forceFill([
+                'starts_at' => $laterStart,
+                'ends_at' => $laterStart->copy()->addMinutes(30),
+                'reserved_starts_at' => $laterStart,
+                'reserved_ends_at' => $laterStart->copy()->addMinutes(30),
+                'idempotency_key' => 'whatsapp-booking-later-appointment',
+                'external_event_id' => 'google-event-later-appointment',
+            ])->save();
+
+            $session->delete();
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+            $conversation,
+            'Please reschedule my appointment',
+            'wamid-next-upcoming-management',
+        ));
+
+        $this->assertStringContainsString('What new date', $reply);
+        $this->assertDatabaseHas('conversation_booking_sessions', [
+            'conversation_id' => $conversation->id,
+            'appointment_id' => $nextAppointment->id,
+            'state' => 'awaiting_reschedule_date',
+        ]);
+    }
+
     public function test_customer_can_reschedule_a_confirmed_appointment_through_whatsapp(): void
     {
         [$tenant, $conversation, $serviceId] = $this->conversation('booking-customer-reschedule');
