@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Tenant;
+use App\Services\Mail\SmtpEndpointResolver;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -42,9 +43,12 @@ class TenantProviderSettingsTest extends TestCase
         [$user, $tenant] = $this->workspace('smtp-settings@example.test');
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $credential = 'test-smtp-credential-value';
+        $this->app->instance(SmtpEndpointResolver::class, new SmtpEndpointResolver(
+            static fn (string $host): array => [['ip' => '93.184.216.34', 'type' => 'A']],
+        ));
 
         $this->put('/business/integrations/email/smtp', [
-            'host' => 'smtp.example.test',
+            'host' => 'smtp.example.com',
             'port' => 587,
             'encryption' => 'tls',
             'username' => 'mailbox@example.test',
