@@ -709,4 +709,86 @@ class ProcessBookingConversationReplyJobTest extends TestCase
     }
 
 
+
+    public function test_proposal_reply_after_lead_conversion_is_handed_to_staff_without_queue_failure(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Closed Proposal Lead Workspace',
+            'slug' => 'closed-proposal-lead',
+            'business_type' => 'professional_services',
+        ]);
+        $this->activatePaidWorkspace($tenant);
+
+        [$conversation, $inbound, $first, $second, $lead] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009991155']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'WAITING_FOR_STAFF',
+            ]);
+            $lead = ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Closed lead',
+                'status' => 'qualified',
+            ]);
+            $workflow = app(ProposalWorkflowService::class);
+            $attributes = [
+                'title' => 'Proposal',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ];
+            $approver = User::query()->create(['name' => 'Proposal Approver', 'email' => 'proposal-closed-lead@example.test', 'password' => 'StrongPassword123']);
+            $first = $workflow->createDraft($lead, null, $attributes);
+            $workflow->approve($first, $approver->id);
+            $workflow->markQueued($first);
+            $first = $workflow->markSent($first);
+
+            $second = $workflow->createDraft($lead, null, [...$attributes, 'title' => 'Second proposal']);
+            $workflow->approve($second, $approver->id);
+            $workflow->markQueued($second);
+            $second = $workflow->markSent($second);
+            $workflow->accept($first);
+
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'I accept this proposal',
+                'provider_message_id' => 'wamid.proposal-after-conversion',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound, $first, $second, $lead];
+        });
+
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
+
+        TenantContext::runForTenant($tenant->id, function () use ($first, $second, $lead, $conversation): void {
+            $this->assertSame('accepted', $first->fresh()->status);
+            $this->assertSame('sent', $second->fresh()->status);
+            $this->assertSame('converted', $lead->fresh()->status);
+            $note = ConversationNote::query()->where('conversation_id', $conversation->id)->firstOrFail();
+            $this->assertStringContainsString('after the lead was already closed', $note->body);
+        });
+    }
+
+
 }
