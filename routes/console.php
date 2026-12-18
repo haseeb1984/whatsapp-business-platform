@@ -448,15 +448,15 @@ Artisan::command('whatsapp:refresh-expiring-tokens {--tenant=}', function (): in
     ])->chunkById(100, function ($candidates) use (&$refreshed, &$failed): void {
         foreach ($candidates as $candidate) {
             try {
-                $wasRefreshed = \\App\\Support\\Tenancy\\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): bool {
-                    $connection = \\App\\Models\\WhatsAppConnection::query()->find($candidate->connection_id);
+                $wasRefreshed = \App\Support\Tenancy\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): bool {
+                    $connection = \App\Models\WhatsAppConnection::query()->find($candidate->connection_id);
                     if (! $connection || $connection->status !== 'active'
                         || ! $connection->access_token_expires_at
                         || $connection->access_token_expires_at->greaterThan(now()->addDays(7))) {
                         return false;
                     }
 
-                    $rotated = app(\\App\\Services\\Meta\\MetaEmbeddedSignupService::class)
+                    $rotated = app(\App\Services\Meta\MetaEmbeddedSignupService::class)
                         ->refreshSystemUserToken($connection);
 
                     $connection->forceFill([
@@ -471,7 +471,7 @@ Artisan::command('whatsapp:refresh-expiring-tokens {--tenant=}', function (): in
                 if ($wasRefreshed) {
                     $refreshed++;
                 }
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 // A tenant may be suspended after candidate selection. Record the
                 // failure by both tenant and connection ID without reopening its
                 // tenant context or touching another workspace's connection.
