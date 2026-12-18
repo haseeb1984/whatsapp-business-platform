@@ -108,8 +108,14 @@ class BookingConversationHandler
                 // appointment simply because it sorts last.
                 $appointment = Appointment::query()
                     ->where('customer_id', $conversation->customer_id)
-                    ->whereIn('status', ['pending_hold', 'calendar_pending', 'confirmed'])
                     ->where('starts_at', '>', now())
+                    ->where(function ($query): void {
+                        $query->whereIn('status', ['calendar_pending', 'confirmed'])
+                            ->orWhere(function ($pendingHold): void {
+                                $pendingHold->where('status', 'pending_hold')
+                                    ->where('hold_expires_at', '>', now());
+                            });
+                    })
                     ->orderBy('starts_at')
                     ->first();
 
