@@ -112,6 +112,81 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         });
     }
 
+    public function test_staff_can_create_a_draft_but_only_a_manager_can_approve_and_send_it(): void
+    {
+        [$admin, $tenant, $lead] = $this->workspace('proposal-routes@example.test');
+        $staff = User::query()->create([
+            'name' => 'Proposal Staff',
+            'email' => 'proposal-routes-staff@example.test',
+            'password' => 'StrongPassword123',
+        ]);
+        $staff->forceFill(['email_verified_at' => now()])->save();
+        $tenant->users()->attach($staff->id, ['role' => 'staff', 'status' => 'active']);
+
+        $payload = [
+            'title' => 'Website implementation',
+            'scope_summary' => 'Build and hand over a website.',
+            'currency' => 'PKR',
+            'line_items' => [
+                ['description' => 'Development', 'quantity' => 1, 'unit_amount' => '50000.00'],
+            ],
+            'tax_amount' => '0.00',
+        ];
+
+        $this->actingAs($staff)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/leads/'.$lead->id.'/proposals', $payload)->assertRedirect();
+        $proposal = ProfessionalServiceProposal::query()->firstOrFail();
+        $this->assertSame('draft', $proposal->status);
+        $this->post('/business/proposals/'.$proposal->id.'/approve')->assertForbidden();
+        $this->post('/business/proposals/'.$proposal->id.'/send')->assertForbidden();
+        $this->assertSame('draft', $proposal->fresh()->status);
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/proposals/'.$proposal->id.'/approve')->assertRedirect();
+        $this->assertSame('approved', $proposal->fresh()->status);
+        $this->post('/business/proposals/'.$proposal->id.'/send')->assertRedirect();
+        $this->assertSame('sent', $proposal->fresh()->status);
+        $this->assertSame('proposal_pending', $lead->fresh()->status);
+
+        $this->assertDatabaseHas('audit_events', [
+            'event' => 'professional_service_proposal.drafted',
+            'subject_id' => $proposal->id,
+        ]);
+        $this->assertDatabaseHas('audit_events', [
+            'event' => 'professional_service_proposal.approved',
+            'subject_id' => $proposal->id,
+        ]);
+        $this->assertDatabaseHas('audit_events', [
+            'event' => 'professional_service_proposal.sent',
+            'subject_id' => $proposal->id,
+        ]);
+    }
+
+    public function test_proposal_routes_reject_invalid_currency_and_foreign_tenant_proposal_ids(): void
+    {
+        [$admin, $tenant, $lead] = $this->workspace('proposal-route-validation@example.test');
+        [, $foreignTenant, $foreignLead] = $this->workspace('proposal-route-foreign@example.test');
+        $foreignProposal = TenantContext::runForTenant($foreignTenant->id, function () use ($foreignLead, $admin): ProfessionalServiceProposal {
+            return app(ProposalWorkflowService::class)->createDraft($foreignLead, $admin->id, [
+                'title' => 'Foreign proposal',
+                'scope_summary' => 'Foreign scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+        });
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->post('/business/leads/'.$lead->id.'/proposals', [
+            'title' => 'Invalid currency',
+            'scope_summary' => 'Scope',
+            'currency' => 'PK',
+            'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+        ])->assertSessionHasErrors('currency');
+
+        $this->post('/business/proposals/'.$foreignProposal->id.'/approve')->assertNotFound();
+        $this->post('/business/proposals/'.$foreignProposal->id.'/send')->assertNotFound();
+    }
+
     private function workspace(string $email): array
     {
         $user = User::query()->create([
