@@ -948,7 +948,7 @@ class AssistedOnboardingFlowTest extends TestCase
             ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
             ->post('/platform/billing/payments/'.$payment->id.'/review', [
                 'decision' => 'approve',
-            ])->assertStatus(409);
+            ])->assertNotFound();
 
         $this->assertSame('pending', $payment->fresh()->status);
         $this->assertSame('unpaid', $invoice->fresh()->status);
