@@ -624,23 +624,28 @@ Artisan::command('billing:process-subscriptions', function (): int {
     TenantSubscription::query()
         ->whereIn('status', ['active', 'past_due'])
         ->whereNotNull('ends_at')
-        ->where('ends_at', '<=', now())
+        ->where('ends_at', '<=', now()->addDays(7))
         ->orderBy('ends_at')
         ->chunkById(100, function ($subscriptions) use (&$created, &$markedPastDue): void {
             foreach ($subscriptions as $candidate) {
                 DB::transaction(function () use ($candidate, &$created, &$markedPastDue): void {
                     $subscription = TenantSubscription::query()->whereKey($candidate->id)->lockForUpdate()->first();
                     if (! $subscription || ! in_array($subscription->status, ['active', 'past_due'], true)
-                        || ! $subscription->ends_at || $subscription->ends_at->isFuture()) {
+                        || ! $subscription->ends_at || $subscription->ends_at->greaterThan(now()->addDays(7))) {
                         return;
                     }
+
+                    $periodHasEnded = $subscription->ends_at->lessThanOrEqualTo(now());
 
                     if ($subscription->cancel_at_period_end) {
-                        $subscription->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_at_period_end' => false]);
+                        if ($periodHasEnded) {
+                            $subscription->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancel_at_period_end' => false]);
+                        }
+
                         return;
                     }
 
-                    if ($subscription->status !== 'past_due') {
+                    if ($periodHasEnded && $subscription->status !== 'past_due') {
                         $subscription->update(['status' => 'past_due']);
                         $markedPastDue++;
                     }
@@ -678,8 +683,8 @@ Artisan::command('billing:process-subscriptions', function (): int {
                             'total' => $amount,
                         ]],
                         'issued_at' => today(),
-                        'due_at' => today()->addDays(7),
-                        'notes' => 'Manual renewal payment required. Subscription access is pending payment verification.',
+                        'due_at' => $subscription->ends_at->toDateString(),
+                        'notes' => 'Manual renewal payment is due by the end of the current paid period. The subscription anniversary is preserved after approval.',
                     ]);
                     $created++;
                 });
