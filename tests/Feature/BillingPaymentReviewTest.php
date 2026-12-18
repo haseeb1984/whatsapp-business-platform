@@ -35,13 +35,16 @@ class BillingPaymentReviewTest extends TestCase
         ]);
         $onboardingRequest = AssistedOnboardingRequest::query()->create([
             'tenant_id' => $otherTenant->id,
+            'package_name_snapshot' => 'Legacy onboarding',
+            'setup_fee_snapshot' => 5000,
+            'currency_snapshot' => 'PKR',
             'contact_name' => 'Other Contact',
             'business_name' => 'Other Business',
             'email' => 'other-contact@example.test',
             'phone' => '+923009998877',
             'business_type' => 'retail',
             'requirements' => 'Other tenant request',
-            'consent' => true,
+            'consent_to_contact' => true,
             'status' => 'requested',
             'payment_status' => 'pending',
         ]);
