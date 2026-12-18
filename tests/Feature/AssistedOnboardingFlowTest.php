@@ -242,7 +242,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $invoice = BillingInvoice::query()->where('tenant_id', $tenant->id)->firstOrFail();
 
         $this->assertNull($invoice->tenant_subscription_id);
-        $this->assertSame('unpaid', $invoice->status);
+        $this->assertSame('overdue', $invoice->status);
         $this->assertSame('3500.00', $invoice->total);
         $this->assertSame('onboarding', $invoice->line_items[0]['type']);
         $this->assertSame($package->id, $invoice->line_items[0]['package_id']);
