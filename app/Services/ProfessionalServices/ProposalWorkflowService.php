@@ -135,7 +135,7 @@ class ProposalWorkflowService
             $locked->forceFill(['status' => $nextStatus])->save();
             if (! $outcomeUnknown) {
                 $lead = $locked->lead()->lockForUpdate()->firstOrFail();
-                if (! $lead->proposals()->whereIn('status', ['queued', 'sent'])->exists()) {
+                if (! $this->hasCustomerVisibleProposal($lead)) {
                     $lead->forceFill(['status' => 'qualified'])->save();
                 }
             }
@@ -161,7 +161,12 @@ class ProposalWorkflowService
             if (! in_array($locked->status, ['draft', 'approved', 'sent'], true)) {
                 throw ValidationException::withMessages(['proposal' => 'This proposal can no longer be withdrawn.']);
             }
+            $wasSent = $locked->status === 'sent';
+            $lead = $locked->lead()->lockForUpdate()->firstOrFail();
             $locked->forceFill(['status' => 'withdrawn', 'withdrawn_at' => now()])->save();
+            if ($wasSent && $lead->status === 'proposal_pending' && ! $this->hasCustomerVisibleProposal($lead)) {
+                $lead->forceFill(['status' => 'qualified'])->save();
+            }
 
             return $locked->refresh();
         });
@@ -176,7 +181,7 @@ class ProposalWorkflowService
             if ($locked->valid_until !== null && $locked->valid_until->isPast()) {
                 $locked->forceFill(['status' => 'expired'])->save();
                 $lead = $locked->lead()->lockForUpdate()->firstOrFail();
-                if (! $lead->proposals()->where('status', 'sent')->exists()) {
+                if (! $this->hasCustomerVisibleProposal($lead)) {
                     $lead->forceFill(['status' => 'qualified'])->save();
                 }
                 return $locked->refresh();
@@ -191,7 +196,7 @@ class ProposalWorkflowService
             $lead = $locked->lead()->lockForUpdate()->firstOrFail();
             if ($decision === 'accepted') {
                 $lead->forceFill(['status' => 'converted', 'converted_at' => now()])->save();
-            } elseif (! $lead->proposals()->where('status', 'sent')->exists()) {
+            } elseif (! $this->hasCustomerVisibleProposal($lead)) {
                 $lead->forceFill(['status' => 'qualified'])->save();
             }
 
@@ -210,6 +215,11 @@ class ProposalWorkflowService
         if (in_array($lead->status, ['converted', 'lost'], true)) {
             throw ValidationException::withMessages(['lead' => 'This lead is closed and its proposal cannot progress.']);
         }
+    }
+
+    private function hasCustomerVisibleProposal(ProfessionalServiceLead $lead): bool
+    {
+        return $lead->proposals()->whereIn('status', ['queued', 'sent', 'delivery_unknown'])->exists();
     }
 
     private function requireStatus(ProfessionalServiceProposal $proposal, string $status): void
