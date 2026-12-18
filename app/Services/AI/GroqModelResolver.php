@@ -37,6 +37,7 @@ class GroqModelResolver
         $cacheKey = 'groq:auto_model:'.$tenantId.':'.hash('sha256', $apiKey);
 
         if ($availableModels !== null) {
+            Cache::forget($cacheKey);
             $selected = $this->selectFromAvailableModels($availableModels);
             Cache::put($cacheKey, $selected, now()->addMinutes(30));
 
