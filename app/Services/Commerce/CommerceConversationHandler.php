@@ -780,6 +780,7 @@ class CommerceConversationHandler
                 );
                 if (! $currentVariant
                     || ($currentVariant['name'] ?? null) !== ($selectedVariant['name'] ?? null)
+                    || (bool) ($currentVariant['track_inventory'] ?? false) !== (bool) ($selectedVariant['track_inventory'] ?? false)
                     || number_format((float) ($currentVariant['price_amount'] ?? 0), 2, '.', '') !== number_format((float) ($selectedVariant['price_amount'] ?? 0), 2, '.', '')) {
                     return 'A selected product option is no longer available or its price changed. Your order was not placed; please restart and review the current options.';
                 }
