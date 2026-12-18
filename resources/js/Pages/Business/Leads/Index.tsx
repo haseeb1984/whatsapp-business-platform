@@ -13,6 +13,7 @@ type Proposal = {
     total_amount: string;
     currency: string;
     status: string;
+    delivery_status: string | null;
     valid_until: string | null;
 };
 
@@ -36,13 +37,14 @@ type Lead = {
 };
 
 type TeamMember = { id: number; name: string };
+type ApprovedTemplate = { id: string; name: string; language: string; components: { type?: string; text?: string }[] | null };
 function ProposalTemplateSender({ proposalId, templates }: { proposalId: string; templates: ApprovedTemplate[] }) {
     const [templateId, setTemplateId] = useState('');
     const selected = templates.find(template => template.id === templateId);
     const body = selected?.components?.find(component => (component.type || '').toUpperCase() === 'BODY')?.text || '';
     const matches = [...body.matchAll(/\{\{\s*(\d+)\s*\}\}/g)];
     const count = matches.length ? Math.max(...matches.map(match => Number(match[1]))) : 0;
-    const [parameters, setParameters] = React.useState<string[]>([]);
+    const [parameters, setParameters] = useState<string[]>([]);
     useEffect(() => setParameters(Array.from({ length: count }, () => '')), [templateId, count]);
     return (
         <details className="mt-3 rounded-md bg-slate-50 p-2">
@@ -129,7 +131,7 @@ function ProposalComposer({ lead }: { lead: Lead }) {
     );
 }
 
-export default function ProfessionalServiceLeadsIndex({ leads, team_members, can_manage, filters }: Props) {
+export default function ProfessionalServiceLeadsIndex({ leads, team_members, can_manage, approved_templates, filters }: Props) {
     const form = useForm({ status: filters.status, search: filters.search });
 
     function submit(event: FormEvent) {
