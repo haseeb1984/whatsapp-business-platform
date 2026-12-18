@@ -224,6 +224,8 @@ class ProfessionalServiceLeadManagementTest extends TestCase
             'event' => 'professional_service_proposal.delivery_reconciled',
             'subject_id' => $proposal->id,
         ]);
+        $this->get('/business/leads')->assertInertia(fn ($page) => $page
+            ->where('leads.0.proposals.0.delivery_status', 'confirmed not sent'));
     }
 
     public function test_manager_can_reconcile_unknown_proposal_delivery_as_sent(): void
@@ -254,6 +256,8 @@ class ProfessionalServiceLeadManagementTest extends TestCase
             'event' => 'professional_service_proposal.delivery_reconciled',
             'subject_id' => $proposal->id,
         ]);
+        $this->get('/business/leads')->assertInertia(fn ($page) => $page
+            ->where('leads.0.proposals.0.delivery_status', 'confirmed sent'));
     }
 
     public function test_staff_cannot_reconcile_unknown_proposal_delivery(): void
