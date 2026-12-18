@@ -52,14 +52,14 @@ class SchedulerConfigurationTest extends TestCase
         $this->assertTrue($event->withoutOverlapping);
     }
 
-    public function test_manual_subscription_renewal_reconciliation_runs_daily_without_overlap(): void
+    public function test_manual_subscription_renewal_reconciliation_runs_every_five_minutes_without_overlap(): void
     {
         $event = collect(app(Schedule::class)->events())->first(
             fn ($scheduled): bool => str_contains((string) $scheduled->command, 'billing:process-subscriptions')
         );
 
         $this->assertNotNull($event);
-        $this->assertSame('20 0 * * *', $event->expression);
+        $this->assertSame('*/5 * * * *', $event->expression);
         $this->assertTrue($event->withoutOverlapping);
     }
 }
