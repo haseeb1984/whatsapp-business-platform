@@ -802,3 +802,11 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Full CI run #2916 passed on exact code head `42424a991dd3eca12dd6064c1c46c1dd2a551ca4`: SQLite 595 passed / 5 skipped (3,674 assertions); PostgreSQL 16 599 passed / 1 skipped (3,707 assertions); migration rollback/replay on both engines, frontend build, 48 lazy-loaded page chunks, Hostinger package/security checks, and Composer/npm audits passed with zero npm vulnerabilities.
 
 **Status:** Pre-checkout quantity editing is implemented and CI-verified. Post-placement order changes still require staff review; multiple modifier combinations for the same product remain a separate gap.
+
+## Multiple modifier configurations per cart product — 2026-12-18
+
+- [x] Allow the same product to be added as separate cart lines when its selected modifier or variant configuration differs; identical configurations continue to aggregate quantities.
+- [x] Persist a deterministic configuration hash per tenant-scoped cart line, migrate existing cart rows without losing their selected modifier/variant snapshots, and enforce uniqueness per session/product/configuration.
+- [x] Sort cart lines by product, variant and modifier selection so numbered quantity edits/removals distinguish separate configurations.
+- [ ] Verify with consolidated SQLite/PostgreSQL CI, migration rollback/replay and frontend/dependency gates.
+

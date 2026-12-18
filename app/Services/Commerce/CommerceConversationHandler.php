@@ -231,7 +231,7 @@ class CommerceConversationHandler
                 ->with('product')
                 ->where('session_id', $s->id)
                 ->get()
-                ->sortBy(fn (CommerceOrderSessionItem $cartItem) => $cartItem->product?->name ?? '')
+                ->sortBy(fn (CommerceOrderSessionItem $cartItem) => $this->cartItemSortKey($cartItem))
                 ->values();
             $index = (int) $matches[1] - 1;
             $item = $items->values()->get($index);
@@ -250,7 +250,7 @@ class CommerceConversationHandler
                 ->with('product')
                 ->where('session_id', $s->id)
                 ->get()
-                ->sortBy(fn (CommerceOrderSessionItem $cartItem) => $cartItem->product?->name ?? '')
+                ->sortBy(fn (CommerceOrderSessionItem $cartItem) => $this->cartItemSortKey($cartItem))
                 ->values();
             $item = $items->get((int) $matches[1] - 1);
             $quantity = (int) $matches[2];
@@ -558,15 +558,12 @@ class CommerceConversationHandler
 
     private function addProductToCart(CommerceOrderSession $session, Product $product, int $quantity, array $selectedModifiers, array $selectedVariant = []): string
     {
+        $configurationKey = $this->cartConfigurationKey($selectedModifiers, $selectedVariant);
         $existing = CommerceOrderSessionItem::query()
             ->where('session_id', $session->id)
             ->where('product_id', $product->id)
+            ->where('configuration_key', $configurationKey)
             ->first();
-        $existingModifiers = $existing?->selected_modifiers ?? [];
-        $existingVariant = $existing?->selected_variant ?? [];
-        if ($existing && ($existingModifiers !== $selectedModifiers || $existingVariant !== $selectedVariant)) {
-            return 'This item is already in your cart with a different variant or add-on selection. To avoid changing your existing selection, finish or cancel this order before adding it again.';
-        }
 
         $unitPrice = $selectedVariant['price_amount'] ?? $product->price_amount;
         $totalQuantity = $quantity + (int) ($existing?->quantity ?? 0);
@@ -583,7 +580,7 @@ class CommerceConversationHandler
         }
 
         CommerceOrderSessionItem::query()->updateOrCreate(
-            ['session_id' => $session->id, 'product_id' => $product->id],
+            ['session_id' => $session->id, 'product_id' => $product->id, 'configuration_key' => $configurationKey],
             [
                 'quantity' => $totalQuantity,
                 'selected_modifiers' => $selectedModifiers,
@@ -1136,10 +1133,27 @@ class CommerceConversationHandler
         return round($base + $extras, 2);
     }
 
+    private function cartConfigurationKey(array $selectedModifiers, array $selectedVariant): string
+    {
+        return hash('sha256', json_encode([
+            'modifiers' => $selectedModifiers,
+            'variant' => $selectedVariant,
+        ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    private function cartItemSortKey(CommerceOrderSessionItem $item): string
+    {
+        $modifierNames = collect($item->selected_modifiers ?? [])
+            ->map(fn (array $modifier): string => ($modifier['group_name'] ?? '').':'.($modifier['name'] ?? ''))
+            ->implode('|');
+
+        return mb_strtolower(($item->product?->name ?? '').'|'.($item->selected_variant['name'] ?? '').'|'.$modifierNames);
+    }
+
     private function cartSummary(CommerceOrderSession $s): string
     {
         return CommerceOrderSessionItem::query()->with('product')->where('session_id', $s->id)->get()
-            ->sortBy(fn (CommerceOrderSessionItem $item) => $item->product?->name ?? '')
+            ->sortBy(fn (CommerceOrderSessionItem $item) => $this->cartItemSortKey($item))
             ->values()
             ->map(function ($item, int $index): string {
                 $modifierNames = collect($item->selected_modifiers ?? [])->map(fn (array $modifier): string =>

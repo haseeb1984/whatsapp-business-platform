@@ -281,6 +281,53 @@ class CommerceConversationHandlerTest extends TestCase
         $this->assertDatabaseHas('products', ['id' => $product->id, 'stock_quantity' => 10]);
     }
 
+    public function test_customer_can_add_the_same_product_with_different_modifier_configurations(): void
+    {
+        [$tenant, $conversation, $product] = $this->retailConversation('restaurant-same-product-multiple-configs', 'restaurant');
+        TenantContext::runForTenant($tenant->id, fn () => $product->forceFill([
+            'name' => 'Chicken Burger',
+            'modifiers' => [
+                ['name' => 'Extra cheese', 'price_delta' => '150.00'],
+                ['name' => 'Extra sauce', 'price_delta' => '50.00'],
+            ],
+        ])->save());
+
+        $replies = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $handler = app(CommerceConversationHandler::class);
+
+            return [
+                $handler->handle($conversation, 'order', 'wamid-multi-config-start'),
+                $handler->handle($conversation, '1', 'wamid-multi-config-product-one'),
+                $handler->handle($conversation, '1', 'wamid-multi-config-qty-one'),
+                $handler->handle($conversation, '1', 'wamid-multi-config-modifier-one'),
+                $handler->handle($conversation, '1', 'wamid-multi-config-product-two'),
+                $handler->handle($conversation, '1', 'wamid-multi-config-qty-two'),
+                $handler->handle($conversation, '2', 'wamid-multi-config-modifier-two'),
+                $handler->handle($conversation, 'DONE', 'wamid-multi-config-done'),
+                $handler->handle($conversation, 'PICKUP', 'wamid-multi-config-pickup'),
+                $handler->handle($conversation, 'YES', 'wamid-multi-config-confirm'),
+            ];
+        });
+
+        $this->assertStringContainsString('Extra cheese', $replies[3]);
+        $this->assertStringContainsString('Extra sauce', $replies[6]);
+        $this->assertStringContainsString('Chicken Burger x 1 (Extra cheese)', $replies[6]);
+        $this->assertStringContainsString('Chicken Burger x 1 (Extra sauce)', $replies[6]);
+        $this->assertStringContainsString('order has been placed', strtolower($replies[9]));
+
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->with('items')->firstOrFail());
+        $this->assertCount(2, $order->items);
+        $this->assertSame('2200.00', $order->subtotal_amount);
+        $this->assertSame(
+            [['name' => 'Extra cheese', 'price_delta' => '150.00']],
+            $order->items->firstWhere('modifiers_snapshot.0.name', 'Extra cheese')?->modifiers_snapshot,
+        );
+        $this->assertSame(
+            [['name' => 'Extra sauce', 'price_delta' => '50.00']],
+            $order->items->firstWhere('modifiers_snapshot.0.name', 'Extra sauce')?->modifiers_snapshot,
+        );
+    }
+
     public function test_delivery_zone_fee_and_minimum_are_included_in_customer_quote_and_order_snapshot(): void
     {
         [$tenant, $conversation] = $this->retailConversation('commerce-delivery-zone-quote');

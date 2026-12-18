@@ -82,7 +82,7 @@ Supported business types:
 
 ### Food ordering
 - Browse menu, add multiple items, quantities and flat add-ons, review cart and confirm. Invalid/duplicate modifier selections are rejected; changed base/add-on prices stop confirmation rather than silently charging a new amount.
-- Customers can remove a numbered cart line, clear the cart, or update an existing line quantity before checkout with `UPDATE 1 3` / `QTY 1 3`. Quantity edits recheck the active product/variant and tracked stock; an over-stock or unavailable selection leaves the existing cart quantity unchanged. A product can currently appear only once per cart with one modifier combination; adding the same product again with a different combination is safely blocked. Multiple modifier combinations for the same product remain a gap.
+- Customers can remove a numbered cart line, clear the cart, or update an existing line quantity before checkout with `UPDATE 1 3` / `QTY 1 3`. Quantity edits recheck the active product/variant and tracked stock; an over-stock or unavailable selection leaves the existing cart quantity unchanged. The same product can appear on separate cart lines for different modifier/variant configurations; identical configurations aggregate into one line. Each line has a stable configuration key and is ordered distinctly in the cart summary.
 - Pickup order must not demand a delivery address; delivery order must collect and validate it.
 - Closed kitchen, ordering cutoff, busy/paused ordering, sold-out item and out-of-zone delivery.
 - Order lifecycle: received, accepted, preparing, ready, picked up/out for delivery, delivered, rejected/cancelled.
