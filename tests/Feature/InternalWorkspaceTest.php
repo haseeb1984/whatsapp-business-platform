@@ -135,7 +135,7 @@ class InternalWorkspaceTest extends TestCase
             ->first();
         $this->assertNotNull($provisioningEvent);
         $this->assertSame((string) $admin->id, (string) $provisioningEvent->actor_user_id);
-        $this->assertSame(\\App\\Models\\Tenant::class, $provisioningEvent->subject_type);
+        $this->assertSame(\App\Models\Tenant::class, $provisioningEvent->subject_type);
         $provisioningMetadata = json_decode($provisioningEvent->metadata, true);
         $this->assertSame('professional_services', $provisioningMetadata['business_type']);
         $this->assertSame('Asia/Karachi', $provisioningMetadata['timezone']);
