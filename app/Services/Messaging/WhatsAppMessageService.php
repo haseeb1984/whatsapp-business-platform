@@ -148,7 +148,7 @@ class WhatsAppMessageService
         });
     }
 
-    public function sendTemplate(Conversation $conversation, WhatsAppTemplate $template, array $parameters, ?string $reminderId = null): Message
+    public function sendTemplate(Conversation $conversation, WhatsAppTemplate $template, array $parameters, ?string $reminderId = null, MessageActor $actor = MessageActor::Automation, ?int $staffUserId = null): Message
     {
         if ($template->status !== 'APPROVED') {
             throw ValidationException::withMessages(['template' => 'Only Meta-approved WhatsApp templates can be sent.']);
@@ -193,7 +193,7 @@ class WhatsAppMessageService
             $normalizedParameters[] = trim((string) $parameter);
         }
 
-        return DB::transaction(function () use ($conversation, $template, $normalizedParameters, $reminderId): Message {
+        return DB::transaction(function () use ($conversation, $template, $normalizedParameters, $reminderId, $actor, $staffUserId): Message {
             if ($reminderId !== null) {
                 $existing = Message::query()->where('reminder_id', $reminderId)->first();
                 if ($existing) {
@@ -216,8 +216,14 @@ class WhatsAppMessageService
             }
 
             $lockedConversation = Conversation::query()->lockForUpdate()->findOrFail($conversation->id);
-            if ($lockedConversation->status !== 'open' || $lockedConversation->automation_state !== 'AUTO_ACTIVE') {
-                throw ValidationException::withMessages(['conversation' => 'The conversation is closed or under human control.']);
+            $allowedStates = $actor === MessageActor::Automation
+                ? ['AUTO_ACTIVE']
+                : ['HUMAN_ACTIVE', 'WAITING_FOR_STAFF'];
+            if ($lockedConversation->status !== 'open' || ! in_array($lockedConversation->automation_state, $allowedStates, true)) {
+                throw ValidationException::withMessages(['conversation' => 'The conversation is closed or not available to this sender.']);
+            }
+            if ($actor === MessageActor::Staff && $staffUserId !== null && $lockedConversation->assigned_user_id !== $staffUserId) {
+                throw ValidationException::withMessages(['conversation' => 'Only the assigned team member may send this template.']);
             }
 
             $tenant = Tenant::query()->whereKey(app(TenantContext::class)->id())->lockForUpdate()->firstOrFail();
@@ -241,6 +247,8 @@ class WhatsAppMessageService
                     'template_parameters' => $normalizedParameters,
                     'template_name' => $template->name,
                     'template_language' => $template->language,
+                    'actor' => $actor->value,
+                    'staff_user_id' => $staffUserId,
                 ],
             ]);
 
