@@ -111,6 +111,26 @@ class BusinessDataRetentionTest extends TestCase
         [$otherUser, $otherTenant] = $this->workspace('other-export@example.test');
         $this->createConversationData($tenant, '923001111111', 'Visible export message');
         $this->createConversationData($otherTenant, '923002222222', 'Other tenant secret');
+        $exportCustomer = null;
+        TenantContext::runForTenant($tenant->id, function () use (&$exportCustomer): void {
+            $exportCustomer = Customer::query()->create(['whatsapp_wa_id' => '923001111112', 'display_name' => 'Export vertical customer']);
+            $reservation = \App\Models\RestaurantReservation::query()->create([
+                'customer_id' => $exportCustomer->id, 'party_size' => 3,
+                'starts_at' => now()->addDay(), 'ends_at' => now()->addDay()->addHour(),
+                'status' => 'confirmed', 'source' => 'dashboard', 'idempotency_key' => 'export-reservation',
+                'customer_note' => 'Window seat',
+            ]);
+            $lead = \App\Models\ProfessionalServiceLead::query()->create([
+                'customer_id' => $exportCustomer->id, 'title' => 'Website project',
+                'scope_summary' => 'New public website', 'qualification_data' => ['budget' => 'PKR 100000'],
+            ]);
+            $proposal = \App\Models\ProfessionalServiceProposal::query()->create([
+                'lead_id' => $lead->id, 'revision' => 1, 'title' => 'Website proposal',
+                'scope_summary' => 'Build and support', 'line_items' => [['description' => 'Build']],
+                'subtotal_amount' => 100000, 'tax_amount' => 0, 'total_amount' => 100000,
+                'currency' => 'PKR', 'status' => 'sent',
+            ]);
+        });
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $response = $this->get('/business/data-export?format=json')->assertOk();
@@ -120,6 +140,11 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertStringContainsString('"orders"', $body);
         $this->assertStringContainsString('"invoices"', $body);
         $this->assertStringContainsString('"appointments"', $body);
+        $this->assertStringContainsString('"restaurant_reservations"', $body);
+        $this->assertStringContainsString('"professional_service_leads"', $body);
+        $this->assertStringContainsString('"professional_service_proposals"', $body);
+        $this->assertStringContainsString('Window seat', $body);
+        $this->assertStringContainsString('Website project', $body);
         $this->assertStringNotContainsString('Other tenant secret', $body);
         $this->assertStringNotContainsString('eyJpdiI6', $body);
     }
@@ -151,6 +176,9 @@ class BusinessDataRetentionTest extends TestCase
 
         $this->assertStringContainsString("'=HYPERLINK", $csv);
         $this->assertStringContainsString("'+SUM(1,1)", $csv);
+        $this->assertStringContainsString('restaurant_reservation', $csv);
+        $this->assertStringContainsString('professional_service_lead', $csv);
+        $this->assertStringContainsString('professional_service_proposal', $csv);
     }
 
     public function test_active_legal_holds_exempt_held_conversations_and_audit_events_from_retention(): void
