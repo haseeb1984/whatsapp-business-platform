@@ -11,6 +11,7 @@ type Lead = {
     status: string;
     customer_name: string | null;
     whatsapp_wa_id: string | null;
+    assigned_user_id: number | null;
     assigned_user: string | null;
     conversation_id: string | null;
     proposal_count: number;
@@ -18,9 +19,15 @@ type Lead = {
     updated_at: string | null;
 };
 
-type Props = { leads: Lead[]; filters: { status: string; search: string } };
+type TeamMember = { id: number; name: string };
+type Props = {
+    leads: Lead[];
+    team_members: TeamMember[];
+    can_manage: boolean;
+    filters: { status: string; search: string };
+};
 
-export default function ProfessionalServiceLeadsIndex({ leads, filters }: Props) {
+export default function ProfessionalServiceLeadsIndex({ leads, team_members, can_manage, filters }: Props) {
     const form = useForm({ status: filters.status, search: filters.search });
 
     function submit(event: FormEvent) {
@@ -35,6 +42,16 @@ export default function ProfessionalServiceLeadsIndex({ leads, filters }: Props)
             : status === 'lost'
                 ? 'bg-slate-200 text-slate-700'
                 : 'bg-blue-100 text-blue-800';
+
+    function assign(leadId: string, value: string) {
+        router.post(`/business/leads/${leadId}/assignment`, {
+            assigned_user_id: value === '' ? null : Number(value),
+        }, { preserveScroll: true });
+    }
+
+    function changeStatus(leadId: string, status: 'qualified' | 'lost') {
+        router.post(`/business/leads/${leadId}/status`, { status }, { preserveScroll: true });
+    }
 
     return (
         <main className="min-h-screen bg-slate-50 px-5 py-8 sm:px-8">
@@ -85,6 +102,23 @@ export default function ProfessionalServiceLeadsIndex({ leads, filters }: Props)
                                 <span>Assigned: {lead.assigned_user || 'Unassigned'}</span>
                                 <span>Proposals: {lead.proposal_count}{lead.latest_proposal_status ? ` · latest ${lead.latest_proposal_status}` : ''}</span>
                             </div>
+                            {can_manage && (
+                                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                                    <label className="text-xs font-semibold text-slate-600">
+                                        Assign to
+                                        <select
+                                            value={lead.assigned_user_id ?? ''}
+                                            onChange={event => assign(lead.id, event.target.value)}
+                                            className="ml-2 rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm font-normal text-slate-800"
+                                        >
+                                            <option value="">Unassigned</option>
+                                            {team_members.map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+                                        </select>
+                                    </label>
+                                    {lead.status === 'new' && <button type="button" onClick={() => changeStatus(lead.id, 'qualified')} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-50">Mark qualified</button>}
+                                    {['new', 'qualified'].includes(lead.status) && <button type="button" onClick={() => changeStatus(lead.id, 'lost')} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50">Mark lost</button>}
+                                </div>
+                            )}
                         </article>
                     ))}
                 </div>
