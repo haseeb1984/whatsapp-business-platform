@@ -443,6 +443,75 @@ class WhatsAppMessageServiceTest extends TestCase
         Queue::assertPushed(DeliverWhatsAppMessage::class, 2);
     }
 
+    public function test_proposal_becomes_sent_only_after_meta_accepts_the_outbox_message(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Queue::fake();
+        Http::fake([
+            'https://graph.facebook.com/v24.0/123456789012345/messages' => Http::response([
+                'messages' => [['id' => 'wamid.proposal-delivery']],
+            ], 200),
+        ]);
+
+        $tenant = Tenant::query()->create([
+            'name' => 'Professional Services Outbound',
+            'slug' => 'professional-services-outbound',
+            'business_type' => 'professional_services',
+        ]);
+        $this->activatePaidWorkspace($tenant);
+        $conversation = $this->conversation($tenant->id, 'WAITING_FOR_STAFF', now()->subHour());
+
+        [$proposal, $message] = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $user = User::query()->create([
+                'name' => 'Proposal Manager',
+                'email' => 'proposal-manager-outbound@example.test',
+                'password' => 'StrongPassword123',
+            ]);
+            $lead = ProfessionalServiceLead::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Website project',
+                'status' => 'qualified',
+            ]);
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Website proposal',
+                'scope_summary' => 'Build and launch a website.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Development', 'quantity' => 1, 'unit_amount' => '50000.00']],
+            ]);
+            $workflow->approve($proposal, $user->id);
+            $queued = $workflow->markQueued($proposal);
+
+            $message = app(WhatsAppMessageService::class)->sendText(
+                $conversation,
+                'Project proposal: Website proposal. Total: 50000.00 PKR.',
+                MessageActor::Staff,
+            );
+            $message->forceFill([
+                'metadata' => array_merge($message->metadata ?? [], [
+                    'professional_service_proposal_id' => $queued->id,
+                ]),
+            ])->save();
+
+            return [$queued, $message];
+        });
+
+        $this->assertSame('queued', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        TenantContext::runForTenant($tenant->id, function () use ($proposal, $message): void {
+            $this->assertSame('sent', $proposal->fresh()->status);
+            $this->assertSame('sent', $message->fresh()->delivery_status);
+            $this->assertSame('wamid.proposal-delivery', $message->fresh()->provider_message_id);
+            $this->assertDatabaseHas('audit_events', [
+                'event' => 'professional_service_proposal.sent',
+                'subject_id' => $proposal->id,
+            ]);
+        });
+        Http::assertSentCount(1);
+    }
+
     private function conversation(string $tenantId, string $automationState, $inboundAt, string $phoneNumberId = '123456789012345'): Conversation
     {
         return TenantContext::runForTenant($tenantId, function () use ($automationState, $inboundAt, $phoneNumberId): Conversation {
