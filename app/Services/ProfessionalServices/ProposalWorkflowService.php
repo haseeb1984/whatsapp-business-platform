@@ -130,7 +130,9 @@ class ProposalWorkflowService
             if ($locked->status !== 'queued') {
                 return $locked;
             }
-            $locked->forceFill(['status' => $outcomeUnknown ? 'delivery_unknown' : 'approved'])->save();
+            $expired = $locked->valid_until !== null && $locked->valid_until->isPast();
+            $nextStatus = $outcomeUnknown ? 'delivery_unknown' : ($expired ? 'expired' : 'approved');
+            $locked->forceFill(['status' => $nextStatus])->save();
             if (! $outcomeUnknown) {
                 $lead = $locked->lead()->lockForUpdate()->firstOrFail();
                 if (! $lead->proposals()->whereIn('status', ['queued', 'sent'])->exists()) {
