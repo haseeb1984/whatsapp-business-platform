@@ -153,8 +153,14 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         $this->post('/business/proposals/'.$proposal->id.'/approve')->assertRedirect();
         $this->assertSame('approved', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
 
-        $outbound = new Message();
-        $outbound->setAttribute('id', (string) Str::uuid());
+        $outbound = TenantContext::runForTenant($tenant->id, fn () => Message::query()->create([
+            'conversation_id' => $lead->conversation_id,
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Proposal',
+            'delivery_status' => 'pending',
+            'metadata' => [],
+        ]));
         $messenger = \Mockery::mock(WhatsAppMessageService::class);
         $messenger->shouldReceive('sendText')
             ->once()
@@ -207,6 +213,50 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
 
         $this->post('/business/proposals/'.$foreignProposal->id.'/approve')->assertNotFound();
         $this->post('/business/proposals/'.$foreignProposal->id.'/send')->assertNotFound();
+    }
+
+    public function test_definite_whatsapp_delivery_failure_returns_queued_proposal_to_approved(): void
+    {
+        [$user, $tenant, $lead] = $this->workspace('proposal-delivery-failed@example.test');
+
+        TenantContext::runForTenant($tenant->id, function () use ($user, $lead): void {
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Delivery retry proposal',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+            $workflow->approve($proposal, $user->id);
+            $queued = $workflow->markQueued($proposal);
+            $failed = $workflow->markDeliveryFailed($queued);
+
+            $this->assertSame('approved', $failed->status);
+            $this->assertSame('qualified', $lead->fresh()->status);
+        });
+    }
+
+    public function test_unknown_whatsapp_delivery_outcome_blocks_automatic_proposal_resend(): void
+    {
+        [$user, $tenant, $lead] = $this->workspace('proposal-delivery-unknown@example.test');
+
+        TenantContext::runForTenant($tenant->id, function () use ($user, $lead): void {
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Unknown delivery proposal',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+            $workflow->approve($proposal, $user->id);
+            $queued = $workflow->markQueued($proposal);
+            $unknown = $workflow->markDeliveryFailed($queued, true);
+
+            $this->assertSame('delivery_unknown', $unknown->status);
+            $this->assertSame('proposal_pending', $lead->fresh()->status);
+            $this->expectException(ValidationException::class);
+            $workflow->markQueued($unknown);
+        });
     }
 
     private function workspace(string $email): array
