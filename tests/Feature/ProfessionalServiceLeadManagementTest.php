@@ -226,6 +226,36 @@ class ProfessionalServiceLeadManagementTest extends TestCase
         ]);
     }
 
+    public function test_manager_can_reconcile_unknown_proposal_delivery_as_sent(): void
+    {
+        [$manager, $tenant] = $this->workspace('proposal-reconcile-sent-manager@example.test', 'manager');
+        $lead = $this->lead($tenant);
+        $proposal = TenantContext::runForTenant($tenant->id, function () use ($manager, $lead) {
+            $workflow = app(ProposalWorkflowService::class);
+            $draft = $workflow->createDraft($lead, $manager->id, [
+                'title' => 'Proposal confirmed by Meta',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+            $workflow->approve($draft, $manager->id);
+            return $workflow->markDeliveryFailed($workflow->markQueued($draft), true);
+        });
+
+        $this->actingAs($manager)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/proposals/'.$proposal->id.'/reconcile', ['outcome' => 'sent'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('professional_service_proposals', ['id' => $proposal->id, 'status' => 'sent']);
+        $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'status' => 'proposal_pending']);
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'actor_user_id' => $manager->id,
+            'event' => 'professional_service_proposal.delivery_reconciled',
+            'subject_id' => $proposal->id,
+        ]);
+    }
+
     public function test_staff_cannot_reconcile_unknown_proposal_delivery(): void
     {
         [$staff, $tenant] = $this->workspace('proposal-reconcile-staff@example.test', 'staff');
