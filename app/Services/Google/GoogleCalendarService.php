@@ -196,14 +196,19 @@ class GoogleCalendarService
         }
 
         foreach (($busy[$calendarId]['busy'] ?? []) as $period) {
-            if (! is_string($period['start'] ?? null) || ! is_string($period['end'] ?? null)) {
-                continue;
+            if (! is_array($period)
+                || ! is_string($period['start'] ?? null)
+                || ! is_string($period['end'] ?? null)) {
+                throw new RuntimeException('Google Calendar FreeBusy returned an invalid busy interval.');
             }
 
             $busyStart = strtotime($period['start']);
             $busyEnd = strtotime($period['end']);
-            if ($busyStart !== false && $busyEnd !== false
-                && $busyStart < $appointment->reserved_ends_at->getTimestamp()
+            if ($busyStart === false || $busyEnd === false || $busyEnd <= $busyStart) {
+                throw new RuntimeException('Google Calendar FreeBusy returned an invalid busy interval.');
+            }
+
+            if ($busyStart < $appointment->reserved_ends_at->getTimestamp()
                 && $busyEnd > $appointment->reserved_starts_at->getTimestamp()) {
                 throw new GoogleCalendarBusyException('The selected staff calendar is busy during this appointment.');
             }
