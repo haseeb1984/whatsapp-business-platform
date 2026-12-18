@@ -106,6 +106,28 @@ class ProfessionalServiceLeadManagementTest extends TestCase
         ]);
     }
 
+    public function test_database_rejects_a_lead_linked_to_another_customers_conversation_in_same_tenant(): void
+    {
+        [, $tenant] = $this->workspace('lead-conversation-customer-fk@example.test');
+
+        [$customerA, $conversationB] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customerA = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+            $customerB = Customer::query()->create(['whatsapp_wa_id' => '923001234568']);
+            $conversationB = Conversation::query()->create(['customer_id' => $customerB->id]);
+
+            return [$customerA, $conversationB];
+        });
+
+        $this->expectException(QueryException::class);
+        DB::table('professional_service_leads')->insert([
+            'id' => (string) Str::uuid(),
+            'tenant_id' => $tenant->id,
+            'customer_id' => $customerA->id,
+            'conversation_id' => $conversationB->id,
+            'status' => 'new',
+        ]);
+    }
+
     public function test_lead_management_cannot_access_another_tenants_lead(): void
     {
         [$admin, $tenant] = $this->workspace('lead-isolation-a@example.test');
