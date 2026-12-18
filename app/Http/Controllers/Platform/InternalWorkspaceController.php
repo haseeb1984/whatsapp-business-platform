@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditEvent;
 use App\Models\Tenant;
 use App\Models\User;
 use Illuminate\Database\QueryException;
