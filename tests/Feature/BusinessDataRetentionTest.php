@@ -135,8 +135,10 @@ class BusinessDataRetentionTest extends TestCase
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $response = $this->get('/business/data-export?format=json')
             ->assertOk()
-            ->assertHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate')
             ->assertHeader('X-Content-Type-Options', 'nosniff');
+        foreach (['private', 'no-store', 'no-cache', 'must-revalidate'] as $directive) {
+            $this->assertStringContainsString($directive, (string) $response->headers->get('Cache-Control'));
+        }
         $response->assertHeader('content-disposition');
         $body = $response->streamedContent();
         $this->assertStringContainsString('Visible export message', $body);
