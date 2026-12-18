@@ -38,7 +38,7 @@ class InternalWorkspaceController extends Controller
         ]);
 
         try {
-            DB::transaction(function () use ($validated): void {
+            DB::transaction(function () use ($validated, $request): void {
                 $workspace = Tenant::query()->where('internal_key', 'junction-systems')->lockForUpdate()->first();
                 abort_if($workspace, 409, 'The first-party workspace has already been provisioned.');
 
@@ -65,6 +65,22 @@ class InternalWorkspaceController extends Controller
 
                 $workspace->users()->syncWithoutDetaching([
                     $owner->id => ['role' => 'business_admin', 'status' => 'active'],
+                ]);
+
+                AuditEvent::query()->create([
+                    'tenant_id' => null,
+                    'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                    'event' => 'platform.internal_workspace.provisioned',
+                    'subject_type' => Tenant::class,
+                    'subject_id' => $workspace->id,
+                    'ip_address' => $request->ip(),
+                    'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                    'metadata' => [
+                        'business_type' => $workspace->business_type,
+                        'timezone' => $workspace->timezone,
+                        'owner_user_id' => $owner->id,
+                    ],
+                    'created_at' => now(),
                 ]);
             });
         } catch (QueryException $exception) {
