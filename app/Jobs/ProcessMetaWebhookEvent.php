@@ -326,7 +326,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             if ($proposal) {
                 $errors = is_array($payload['errors'] ?? null) ? $payload['errors'] : [];
                 $firstError = is_array($errors[0] ?? null) ? $errors[0] : [];
-                app(\App\Services\ProfessionalServices\ProposalWorkflowService::class)->markSent($proposal);
+                app(\App\Services\ProfessionalServices\ProposalWorkflowService::class)->confirmProviderAcceptance($proposal);
 
                 AuditEvent::query()->create([
                     'tenant_id' => $message->tenant_id,
