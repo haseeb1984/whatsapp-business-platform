@@ -331,7 +331,6 @@ class ProcessBookingConversationReply implements ShouldQueue
         $result = DB::transaction(function () use ($conversation, $accept): ?array {
             $lead = ProfessionalServiceLead::query()
                 ->where('conversation_id', $conversation->id)
-                ->lockForUpdate()
                 ->first();
 
             if (! $lead) {
