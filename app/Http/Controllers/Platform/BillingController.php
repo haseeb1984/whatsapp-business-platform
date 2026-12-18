@@ -194,14 +194,12 @@ class BillingController extends Controller
                         ->where('tenant_id', $invoice->tenant_id)
                         ->whereKey($lineItem['onboarding_request_id'])
                         ->lockForUpdate()
-                        ->first();
+                        ->firstOrFail();
 
-                    if ($onboardingRequest) {
-                        $onboardingRequest->update([
-                            'payment_status' => 'paid',
-                            'status' => $onboardingRequest->status === 'requested' ? 'reviewing' : $onboardingRequest->status,
-                        ]);
-                    }
+                    $onboardingRequest->update([
+                        'payment_status' => 'paid',
+                        'status' => $onboardingRequest->status === 'requested' ? 'reviewing' : $onboardingRequest->status,
+                    ]);
                 }
 
                 if ($invoice->tenant_subscription_id) {
