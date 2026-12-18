@@ -54,7 +54,20 @@ class ProfessionalServiceLeadController extends Controller
                 $event->subject_id => $event->metadata['delivery_status'] ?? null,
             ]);
 
+        $approvedTemplates = WhatsAppTemplate::query()
+            ->where('status', 'APPROVED')
+            ->whereHas('connection', fn ($query) => $query->where('status', 'active'))
+            ->orderBy('name')
+            ->get(['id', 'name', 'language', 'components'])
+            ->map(fn (WhatsAppTemplate $template): array => [
+                'id' => $template->id,
+                'name' => $template->name,
+                'language' => $template->language,
+                'components' => $template->components,
+            ])->all();
+
         return Inertia::render('Business/Leads/Index', [
+            'approved_templates' => $approvedTemplates,
             'leads' => $leads->map(fn (ProfessionalServiceLead $lead): array => [
                 'id' => $lead->id,
                 'title' => $lead->title,
@@ -231,8 +244,13 @@ class ProfessionalServiceLeadController extends Controller
     ): RedirectResponse {
         $this->authorizeLeadManagement();
         $tenantId = app(TenantContext::class)->id();
+        $validated = $request->validate([
+            'template_id' => ['nullable', 'uuid'],
+            'template_parameters' => ['nullable', 'array', 'max:20'],
+            'template_parameters.*' => ['required', 'string', 'max:1024'],
+        ]);
 
-        DB::transaction(function () use ($proposalId, $workflow, $messenger, $request, $tenantId): void {
+        DB::transaction(function () use ($proposalId, $workflow, $messenger, $request, $tenantId, $validated): void {
             $proposal = ProfessionalServiceProposal::query()->lockForUpdate()->findOrFail($proposalId);
             abort_unless($proposal->status === 'approved', 409, 'Only an approved proposal can be sent.');
             $lead = $proposal->lead()->lockForUpdate()->firstOrFail();
@@ -257,9 +275,27 @@ class ProfessionalServiceLeadController extends Controller
                 'Please reply with “I accept this proposal” or “I decline this proposal”. Our team will record your decision.',
             ]));
 
-            abort_if(mb_strlen($body) > 4096, 422, 'This proposal is too long for a WhatsApp text message. Shorten its scope or line items.');
+            $latestInbound = \\App\\Models\\Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('direction', 'inbound')
+                ->orderByDesc('sent_at')
+                ->orderByDesc('created_at')
+                ->first();
+            $serviceWindowOpen = $latestInbound?->sent_at !== null
+                && $latestInbound->sent_at->gte(now()->subHours(24));
 
-            $outbound = $messenger->sendText($conversation, $body, MessageActor::Staff);
+            if ($validated['template_id'] ?? null) {
+                $template = WhatsAppTemplate::query()
+                    ->whereKey($validated['template_id'])
+                    ->where('status', 'APPROVED')
+                    ->whereHas('connection', fn ($query) => $query->where('status', 'active'))
+                    ->firstOrFail();
+                $outbound = $messenger->sendTemplate($conversation, $template, $validated['template_parameters'] ?? []);
+            } else {
+                abort_unless($serviceWindowOpen, 422, 'The 24-hour WhatsApp service window is closed. Select an approved template and provide its required parameters.');
+                abort_if(mb_strlen($body) > 4096, 422, 'This proposal is too long for a WhatsApp text message. Shorten its scope or line items.');
+                $outbound = $messenger->sendText($conversation, $body, MessageActor::Staff);
+            }
             $outbound->forceFill(['metadata' => array_merge($outbound->metadata ?? [], [
                 'professional_service_proposal_id' => $proposal->id,
             ])])->save();
