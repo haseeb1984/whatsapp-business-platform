@@ -36,6 +36,7 @@ class BillingPaymentReviewTest extends TestCase
         ]);
         $onboardingRequest = TenantContext::runForTenant($otherTenant->id, function (): AssistedOnboardingRequest {
             return AssistedOnboardingRequest::query()->create([
+                'tenant_id' => $otherTenant->id,
                 'package_name_snapshot' => 'Legacy onboarding',
                 'setup_fee_snapshot' => 5000,
                 'currency_snapshot' => 'PKR',
