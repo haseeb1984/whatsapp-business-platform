@@ -836,4 +836,4 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add staff-editable labels with input normalization, duplicate/length/count validation and optional inbox filtering by label.
 - [x] Enforce clinic staff assignment boundaries and tenant scoping; record label updates in audit history without copying label text into audit metadata.
 - [x] Add feature coverage for update/filter, validation, audit event creation and cross-tenant mutation rejection.
-- [ ] Verify consolidated SQLite/PostgreSQL CI, migration rollback/replay and frontend/dependency gates.
+- [x] Full CI run #2934 passed on exact code head `ff9029d207fd8bfabb32ef8edeca287152deaa93`: SQLite 604 passed / 5 skipped (3,727 assertions); PostgreSQL 16 608 passed / 1 skipped (3,760 assertions); migration rollback/replay on both engines, frontend dependency audit/build, route chunks, Hostinger package/security checks and Composer audit all passed.
