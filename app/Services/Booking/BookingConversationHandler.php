@@ -102,10 +102,15 @@ class BookingConversationHandler
                     return null;
                 }
 
+                // Appointment-management commands without an existing session refer to
+                // the customer's next upcoming booking, not the furthest booking in
+                // their history. This avoids cancelling/rescheduling an older or later
+                // appointment simply because it sorts last.
                 $appointment = Appointment::query()
                     ->where('customer_id', $conversation->customer_id)
                     ->whereIn('status', ['pending_hold', 'calendar_pending', 'confirmed'])
-                    ->orderByDesc('starts_at')
+                    ->where('starts_at', '>', now())
+                    ->orderBy('starts_at')
                     ->first();
 
                 if (! $appointment) {
