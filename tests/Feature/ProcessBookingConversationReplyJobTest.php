@@ -485,4 +485,140 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         $this->assertDatabaseCount('messages', 1);
         $this->assertFalse(app()->bound(TenantContext::class), 'A completed booking job must not leak tenant context.');
     }
+    public function test_waiting_staff_conversation_records_explicit_whatsapp_proposal_acceptance(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Proposal Acceptance Workspace',
+            'slug' => 'proposal-acceptance-job',
+            'business_type' => 'professional_services',
+        ]);
+        $this->activatePaidWorkspace($tenant);
+
+        [$conversation, $inbound, $proposal, $lead] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009991122']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'WAITING_FOR_STAFF',
+            ]);
+            $lead = ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Website project',
+                'service_interest' => 'Web development',
+                'scope_summary' => 'Build a business website.',
+                'status' => 'qualified',
+            ]);
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, null, [
+                'title' => 'Website proposal',
+                'scope_summary' => 'Design and build a business website.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Development', 'quantity' => 1, 'unit_amount' => '50000.00']],
+            ]);
+            $workflow->approve($proposal, 1);
+            $workflow->markSent($proposal);
+
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'I accept this proposal',
+                'provider_message_id' => 'wamid.proposal-acceptance',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound, $proposal, $lead];
+        });
+
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
+
+        TenantContext::runForTenant($tenant->id, function () use ($proposal, $lead, $conversation): void {
+            $this->assertSame('accepted', $proposal->fresh()->status);
+            $this->assertSame('converted', $lead->fresh()->status);
+            $note = ConversationNote::query()->where('conversation_id', $conversation->id)->firstOrFail();
+            $this->assertStringContainsString('accepted proposal revision 1 via WhatsApp', $note->body);
+        });
+    }
+
+    public function test_waiting_staff_conversation_does_not_accept_ambiguous_or_unrelated_replies(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Proposal Ambiguous Workspace',
+            'slug' => 'proposal-ambiguous-job',
+            'business_type' => 'professional_services',
+        ]);
+        $this->activatePaidWorkspace($tenant);
+
+        [$conversation, $inbound, $proposal] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009991133']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'WAITING_FOR_STAFF',
+            ]);
+            $lead = ProfessionalServiceLead::query()->create([
+                'customer_id' => $customer->id,
+                'conversation_id' => $conversation->id,
+                'title' => 'Mobile app',
+                'status' => 'qualified',
+            ]);
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, null, [
+                'title' => 'Mobile app proposal',
+                'scope_summary' => 'Build a mobile application.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Development', 'quantity' => 1, 'unit_amount' => '100000.00']],
+            ]);
+            $workflow->approve($proposal, 1);
+            $workflow->markSent($proposal);
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'I accept',
+                'provider_message_id' => 'wamid.proposal-ambiguous',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound, $proposal];
+        });
+
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
+
+        TenantContext::runForTenant($tenant->id, function () use ($proposal): void {
+            $this->assertSame('sent', $proposal->fresh()->status);
+            $this->assertDatabaseCount('conversation_notes', 0);
+        });
+    }
+
 }
