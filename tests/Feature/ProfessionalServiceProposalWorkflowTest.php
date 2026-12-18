@@ -82,9 +82,9 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
             $unknown = $workflow->markDeliveryFailed($queued, true);
             $this->assertSame('delivery_unknown', $unknown->status);
 
-            $confirmed = $workflow->markSent($unknown);
+            $confirmed = $workflow->confirmProviderAcceptance($unknown);
             $this->assertSame('sent', $confirmed->status);
-            $this->assertSame('sent', $workflow->markSent($confirmed)->status);
+            $this->assertSame('sent', $workflow->confirmProviderAcceptance($confirmed)->status);
         });
     }
 
