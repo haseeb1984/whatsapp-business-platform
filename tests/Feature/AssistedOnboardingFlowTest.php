@@ -65,6 +65,35 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('PKR', $request->currency_snapshot);
     }
 
+    public function test_existing_tenant_assisted_onboarding_purchase_is_linked_to_its_tenant(): void
+    {
+        $user = $this->user('tenant-onboarding-purchase@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Existing Onboarding Workspace',
+            'slug' => 'existing-onboarding-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $package = $this->package('tenant-purchase');
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/assisted-onboarding', [
+                'package_id' => $package->id,
+                'phone' => '+923001234567',
+                'consent_to_contact' => true,
+            ])
+            ->assertRedirect('/business/billing');
+
+        $request = AssistedOnboardingRequest::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $invoice = BillingInvoice::query()->where('tenant_id', $tenant->id)->firstOrFail();
+
+        $this->assertSame($tenant->id, $request->tenant_id);
+        $this->assertSame($request->id, $invoice->line_items[0]['onboarding_request_id']);
+        $this->assertSame('pending', $request->payment_status);
+    }
+
     public function test_public_assisted_onboarding_is_rate_limited_and_audits_only_accepted_requests(): void
     {
         $package = $this->package();
