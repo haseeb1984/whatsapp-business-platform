@@ -765,7 +765,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Apply configured audit-history retention per tenant, including suspended workspaces.
 - [x] Add tenant-scoped streaming JSON and CSV export for customers, conversations, messages, staff conversation notes, commerce orders and line items, billing invoices and payment records, and appointments; encrypted model values are exported through decrypted accessors.
 - [x] Add one consolidated retention/export feature test group and profile policy validation coverage.
-- [ ] Verify this complete phase once through full SQLite/PostgreSQL CI, migration rollback/replay, frontend build, route chunks and dependency audits.
+- [x] Verify this complete phase once through full SQLite/PostgreSQL CI, migration rollback/replay, frontend build, route chunks and dependency audits. Full CI run #2913 passed on exact code head `8632f25be8cb031d5df86468f0df803ba8c8a466` (workflow run `50218454595`).
 - [x] Add tenant-admin customer deletion requests with a 30-day grace period, immediate in-app notice, 7-day advance notice, cancellation, and scheduled anonymization.
 - [x] Retain order, invoice and appointment business records while anonymizing customer identifiers and order contact/address fields after an eligible deletion request.
 - [x] Add per-record legal holds with optional expiry, audited placement/release, and hold-aware retention/deletion processing.
