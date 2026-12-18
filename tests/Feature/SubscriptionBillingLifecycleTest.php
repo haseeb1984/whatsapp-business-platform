@@ -1,14 +1,14 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\BillingInvoice;
-use App\\Models\\SubscriptionPlan;
-use App\\Models\\Tenant;
-use App\\Models\\TenantSubscription;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Artisan;
-use Tests\\TestCase;
+use App\Models\BillingInvoice;
+use App\Models\SubscriptionPlan;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Tests\TestCase;
 
 class SubscriptionBillingLifecycleTest extends TestCase
 {
@@ -86,13 +86,13 @@ class SubscriptionBillingLifecycleTest extends TestCase
     }
 
     private function makeSubscription(
-        ?\\Illuminate\\Support\\Carbon $endsAt = null,
+        ?\Illuminate\Support\Carbon $endsAt = null,
         array $snapshot = ['name' => 'Growth'],
         bool $cancelAtPeriodEnd = false,
     ): array {
         $tenant = Tenant::query()->create([
             'name' => 'Billing Lifecycle Workspace',
-            'slug' => 'billing-lifecycle-'.\\Illuminate\\Support\\Str::lower(\\Illuminate\\Support\\Str::random(8)),
+            'slug' => 'billing-lifecycle-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(8)),
             'business_type' => 'retail',
             'timezone' => 'Asia/Karachi',
             'status' => 'active',
@@ -100,7 +100,7 @@ class SubscriptionBillingLifecycleTest extends TestCase
 
         $plan = SubscriptionPlan::query()->create([
             'name' => 'Growth',
-            'slug' => 'growth-'.\\Illuminate\\Support\\Str::lower(\\Illuminate\\Support\\Str::random(8)),
+            'slug' => 'growth-'.\Illuminate\Support\Str::lower(\Illuminate\Support\Str::random(8)),
             'currency' => 'PKR',
             'monthly_price' => 2500,
             'features' => [],
