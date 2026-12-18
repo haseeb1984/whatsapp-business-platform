@@ -1,4 +1,5 @@
 import { Head, router, useForm } from '@inertiajs/react';
+import React, { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 
 type Proposal = {
@@ -35,10 +36,41 @@ type Lead = {
 };
 
 type TeamMember = { id: number; name: string };
+function ProposalTemplateSender({ proposalId, templates }: { proposalId: string; templates: ApprovedTemplate[] }) {
+    const [templateId, setTemplateId] = useState('');
+    const selected = templates.find(template => template.id === templateId);
+    const body = selected?.components?.find(component => (component.type || '').toUpperCase() === 'BODY')?.text || '';
+    const matches = [...body.matchAll(/\{\{\s*(\d+)\s*\}\}/g)];
+    const count = matches.length ? Math.max(...matches.map(match => Number(match[1]))) : 0;
+    const [parameters, setParameters] = React.useState<string[]>([]);
+    useEffect(() => setParameters(Array.from({ length: count }, () => '')), [templateId, count]);
+    return (
+        <details className="mt-3 rounded-md bg-slate-50 p-2">
+            <summary className="cursor-pointer text-xs font-semibold text-blue-700">Send with approved template (outside 24-hour window)</summary>
+            <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                <label className="text-xs font-medium text-slate-600">Approved template
+                    <select value={templateId} onChange={event => setTemplateId(event.target.value)} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs">
+                        <option value="">Choose template…</option>
+                        {templates.map(template => <option key={template.id} value={template.id}>{template.name} ({template.language})</option>)}
+                    </select>
+                </label>
+                {selected && Array.from({ length: count }, (_, index) => (
+                    <label key={index} className="text-xs font-medium text-slate-600">Template value {index + 1}
+                        <input value={parameters[index] || ''} maxLength={1024} onChange={event => setParameters(current => current.map((value, position) => position === index ? event.target.value : value))} className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1.5 text-xs" />
+                    </label>
+                ))}
+                <button type="button" disabled={!selected || parameters.some(value => !value.trim())} onClick={() => router.post(`/business/proposals/${proposalId}/send`, { template_id: templateId, template_parameters: parameters }, { preserveScroll: true })} className="rounded bg-slate-800 px-3 py-2 text-xs font-semibold text-white disabled:opacity-50">Queue approved template</button>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">Only tenant-owned, Meta-approved templates on an active connection are listed. Enter values in placeholder order.</p>
+        </details>
+    );
+}
+
 type Props = {
     leads: Lead[];
     team_members: TeamMember[];
     can_manage: boolean;
+    approved_templates: ApprovedTemplate[];
     filters: { status: string; search: string };
 };
 
@@ -187,6 +219,9 @@ export default function ProfessionalServiceLeadsIndex({ leads, team_members, can
                                                     {can_manage && proposal.status === 'approved' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/send`, {}, { preserveScroll: true })} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Send via WhatsApp</button>}
                                                 </div>
                                             </div>
+                                            {can_manage && proposal.status === 'approved' && approved_templates.length > 0 && (
+                                                <ProposalTemplateSender proposalId={proposal.id} templates={approved_templates} />
+                                            )}
                                             <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{proposal.scope_summary}</p>
                                             <ul className="mt-2 space-y-1 text-xs text-slate-600">
                                                 {proposal.line_items.map((item, index) => <li key={index}>{item.description} × {item.quantity}: {item.line_total} {proposal.currency}</li>)}
