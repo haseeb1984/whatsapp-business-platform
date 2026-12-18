@@ -430,65 +430,67 @@ Artisan::command('whatsapp:refresh-expiring-tokens {--tenant=}', function (): in
         ->where('whatsapp_connections.status', 'active')
         ->whereNotNull('whatsapp_connections.access_token_expires_at')
         ->where('whatsapp_connections.access_token_expires_at', '<=', now()->addDays(7))
-        ->orderBy('whatsapp_connections.access_token_expires_at')
-        ->limit(500);
+        ->orderBy('whatsapp_connections.id');
 
     if (is_string($tenantId) && $tenantId !== '') {
         $query->where('whatsapp_connections.tenant_id', $tenantId);
     }
 
-    $candidates = $query->get([
-        'whatsapp_connections.id',
-        'whatsapp_connections.tenant_id',
-    ]);
     $refreshed = 0;
     $failed = 0;
 
-    foreach ($candidates as $candidate) {
-        try {
-            $wasRefreshed = \App\Support\Tenancy\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): bool {
-                $connection = \App\Models\WhatsAppConnection::query()->find($candidate->id);
-                if (! $connection || $connection->status !== 'active'
-                    || ! $connection->access_token_expires_at
-                    || $connection->access_token_expires_at->greaterThan(now()->addDays(7))) {
-                    return false;
+    // Process every eligible connection in bounded keyset batches. A fixed
+    // first-page limit can permanently starve later tenants when early tokens
+    // repeatedly fail and remain the oldest expiring candidates.
+    $query->select([
+        'whatsapp_connections.id as connection_id',
+        'whatsapp_connections.tenant_id',
+    ])->chunkById(100, function ($candidates) use (&$refreshed, &$failed): void {
+        foreach ($candidates as $candidate) {
+            try {
+                $wasRefreshed = \\App\\Support\\Tenancy\\TenantContext::runForTenant($candidate->tenant_id, function () use ($candidate): bool {
+                    $connection = \\App\\Models\\WhatsAppConnection::query()->find($candidate->connection_id);
+                    if (! $connection || $connection->status !== 'active'
+                        || ! $connection->access_token_expires_at
+                        || $connection->access_token_expires_at->greaterThan(now()->addDays(7))) {
+                        return false;
+                    }
+
+                    $rotated = app(\\App\\Services\\Meta\\MetaEmbeddedSignupService::class)
+                        ->refreshSystemUserToken($connection);
+
+                    $connection->forceFill([
+                        'access_token' => $rotated['access_token'],
+                        'access_token_expires_at' => $rotated['expires_at'],
+                        'token_refresh_failed_at' => null,
+                    ])->save();
+
+                    return true;
+                });
+
+                if ($wasRefreshed) {
+                    $refreshed++;
                 }
-
-                $rotated = app(\App\Services\Meta\MetaEmbeddedSignupService::class)
-                    ->refreshSystemUserToken($connection);
-
-                $connection->forceFill([
-                    'access_token' => $rotated['access_token'],
-                    'access_token_expires_at' => $rotated['expires_at'],
-                    'token_refresh_failed_at' => null,
-                ])->save();
-
-                return true;
-            });
-
-            if ($wasRefreshed) {
-                $refreshed++;
+            } catch (\\Throwable) {
+                // A tenant may be suspended after candidate selection. Record the
+                // failure by both tenant and connection ID without reopening its
+                // tenant context or touching another workspace's connection.
+                DB::table('whatsapp_connections')
+                    ->where('tenant_id', $candidate->tenant_id)
+                    ->where('id', $candidate->connection_id)
+                    ->update([
+                        'token_refresh_failed_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                $failed++;
             }
-        } catch (\Throwable) {
-            // A tenant may be suspended after candidate selection. Record the
-            // failure by both tenant and connection ID without reopening its
-            // tenant context or touching another workspace's connection.
-            DB::table('whatsapp_connections')
-                ->where('tenant_id', $candidate->tenant_id)
-                ->where('id', $candidate->id)
-                ->update([
-                    'token_refresh_failed_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            $failed++;
         }
-    }
+    }, 'whatsapp_connections.id', 'connection_id');
 
     $this->info("Refreshed {$refreshed} WhatsApp business token(s); {$failed} refresh attempt(s) failed.");
 
     return $failed > 0 ? self::FAILURE : self::SUCCESS;
 })->purpose('Refresh expiring tenant-owned WhatsApp business tokens before Meta invalidates them');
-
 Schedule::command('whatsapp:refresh-expiring-tokens')
     ->dailyAt('02:45')
     ->withoutOverlapping();
