@@ -80,7 +80,7 @@ class BillingController extends Controller
 
             if (($data['onboarding_fee'] ?? 0) > 0) {
                 $fee = (float) $data['onboarding_fee'];
-                $items[] = ['type' => 'onboarding', 'description' => $data['onboarding_description'] ?: 'Assisted onboarding · one-time', 'quantity' => 1, 'unit_price' => $fee, 'total' => $fee];
+                $items[] = ['type' => 'onboarding', 'description' => ($data['onboarding_description'] ?? null) ?: 'Assisted onboarding · one-time', 'quantity' => 1, 'unit_price' => $fee, 'total' => $fee];
             }
 
             abort_if(count($items) === 0, 422, 'Add a subscription plan or a one-time onboarding fee.');
