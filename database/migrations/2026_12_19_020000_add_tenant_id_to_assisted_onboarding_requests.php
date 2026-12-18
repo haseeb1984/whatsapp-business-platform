@@ -12,10 +12,11 @@ return new class extends Migration {
             $table->foreignUuid('tenant_id')->nullable()->index()->constrained('tenants')->nullOnDelete();
         });
 
+        $requestTenants = [];
         DB::table('billing_invoices')
             ->whereNotNull('tenant_id')
             ->orderBy('id')
-            ->chunkById(100, function ($invoices): void {
+            ->chunkById(100, function ($invoices) use (&$requestTenants): void {
                 foreach ($invoices as $invoice) {
                     $items = json_decode((string) $invoice->line_items, true);
                     if (! is_array($items)) {
@@ -27,13 +28,27 @@ return new class extends Migration {
                             continue;
                         }
 
-                        DB::table('assisted_onboarding_requests')
-                            ->where('id', $item['onboarding_request_id'])
-                            ->whereNull('tenant_id')
-                            ->update(['tenant_id' => $invoice->tenant_id]);
+                        $requestId = $item['onboarding_request_id'];
+                        $tenantId = (string) $invoice->tenant_id;
+                        if (! array_key_exists($requestId, $requestTenants)) {
+                            $requestTenants[$requestId] = $tenantId;
+                        } elseif ($requestTenants[$requestId] !== $tenantId) {
+                            $requestTenants[$requestId] = false;
+                        }
                     }
                 }
             });
+
+        foreach ($requestTenants as $requestId => $tenantId) {
+            if ($tenantId === false) {
+                continue;
+            }
+
+            DB::table('assisted_onboarding_requests')
+                ->where('id', $requestId)
+                ->whereNull('tenant_id')
+                ->update(['tenant_id' => $tenantId]);
+        }
     }
 
     public function down(): void
