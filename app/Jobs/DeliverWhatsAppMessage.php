@@ -99,6 +99,16 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 }
 
                 $metadata = $message->metadata ?? [];
+                $proposalId = $metadata['professional_service_proposal_id'] ?? null;
+                if (is_string($proposalId)) {
+                    $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
+                    if (! $proposal || $proposal->status !== 'queued'
+                        || ($proposal->valid_until !== null && $proposal->valid_until->isPast())) {
+                        $this->failBeforeSend($message, 'proposal_no_longer_eligible_for_delivery');
+                        return null;
+                    }
+                }
+
                 $conversation = Conversation::query()->lockForUpdate()->find($message->conversation_id);
                 if (! $conversation || $conversation->status !== 'open') {
                     $this->failBeforeSend($message, 'conversation_unavailable');
