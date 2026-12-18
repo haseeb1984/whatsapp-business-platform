@@ -180,6 +180,7 @@ class BillingController extends Controller
                     }
 
                     $onboardingRequest = AssistedOnboardingRequest::query()
+                        ->where('tenant_id', $invoice->tenant_id)
                         ->whereKey($lineItem['onboarding_request_id'])
                         ->lockForUpdate()
                         ->first();
