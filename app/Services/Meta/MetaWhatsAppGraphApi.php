@@ -23,7 +23,7 @@ class MetaWhatsAppGraphApi
             ->acceptJson()
             ->timeout(10)
             ->get("https://graph.facebook.com/{$version}/{$connection->phone_number_id}", [
-                'fields' => 'id,display_phone_number,verified_name',
+                'fields' => 'id,display_phone_number,verified_name,status',
             ]);
 
         if (! $response->successful()) {
