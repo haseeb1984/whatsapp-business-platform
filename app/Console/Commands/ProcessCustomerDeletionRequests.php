@@ -172,7 +172,7 @@ class ProcessCustomerDeletionRequests extends Command
                             ->whereIn('lead_id', clone $leadIds)
                             ->update([
                                 'scope_summary' => '',
-                                'line_items' => Crypt::encryptString(serialize([])),
+                                'line_items' => Crypt::encryptString('[]'),
                                 'updated_at' => now(),
                             ]);
 
