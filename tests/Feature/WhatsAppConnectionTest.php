@@ -213,6 +213,7 @@ class WhatsAppConnectionTest extends TestCase
                 'id' => '123456789012345',
                 'display_phone_number' => '+1 555 0100',
                 'verified_name' => 'Example Verified Business',
+                'status' => 'CONNECTED',
             ], 200),
             'https://graph.facebook.com/v24.0/987654321098765/phone_numbers*' => Http::response([
                 'data' => [['id' => '123456789012345']],
@@ -237,6 +238,42 @@ class WhatsAppConnectionTest extends TestCase
         $this->assertSame('Example Verified Business', $verified->verified_name);
         $this->assertNotNull($verified->verified_at);
         Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer verified-long-lived-access-token'));
+    }
+
+    public function test_meta_verification_does_not_activate_a_phone_number_until_cloud_api_registration_is_connected(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Http::fake([
+            'https://graph.facebook.com/v24.0/123456789012347*' => Http::response([
+                'id' => '123456789012347',
+                'display_phone_number' => '+1 555 0101',
+                'verified_name' => 'Not Yet Registered Business',
+                'status' => 'PENDING',
+            ], 200),
+            'https://graph.facebook.com/v24.0/987654321098767/phone_numbers*' => Http::response([
+                'data' => [['id' => '123456789012347']],
+            ], 200),
+            'https://graph.facebook.com/v24.0/987654321098767/subscribed_apps' => Http::response([
+                'success' => true,
+            ], 200),
+        ]);
+
+        [$user, $tenant] = $this->workspace('wa-verify-not-registered@example.test');
+        $connection = TenantContext::runForTenant($tenant->id, fn () => WhatsAppConnection::query()->create([
+            'phone_number_id' => '123456789012347',
+            'waba_id' => '987654321098767',
+            'access_token' => 'pending-registration-access-token',
+            'status' => 'pending',
+        ]));
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->post('/business/whatsapp/'.$connection->id.'/verify')
+            ->assertSessionHasErrors('connection');
+
+        $pending = TenantContext::runForTenant($tenant->id, fn () => WhatsAppConnection::query()->findOrFail($connection->id));
+        $this->assertSame('pending', $pending->status);
+        $this->assertNull($pending->verified_at);
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/messages'));
     }
 
     public function test_meta_verification_failure_keeps_the_connection_pending(): void
