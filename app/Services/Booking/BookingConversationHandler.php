@@ -34,7 +34,17 @@ class BookingConversationHandler
         $session = $this->sessionFor($conversation, $message);
         if (! $session) return null;
 
-        if ($session->expires_at->isPast() && ! in_array($session->state, ['hold_created', 'awaiting_reschedule_date', 'awaiting_reschedule_slot'], true)) {
+        if ($session->expires_at->isPast() && in_array($session->state, ['awaiting_reschedule_date', 'awaiting_reschedule_slot'], true)) {
+            $session->forceFill([
+                'state' => 'hold_created',
+                'offered_slots' => null,
+                'expires_at' => now()->addDay(),
+            ])->save();
+
+            return 'The reschedule request expired. Your existing appointment remains unchanged. Send “reschedule my appointment” to try again.';
+        }
+
+        if ($session->expires_at->isPast() && $session->state !== 'hold_created') {
             $session = $this->resetToServiceSelection($conversation, $session);
             return $this->serviceOptions($session);
         }
@@ -72,7 +82,7 @@ class BookingConversationHandler
                 $canRestart = in_array($session->state, ['cancelled', 'expired'], true);
 
                 if ($session->state === 'hold_created' && $session->appointment_id) {
-                    $appointment = Appointment::query()->find($session->appointment_id);
+                    $appointment = Appointment::query()->whereKey($session->appointment_id)->where('customer_id', $conversation->customer_id)->first();
                     $canRestart = $appointment !== null
                         && (
                             in_array($appointment->status, ['failed', 'expired', 'cancelled'], true)
@@ -328,6 +338,18 @@ class BookingConversationHandler
         }
 
         $slot = $slots[$index];
+        $appointment = Appointment::query()
+            ->whereKey($session->appointment_id)
+            ->where('customer_id', $session->conversation->customer_id)
+            ->where('status', 'confirmed')
+            ->where('calendar_sync_status', 'synced')
+            ->first();
+
+        if (! $appointment) {
+            $session->forceFill(['state' => 'hold_created', 'offered_slots' => null, 'expires_at' => now()->addDay()])->save();
+            return 'The appointment changed while you were choosing a new time. Please check its current status with the team before trying again.';
+        }
+
         $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
         $localStart = CarbonImmutable::parse($slot['starts_at'])->setTimezone($timezone);
 
@@ -433,7 +455,7 @@ class BookingConversationHandler
 
     private function holdStatus(ConversationBookingSession $session): string
     {
-        $appointment = Appointment::query()->find($session->appointment_id);
+        $appointment = Appointment::query()->whereKey($session->appointment_id)->where('customer_id', $session->conversation->customer_id)->first();
         if (! $appointment) return 'I could not find that booking request. Send “book” to start again.';
         if ($appointment->status === 'cancelled') {
             $session->forceFill(['state' => 'cancelled'])->save();

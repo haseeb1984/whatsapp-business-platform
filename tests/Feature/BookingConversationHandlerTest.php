@@ -343,4 +343,26 @@ class BookingConversationHandlerTest extends TestCase
     }
 
 
+
+    public function test_expired_reschedule_prompt_keeps_the_existing_appointment_unchanged(): void
+    {
+        [$tenant, $conversation, $serviceId] = $this->conversation('booking-reschedule-expired');
+        [$appointment, $session] = $this->createConfirmedConversationAppointment($conversation, $serviceId);
+        TenantContext::runForTenant($tenant->id, fn () => $session->forceFill([
+            'state' => 'awaiting_reschedule_date',
+            'expires_at' => now()->subMinute(),
+        ])->save());
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(BookingConversationHandler::class)->handle(
+            $conversation,
+            '2026-12-30',
+            'wamid-reschedule-expired-date',
+        ));
+
+        $this->assertStringContainsString('reschedule request expired', strtolower($reply));
+        $this->assertDatabaseHas('conversation_booking_sessions', ['id' => $session->id, 'state' => 'hold_created']);
+        $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'status' => 'confirmed', 'calendar_sync_status' => 'synced']);
+    }
+
+
 }
