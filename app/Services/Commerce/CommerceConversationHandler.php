@@ -197,17 +197,20 @@ class CommerceConversationHandler
             || preg_match('/\\b(add|remove)\\b.{0,35}\\b(to|from)\\b.{0,15}\\b(my|the)?\\s*order\\b/iu', $message) === 1
             || preg_match('/\\b(order)\\b.{0,35}\\b(change|modify|update|edit)\\b/iu', $message) === 1
             || preg_match('/\\b(order mein tabdeeli|mera order badal|order change karna|order mein item add|order se item remove)\\b/iu', $message) === 1
-            || preg_match('/(آرڈر میں تبدیلی|میرا آرڈر تبدیل|آرڈر میں شامل کریں|آرڈر سے نکالیں)/u', $message) === 1;
+            || preg_match('/\\b(?:mere|mera|meri)\\s+order\\b.{0,45}\\b(shamil|add|nikal|hata|kam|zyada|tabdeel|badal|change|update|kar dein|kar do)\\b/iu', $message) === 1
+            || preg_match('/\\b(order mein|order se)\\b.{0,45}\\b(shamil|add|nikal|hata|kam|zyada|tabdeel|badal)\\b/iu', $message) === 1
+            || preg_match('/(آرڈر میں تبدیلی|میرا آرڈر تبدیل|آرڈر میں شامل کریں|آرڈر سے نکالیں|آرڈر میں اضافہ|آرڈر کم کریں)/u', $message) === 1;
     }
 
     private function isReturnOrRefundIntent(string $message): bool
     {
         return preg_match('/\\b(refund|exchange|replace|replacement|damaged|broken|wrong item|missing item|not delivered|item not received)\\b/iu', $message) === 1
             || preg_match('/\\b(return (this|the|my|an?)? ?(item|product|order)|i want to return|request a return|return request)\\b/iu', $message) === 1
-            || preg_match('/\\b(wapas karna|refund chahiye|paisa wapas|tabdeel karna|galat item|toota hua)\\b/iu', $message) === 1
-            || preg_match('/(واپس کرنا|رقم واپس|ریفنڈ|غلط چیز|خراب چیز)/u', $message) === 1;
+            || preg_match('/\\b(wapas karna|refund chahiye|paisa wapas|paise wapas|raqam wapas|tabdeel karna|galat item|galat samaan|ghalat samaan|toota hua|kharab samaan|item wapas|samaan wapas|parcel nahi mila|mila nahi|receive nahi hua)\\b/iu', $message) === 1
+            || preg_match('/\\b(item|product|samaan|parcel)\\b.{0,35}\\b(wapas|return|exchange|tabdeel)\\b/iu', $message) === 1
+            || preg_match('/\\b(wapas|return|exchange)\\b.{0,35}\\b(item|product|samaan|parcel|karna|kar dein|chahiye)\\b/iu', $message) === 1
+            || preg_match('/(واپس کرنا|رقم واپس|پیسے واپس|ریفنڈ|غلط چیز|غلط سامان|خراب چیز|سامان واپس|چیز واپس|پارسل نہیں ملا)/u', $message) === 1;
     }
-
     private function isOrderIntent(string $m): bool
     {
         return preg_match('/^\s*(order|buy|purchase|shop)\s*$/i',$m)===1

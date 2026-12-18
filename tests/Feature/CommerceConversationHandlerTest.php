@@ -1564,4 +1564,63 @@ class CommerceConversationHandlerTest extends TestCase
             return [$tenant, $conversation, $product];
         });
     }
+
+    public function test_roman_urdu_order_change_phrasing_is_handed_to_staff_without_mutating_order(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-roman-urdu-order-change');
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'customer_id' => $conversation->customer_id,
+            'order_number' => 'JWA-ROMAN-CHANGE-001',
+            'status' => 'confirmed',
+            'subtotal_amount' => '2000.00',
+            'total_amount' => '2000.00',
+            'currency' => 'PKR',
+            'placed_at' => now(),
+        ]));
+
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)->handle(
+            $conversation,
+            'Mere order mein aik aur item shamil kar dein',
+            'wamid-roman-order-change',
+        ));
+
+        $this->assertStringContainsString('forwarded your order change request', strtolower($reply));
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'confirmed', 'total_amount' => '2000.00']);
+        $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'automation_state' => 'WAITING_FOR_STAFF']);
+    }
+
+    public function test_roman_urdu_return_and_wrong_item_phrasing_is_handed_to_staff_without_refund(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-roman-urdu-return');
+        $order = TenantContext::runForTenant($tenant->id, fn () => Order::query()->create([
+            'customer_id' => $conversation->customer_id,
+            'order_number' => 'JWA-ROMAN-RETURN-001',
+            'status' => 'fulfilled',
+            'subtotal_amount' => '2000.00',
+            'total_amount' => '2000.00',
+            'currency' => 'PKR',
+            'placed_at' => now(),
+        ]));
+
+        $notifications = Mockery::mock(ConversationNotificationService::class);
+        $notifications->shouldReceive('handover')->once()->with($conversation->id);
+        $this->app->instance(ConversationNotificationService::class, $notifications);
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)->handle(
+            $conversation,
+            'Mujhe ghalat samaan mila hai, item wapas karna hai',
+            'wamid-roman-order-return',
+        ));
+
+        $this->assertStringContainsString('sent your return or refund request', strtolower($reply));
+        $this->assertStringContainsString('No refund has been processed automatically', $reply);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'fulfilled', 'total_amount' => '2000.00']);
+        $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'automation_state' => 'WAITING_FOR_STAFF']);
+    }
+
+
 }

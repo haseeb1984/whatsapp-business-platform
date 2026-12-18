@@ -810,3 +810,11 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Sort cart lines by product, variant and modifier selection so numbered quantity edits/removals distinguish separate configurations.
 - [ ] Verify with consolidated SQLite/PostgreSQL CI, migration rollback/replay and frontend/dependency gates.
 
+
+
+## Roman Urdu commerce escalation coverage — 2026-12-18
+
+- [x] Expand customer order-change detection for natural Roman Urdu requests to add, remove, or adjust order items; all requests remain staff-reviewed and never mutate orders or inventory automatically.
+- [x] Expand return/refund detection for common Roman Urdu and Urdu wrong-item, damaged-item, missing-parcel, return and money-back phrasing; no payment/refund is initiated automatically.
+- [x] Add regression tests proving both language paths trigger human handover without changing order status or totals.
+- [ ] Verify on consolidated SQLite/PostgreSQL CI and migration/dependency gates.
