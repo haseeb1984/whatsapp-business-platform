@@ -123,7 +123,8 @@ class RestaurantReservationService
             if ($existing) {
                 if ($existing->customer_id !== $customerId
                     || $existing->party_size !== $partySize
-                    || ! $existing->starts_at?->equalTo($start->utc())) {
+                    || ! $existing->starts_at?->equalTo($start->utc())
+                    || ! $existing->ends_at?->equalTo($end->utc())) {
                     throw ValidationException::withMessages(['idempotency_key' => 'This request identifier was already used for a different reservation.']);
                 }
 
