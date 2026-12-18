@@ -14,6 +14,7 @@ use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -150,8 +151,8 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         $this->assertSame('approved', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
 
         $outbound = new Message();
-        $outbound->setAttribute('id', (string) \\Illuminate\\Support\\Str::uuid());
-        $messenger = \\Mockery::mock(WhatsAppMessageService::class);
+        $outbound->setAttribute('id', (string) Str::uuid());
+        $messenger = \Mockery::mock(WhatsAppMessageService::class);
         $messenger->shouldReceive('sendText')
             ->once()
             ->withArgs(fn ($conversation, string $body, MessageActor $actor): bool =>
