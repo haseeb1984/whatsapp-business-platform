@@ -208,22 +208,61 @@ class ProfessionalServiceLeadController extends Controller
         return back()->with('success', 'Proposal approved.');
     }
 
-    public function sendProposal(Request $request, string $proposalId, ProposalWorkflowService $workflow): RedirectResponse
-    {
+    public function sendProposal(
+        Request $request,
+        string $proposalId,
+        ProposalWorkflowService $workflow,
+        WhatsAppMessageService $messenger,
+    ): RedirectResponse {
         $this->authorizeLeadManagement();
-        $proposal = ProfessionalServiceProposal::query()->findOrFail($proposalId);
-        $sent = $workflow->markSent($proposal);
-        AuditEvent::query()->create([
-            'tenant_id' => app(TenantContext::class)->id(),
-            'actor_user_id' => $request->user()->id,
-            'event' => 'professional_service_proposal.sent',
-            'subject_type' => ProfessionalServiceProposal::class,
-            'subject_id' => $sent->id,
-            'metadata' => ['lead_id' => $sent->lead_id, 'revision' => $sent->revision],
-            'created_at' => now(),
-        ]);
+        $tenantId = app(TenantContext::class)->id();
 
-        return back()->with('success', 'Proposal marked as sent.');
+        DB::transaction(function () use ($proposalId, $workflow, $messenger, $request, $tenantId): void {
+            $proposal = ProfessionalServiceProposal::query()->lockForUpdate()->findOrFail($proposalId);
+            abort_unless($proposal->status === 'approved', 409, 'Only an approved proposal can be sent.');
+            $lead = $proposal->lead()->lockForUpdate()->firstOrFail();
+            $conversation = $lead->conversation()->firstOrFail();
+
+            $lines = collect($proposal->line_items)->map(
+                fn (array $item): string => '- '.$item['description'].' × '.$item['quantity'].': '.$item['line_total'].' '.$proposal->currency,
+            )->implode("\n");
+            $body = implode("\n", array_filter([
+                'Project proposal: '.$proposal->title.' (Revision '.$proposal->revision.')',
+                '',
+                'Scope:',
+                $proposal->scope_summary,
+                '',
+                'Pricing:',
+                $lines,
+                'Subtotal: '.$proposal->subtotal_amount.' '.$proposal->currency,
+                'Tax: '.$proposal->tax_amount.' '.$proposal->currency,
+                'Total: '.$proposal->total_amount.' '.$proposal->currency,
+                $proposal->valid_until ? 'Valid until: '.$proposal->valid_until->toDateString() : null,
+                '',
+                'Please reply with “I accept this proposal” or “I decline this proposal”. Our team will record your decision.',
+            ]));
+
+            abort_if(mb_strlen($body) > 4096, 422, 'This proposal is too long for a WhatsApp text message. Shorten its scope or line items.');
+
+            $outbound = $messenger->sendText($conversation, $body, MessageActor::Staff);
+            $sent = $workflow->markSent($proposal);
+
+            AuditEvent::query()->create([
+                'tenant_id' => $tenantId,
+                'actor_user_id' => $request->user()->id,
+                'event' => 'professional_service_proposal.sent',
+                'subject_type' => ProfessionalServiceProposal::class,
+                'subject_id' => $sent->id,
+                'metadata' => [
+                    'lead_id' => $sent->lead_id,
+                    'revision' => $sent->revision,
+                    'outbound_message_id' => $outbound->id,
+                ],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Proposal queued for WhatsApp delivery.');
     }
 
     private function authorizeLeadManagement(): void
