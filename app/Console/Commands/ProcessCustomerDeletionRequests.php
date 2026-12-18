@@ -195,7 +195,8 @@ class ProcessCustomerDeletionRequests extends Command
                             ->where('tenant_id', $request->tenant_id)
                             ->where('customer_id', $request->customer_id)
                             ->update([
-                                'title' => null, 'scope_summary' => null, 'preferred_timeline' => null,
+                                'title' => null, 'scope_summary' => null, 'budget_currency' => null,
+                                'budget_amount' => null, 'preferred_timeline' => null,
                                 'qualification_data' => null, 'updated_at' => now(),
                             ]);
 
@@ -203,6 +204,7 @@ class ProcessCustomerDeletionRequests extends Command
                             ->where('tenant_id', $request->tenant_id)
                             ->whereIn('lead_id', clone $leadIds)
                             ->update([
+                                'title' => 'Redacted proposal',
                                 'scope_summary' => '',
                                 'line_items' => Crypt::encryptString('[]'),
                                 'updated_at' => now(),
