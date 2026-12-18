@@ -668,7 +668,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Implement Platform Owner request management for review, scheduling, status, internal notes and manual fee status; routes use platform-admin authorization and audit middleware.
 - [x] Add automated validation, authorization, no-payment-collection and immutable fee-snapshot regression tests for assisted onboarding.
 - [x] Add Platform Owner package-catalog update authorization and inactive-package public visibility tests.
-- [ ] Add abuse-limit and audit-event assertions for public assisted onboarding and Platform Owner updates.
+- [x] Add public assisted-onboarding rate-limit/audit assertions and Platform Owner package/request audit coverage; audit metadata excludes submitted contact details and internal-note content.
 - [x] Support up to eight weekly business-hour intervals per weekday, including split shifts and overnight close times; appointment and restaurant availability carry previous-day overnight windows into the selected date.
 - [x] Support up to eight weekly staff working intervals per weekday, including split shifts and overnight carry-over; appointment availability intersects all staff intervals with business opening windows.
 - [x] Add tenant-configurable default restaurant seating duration (30–360 minutes, default 90) to booking policy; restaurant slot suggestions and new reservation end times use it, while existing reservation intervals remain unchanged.
@@ -677,7 +677,7 @@ This roadmap distinguishes planned work from implemented work.
 - [ ] Expand diagnostics to reviewed, field-level operational checks only where explicitly approved; do not expose customer content, personal records, secrets, tokens, or impersonation.
 - [x] Implement Meta Embedded Signup with tenant capacity reservation before Graph API verification/phone registration, persist failed verification as pending, and activate only after successful verification and registration. [ ] Verify each client's WABA billing/payment ownership before enabling live traffic.
 - [x] Implement business-type-aware retail/e-commerce catalogue, inventory, WhatsApp multi-item order intake and order management, plus restaurant menu/modifier, pickup/delivery and ordering-hours workflows. These capabilities have dedicated tenant-isolation, idempotency, inventory and failure-path regression coverage. Payment collection remains disabled; table-reservation and allergen questions are handed to staff rather than falsely auto-confirmed.
-- [ ] Add cross-tenant secret isolation, provider routing, setup-fee and billing-state regression tests.
+- [x] Add cross-tenant integration isolation/secret serialization, tenant-owned provider routing, one-time setup-fee, and subscription billing-state regression coverage across the integration, onboarding, Google Calendar, WABA and billing test suites.
 - [x] Refresh `composer.lock` to patched Symfony releases. On 2026-12-16, the targeted update workflow refreshed the locked Symfony packages and `composer audit --locked` passed (workflow run 49795377327). The full SQLite/PostgreSQL CI and Hostinger package workflows must still pass on the resulting lockfile commit before release verification.
 - [x] Run full CI on the feature branch: [run 46259798567](https://github.com/actions/runs/46259798567) passed SQLite (324 passed, 5 skipped), PostgreSQL 16 (328 passed, 1 skipped), migration rollback/replay on both databases, frontend production build, 33 lazy-loaded Inertia page chunks, npm production audit and Composer audit.
 - [ ] Complete production-safe acceptance checks; do not enable payment gateway, paid provider usage or live WhatsApp traffic without approval.
@@ -691,7 +691,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Retail catalogue and order-management foundations are implemented: tenant-scoped product CRUD, inventory fields, order listing/status transitions, and grounded read-only AI product search/pricing. This is not end-to-end WhatsApp commerce.
 - [x] WhatsApp customer order-intake, multi-item cart, explicit order confirmation/idempotency, stock recheck/deduction/restoration, product variants/modifiers, delivery zones/fees/minimums and pickup/delivery flows are implemented. Restaurant menu ordering, modifiers, opening-hours/holiday gates, preparation estimates, and safe staff handover for table reservations/allergen questions are implemented.
 - [x] Latest verified full CI before this checkpoint: run [46260391698](https://github.com/actions/runs/46260391698) — SQLite 326 passed/5 skipped; PostgreSQL 16 330 passed/1 skipped; migration rollback/replay, frontend build, 33 lazy-loaded Inertia chunks, Composer audit and npm production audit passed.
-- [ ] The current regex correction was committed after that CI run; require a fresh branch CI run before treating it as verified.
+- [x] The intent-router correction and subsequent English/Urdu/Roman Urdu commerce/booking regressions are included in consolidated CI runs #2919 and #2928.
 - [ ] Production acceptance remains outstanding: Neon/Hostinger migration and smoke checks, live Meta/Google/SMTP integration tests, backup/restore, security acceptance, Embedded Signup and WABA billing ownership verification. No payment gateway or live WhatsApp traffic is enabled by this change.
 
 
@@ -719,9 +719,9 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Lock and re-read the active onboarding package inside the request transaction before taking the immutable fee/currency/package snapshot.
 - [x] Add regression coverage for audit subject linkage, null tenant/actor behavior for public requests, PII exclusion from audit metadata, and the public request rate limit.
 - [x] Full CI passed on feature-branch commit `ed0d85308aae371d3b432a81eac1813fc236faae`: [run #2026](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47695202670). SQLite 456 passed / 5 skipped (2,673 assertions); PostgreSQL 16 460 passed / 1 skipped (2,706 assertions); migration rollback/replay on both databases, npm audit, Composer audit, Vite build and 36 lazy-loaded page chunks passed.
-- [ ] The feature branch remains unmerged and has diverged from `main`; reconcile the branch history before preparing a release PR. Do not merge automatically.
+- [x] Feature branch history is a direct fast-forward from the common `main` base (currently 476 commits ahead, zero behind); PR #70 remains OPEN + DRAFT and must not be merged without explicit approval.
 - [ ] Release blockers remain: live Neon/Hostinger validation, real Meta/Google/SMTP integration acceptance, Meta Tech Provider/Embedded Signup approval, backup/restore drill, staging load/abuse tests, browser accessibility/performance review, legal review of public Terms/Privacy, and reproducible Hostinger ZIP from the reviewed release commit.
-- [ ] Remaining application hardening includes broader locale/intent scenario coverage and any further explicitly approved field-level support diagnostics. Staff-reviewed order changes/returns and inventory adjustment/return workflows are implemented; production vertical security/privacy acceptance remains a separate release gate.
+- [x] Initial-release locale coverage includes English, Urdu and Roman Urdu for grounded business facts, commerce escalation and booking management. Further phrase coverage and any explicitly approved field-level diagnostics remain ongoing hardening, not a blocker for the agreed initial-release requirements. Staff-reviewed order changes/returns and inventory adjustment/return workflows are implemented.
 
 **Scope note:** This checkpoint verifies the feature branch's automated CI and the assisted-onboarding audit improvement only. It does not claim production readiness, live integration success, merge, or deployment.
 
@@ -734,7 +734,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Add regression assertions for actor/subject linkage, before/after status and price metadata, PII/note-content exclusion, and rejection of unauthorized changes.
 - [x] Full CI passed on commit `a5dee86b41676d06c5b9799d215ba6ac7fc71089`: [run #2028](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/47696285656). SQLite 456 passed / 5 skipped (2,691 assertions); PostgreSQL 16 460 passed / 1 skipped (2,724 assertions); migration rollback/replay on both databases, npm audit, Composer audit, Vite build and 36 lazy-loaded Inertia chunks passed.
 - [x] Implement auditable, time-limited, tenant-consented support-access grants, approval/rejection, revocation and read-only diagnostics. Continue audit coverage for any remaining Platform Owner mutations; support impersonation remains out of scope.
-- [ ] Feature branch remains unmerged and diverged from `main`; branch-history reconciliation, live Neon/Hostinger/Meta/Google/SMTP acceptance, backup/restore, load/abuse, browser accessibility/performance, legal review and reviewed-commit Hostinger packaging remain release gates.
+- [x] Feature branch is 476 commits ahead of `main` and zero behind; PR #70 remains OPEN + DRAFT. Live Neon/Hostinger/Meta/Google/SMTP acceptance, backup/restore, load/abuse, browser accessibility/performance, legal review and reviewed-commit Hostinger packaging remain separate release gates.
 
 **Scope note:** CI verifies automated behavior only. No assisted-access impersonation, live provider traffic, payment collection, merge or deployment was enabled by this change.
 
@@ -750,7 +750,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Verify the complete deletion-request and legal-hold phase on commit `457cd17fbe13efd2ac55c5eeaf6c9971733f5b77`: SQLite 551 passed / 5 skipped; PostgreSQL 555 passed / 1 skipped; migration rollback/replay on both databases, frontend build, route chunks, Composer audit and npm audit passed (CI run 50079825922). Hostinger package run 50079825955 passed.
 - [ ] Add production acceptance only after explicit owner approval; no payment/refund processing is implied by stock return recording.
 
-**Status:** Implementation is committed to the existing draft PR branch. A return records stock only; it does not issue a refund or change the order's commercial/payment status. Consolidated CI verification is pending.
+**Status:** Implementation is committed to the existing draft PR branch. A return records stock only; it does not issue a refund or change the order's commercial/payment status. Consolidated CI run #2928 passed on exact head `8d1e14b2c19babc978846138225b55625b85f7b2`.
 
 
 
@@ -801,14 +801,14 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Recheck active product/variant and tracked inventory before applying the new quantity; reject unavailable or over-stock changes without mutating the cart. Add successful-update and stock-overflow regression tests.
 - [x] Full CI run #2916 passed on exact code head `42424a991dd3eca12dd6064c1c46c1dd2a551ca4`: SQLite 595 passed / 5 skipped (3,674 assertions); PostgreSQL 16 599 passed / 1 skipped (3,707 assertions); migration rollback/replay on both engines, frontend build, 48 lazy-loaded page chunks, Hostinger package/security checks, and Composer/npm audits passed with zero npm vulnerabilities.
 
-**Status:** Pre-checkout quantity editing is implemented and CI-verified. Post-placement order changes still require staff review; multiple modifier combinations for the same product remain a separate gap.
+**Status:** Pre-checkout quantity editing and multiple modifier configurations per product are implemented and CI-verified. Post-placement customer changes remain explicitly staff-reviewed; no automatic order mutation/refund is implied.
 
 ## Multiple modifier configurations per cart product — 2026-12-18
 
 - [x] Allow the same product to be added as separate cart lines when its selected modifier or variant configuration differs; identical configurations continue to aggregate quantities.
 - [x] Persist a deterministic configuration hash per tenant-scoped cart line, migrate existing cart rows without losing their selected modifier/variant snapshots, and enforce uniqueness per session/product/configuration.
 - [x] Sort cart lines by product, variant and modifier selection so numbered quantity edits/removals distinguish separate configurations.
-- [ ] Verify with consolidated SQLite/PostgreSQL CI, migration rollback/replay and frontend/dependency gates.
+- [x] Verify with consolidated SQLite/PostgreSQL CI, migration rollback/replay and frontend/dependency gates in run #2918 on exact code head `8b864dfab52c6e279c3e60d84dbed64eadb9b71a`.
 
 
 
@@ -827,4 +827,4 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Allow explicit customer cancellation of a confirmed appointment through the guarded Calendar deletion orchestrator; only mark cancelled after provider deletion succeeds.
 - [x] Preserve booking-session state and tenant/customer ownership checks; prevent restarting or making another change while a Calendar operation remains unresolved.
 - [x] Add conversation-level regression tests for customer rescheduling and cancellation; underlying Calendar orchestration and retry behavior remain covered by their dedicated suites.
-- [ ] Verify consolidated SQLite/PostgreSQL CI, migration rollback/replay and all frontend/dependency gates; initial run #2921 exposed a PHP catch-clause escaping error, now corrected before re-verification.
+- [x] Full CI run #2928 passed on exact code head `8d1e14b2c19babc978846138225b55625b85f7b2`: SQLite 602 passed / 5 skipped (3,706 assertions); PostgreSQL 16 606 passed / 1 skipped (3,739 assertions); migration rollback/replay on both engines, frontend dependency audit/build, route chunks, Hostinger package/security checks and Composer audit all passed.
