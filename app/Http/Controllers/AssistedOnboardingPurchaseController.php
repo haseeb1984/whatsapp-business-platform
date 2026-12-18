@@ -221,6 +221,7 @@ class AssistedOnboardingPurchaseController extends Controller
 
             $tenant = Tenant::query()->findOrFail($tenantId);
             $onboardingRequest = AssistedOnboardingRequest::query()->create([
+                'tenant_id' => $tenantId,
                 'onboarding_package_id' => $package->id,
                 'package_name_snapshot' => $package->name,
                 'setup_fee_snapshot' => $package->price,
