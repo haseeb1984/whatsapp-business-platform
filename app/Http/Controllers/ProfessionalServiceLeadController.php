@@ -146,6 +146,71 @@ class ProfessionalServiceLeadController extends Controller
         return back()->with('success', 'Lead status updated.');
     }
 
+    public function createProposal(Request $request, string $leadId, ProposalWorkflowService $workflow): RedirectResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:180'],
+            'scope_summary' => ['required', 'string', 'max:10000'],
+            'currency' => ['required', 'string', 'size:3', 'regex:/^[A-Z]{3}$/'],
+            'line_items' => ['required', 'array', 'min:1', 'max:50'],
+            'line_items.*.description' => ['required', 'string', 'max:500'],
+            'line_items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
+            'line_items.*.unit_amount' => ['required', 'numeric', 'min:0', 'regex:/^\\d+(?:\\.\\d{1,2})?$/'],
+            'tax_amount' => ['nullable', 'numeric', 'min:0', 'regex:/^\\d+(?:\\.\\d{1,2})?$/'],
+            'valid_until' => ['nullable', 'date', 'after_or_equal:today'],
+        ]);
+
+        $lead = ProfessionalServiceLead::query()->findOrFail($leadId);
+        $proposal = $workflow->createDraft($lead, (int) $request->user()->id, $validated);
+        AuditEvent::query()->create([
+            'tenant_id' => app(TenantContext::class)->id(),
+            'actor_user_id' => $request->user()->id,
+            'event' => 'professional_service_proposal.drafted',
+            'subject_type' => ProfessionalServiceProposal::class,
+            'subject_id' => $proposal->id,
+            'metadata' => ['lead_id' => $lead->id, 'revision' => $proposal->revision],
+            'created_at' => now(),
+        ]);
+
+        return back()->with('success', 'Proposal draft created. It must be approved before sending.');
+    }
+
+    public function approveProposal(Request $request, string $proposalId, ProposalWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorizeLeadManagement();
+        $proposal = ProfessionalServiceProposal::query()->findOrFail($proposalId);
+        $approved = $workflow->approve($proposal, (int) $request->user()->id);
+        AuditEvent::query()->create([
+            'tenant_id' => app(TenantContext::class)->id(),
+            'actor_user_id' => $request->user()->id,
+            'event' => 'professional_service_proposal.approved',
+            'subject_type' => ProfessionalServiceProposal::class,
+            'subject_id' => $approved->id,
+            'metadata' => ['lead_id' => $approved->lead_id, 'revision' => $approved->revision],
+            'created_at' => now(),
+        ]);
+
+        return back()->with('success', 'Proposal approved.');
+    }
+
+    public function sendProposal(Request $request, string $proposalId, ProposalWorkflowService $workflow): RedirectResponse
+    {
+        $this->authorizeLeadManagement();
+        $proposal = ProfessionalServiceProposal::query()->findOrFail($proposalId);
+        $sent = $workflow->markSent($proposal);
+        AuditEvent::query()->create([
+            'tenant_id' => app(TenantContext::class)->id(),
+            'actor_user_id' => $request->user()->id,
+            'event' => 'professional_service_proposal.sent',
+            'subject_type' => ProfessionalServiceProposal::class,
+            'subject_id' => $sent->id,
+            'metadata' => ['lead_id' => $sent->lead_id, 'revision' => $sent->revision],
+            'created_at' => now(),
+        ]);
+
+        return back()->with('success', 'Proposal marked as sent.');
+    }
+
     private function authorizeLeadManagement(): void
     {
         abort_unless(in_array(app(TenantContext::class)->role(), ['business_admin', 'manager'], true), 403);
