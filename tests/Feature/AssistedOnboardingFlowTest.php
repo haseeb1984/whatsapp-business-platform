@@ -92,6 +92,17 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame($tenant->id, $request->tenant_id);
         $this->assertSame($request->id, $invoice->line_items[0]['onboarding_request_id']);
         $this->assertSame('pending', $request->payment_status);
+
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->put('/platform/assisted-onboarding/'.$request->id, ['status' => 'cancelled'])
+            ->assertRedirect();
+
+        $invoice->refresh();
+        $this->assertSame('voided', $invoice->status);
+        $this->assertSame([], $invoice->line_items);
+        $this->assertSame(0.0, (float) $invoice->total);
     }
 
     public function test_public_assisted_onboarding_is_rate_limited_and_audits_only_accepted_requests(): void
@@ -1167,6 +1178,103 @@ class AssistedOnboardingFlowTest extends TestCase
 
         $this->assertDatabaseCount('assisted_onboarding_requests', 0);
         $this->assertDatabaseCount('audit_events', 0);
+    }
+
+    public function test_cancelling_assisted_onboarding_removes_only_its_item_from_a_combined_invoice(): void
+    {
+        Notification::fake();
+        $package = $this->package('combined-cancellation');
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Combined Cancellation Plan',
+            'slug' => 'combined-cancellation-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 2500,
+            'yearly_price' => null,
+            'features' => ['Inbox'],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        $this->post('/register', [
+            'name' => 'Combined Owner',
+            'email' => 'combined-owner@example.test',
+            'business_name' => 'Combined Cancellation Workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'onboarding_package_id' => $package->id,
+            'phone' => '+923001234567',
+            'consent_to_contact' => true,
+            'password' => 'StrongPassword123',
+            'password_confirmation' => 'StrongPassword123',
+        ])->assertRedirect(route('verification.notice'));
+
+        $tenant = Tenant::query()->where('slug', 'combined-cancellation-workspace')->firstOrFail();
+        $invoice = BillingInvoice::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $onboardingRequest = AssistedOnboardingRequest::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $this->assertCount(2, $invoice->line_items);
+
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->put('/platform/assisted-onboarding/'.$onboardingRequest->id, ['status' => 'cancelled'])
+            ->assertRedirect();
+
+        $invoice->refresh();
+        $this->assertSame('unpaid', $invoice->status);
+        $this->assertCount(1, $invoice->line_items);
+        $this->assertSame('subscription', $invoice->line_items[0]['type']);
+        $this->assertArrayNotHasKey('onboarding_request_id', $invoice->line_items[0]);
+        $this->assertSame(2500.0, (float) $invoice->subtotal);
+        $this->assertSame(2500.0, (float) $invoice->total);
+        $this->assertSame('cancelled', $onboardingRequest->fresh()->status);
+    }
+
+    public function test_cancelling_assisted_onboarding_is_blocked_while_payment_proof_is_pending(): void
+    {
+        $user = $this->user('pending-onboarding-proof@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Pending Onboarding Proof Workspace',
+            'slug' => 'pending-onboarding-proof-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $package = $this->package('pending-proof');
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/assisted-onboarding', [
+                'package_id' => $package->id,
+                'phone' => '+923001234567',
+                'consent_to_contact' => true,
+            ])->assertRedirect('/business/billing');
+
+        $request = AssistedOnboardingRequest::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $invoice = BillingInvoice::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        BillingPayment::query()->create([
+            'tenant_id' => $tenant->id,
+            'billing_invoice_id' => $invoice->id,
+            'submitted_by' => $user->id,
+            'amount' => $invoice->total,
+            'currency' => $invoice->currency,
+            'transaction_reference' => 'PENDING-ONBOARDING-CANCEL-001',
+            'status' => 'pending',
+        ]);
+
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->put('/platform/assisted-onboarding/'.$request->id, ['status' => 'cancelled'])
+            ->assertSessionHasErrors('status');
+
+        $this->assertSame('requested', $request->fresh()->status);
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+        $this->assertDatabaseHas('billing_payments', ['billing_invoice_id' => $invoice->id, 'status' => 'pending']);
     }
 
     private function package(string $slug = 'standard'): OnboardingPackage
