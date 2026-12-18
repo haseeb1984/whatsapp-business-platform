@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Exceptions\MetaWhatsAppApiException;
 use App\Models\Appointment;
 use App\Models\AppointmentReminder;
+use App\Models\AuditEvent;
 use App\Models\Conversation;
 use App\Models\Message;
 use App\Models\Tenant;
@@ -310,9 +311,9 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
         $proposalId = $message->metadata['professional_service_proposal_id'] ?? null;
         if (is_string($proposalId)) {
-            $proposal = \\App\\Models\\ProfessionalServiceProposal::query()->find($proposalId);
+            $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
             if ($proposal) {
-                app(\\App\\Services\\ProfessionalServices\\ProposalWorkflowService::class)->markDeliveryFailed($proposal);
+                app(\App\Services\ProfessionalServices\ProposalWorkflowService::class)->markDeliveryFailed($proposal);
             }
         }
 
@@ -348,7 +349,21 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 if ($proposal) {
                     $workflow = app(\App\Services\ProfessionalServices\ProposalWorkflowService::class);
                     if ($status === 'sent') {
-                        $workflow->markSent($proposal);
+                        $sentProposal = $workflow->markSent($proposal);
+                        AuditEvent::query()->create([
+                            'tenant_id' => app(TenantContext::class)->id(),
+                            'actor_user_id' => null,
+                            'event' => 'professional_service_proposal.sent',
+                            'subject_type' => \\App\\Models\\ProfessionalServiceProposal::class,
+                            'subject_id' => $sentProposal->id,
+                            'metadata' => [
+                                'lead_id' => $sentProposal->lead_id,
+                                'revision' => $sentProposal->revision,
+                                'outbound_message_id' => $message->id,
+                                'provider_message_id' => $providerMessageId,
+                            ],
+                            'created_at' => now(),
+                        ]);
                     } elseif (in_array($status, ['failed', 'unknown'], true)) {
                         $workflow->markDeliveryFailed($proposal, $status === 'unknown');
                     }
