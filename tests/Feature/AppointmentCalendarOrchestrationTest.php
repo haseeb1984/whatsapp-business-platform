@@ -7,6 +7,7 @@ use App\Jobs\SyncAppointmentCalendarEvent;
 use App\Models\Appointment;
 use App\Models\BusinessHour;
 use App\Models\Customer;
+use App\Models\GoogleCalendarConnection;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\StaffService;
@@ -141,6 +142,40 @@ class AppointmentCalendarOrchestrationTest extends TestCase
             'status' => 'failed',
             'calendar_sync_status' => 'failed',
         ]);
+    }
+
+    public function test_malformed_google_freebusy_intervals_fail_closed_before_booking_confirmation(): void
+    {
+        [$tenant, $appointment] = $this->booking('calendar-malformed-freebusy');
+        TenantContext::runForTenant($tenant->id, fn () => GoogleCalendarConnection::query()->create([
+            'access_token' => 'calendar-access',
+            'refresh_token' => 'calendar-refresh',
+            'token_expires_at' => now()->addHour(),
+            'status' => 'connected',
+            'default_calendar_id' => 'primary',
+        ]));
+
+        Http::fake([
+            'www.googleapis.com/calendar/v3/freeBusy' => Http::response([
+                'calendars' => [
+                    'primary' => [
+                        'busy' => [
+                            ['start' => 'not-a-valid-date', 'end' => '2026-11-23T10:30:00Z'],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(GoogleCalendarService::class)->assertAppointmentCalendarAvailable($appointment));
+            $this->fail('Malformed FreeBusy intervals must never be treated as available time.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('invalid busy interval', $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/events'));
     }
 
     public function test_ambiguous_calendar_create_keeps_the_appointment_reserved_for_reconciliation(): void
