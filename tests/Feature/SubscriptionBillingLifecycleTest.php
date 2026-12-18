@@ -32,7 +32,7 @@ class SubscriptionBillingLifecycleTest extends TestCase
         $invoice = BillingInvoice::query()->firstOrFail();
         $this->assertSame($tenant->id, $invoice->tenant_id);
         $this->assertSame($subscription->id, $invoice->tenant_subscription_id);
-        $this->assertSame('unpaid', $invoice->status);
+        $this->assertSame('overdue', $invoice->status);
         $this->assertSame('PKR', $invoice->currency);
         $this->assertSame('2500.00', $invoice->total);
         $this->assertSame('subscription_renewal', $invoice->line_items[0]['type']);
@@ -42,6 +42,44 @@ class SubscriptionBillingLifecycleTest extends TestCase
         // A repeated scheduler run must not create another invoice while one is open.
         Artisan::call('billing:process-subscriptions');
         $this->assertDatabaseCount('billing_invoices', 1);
+    }
+
+    public function test_active_subscription_receives_renewal_invoice_before_anniversary_without_losing_paid_access(): void
+    {
+        $endsAt = now()->addDays(7)->setTime(12, 0);
+        [$tenant, $subscription] = $this->makeSubscription(endsAt: $endsAt);
+
+        Artisan::call('billing:process-subscriptions');
+
+        $subscription->refresh();
+        $invoice = BillingInvoice::query()->firstOrFail();
+
+        $this->assertSame('active', $subscription->status);
+        $this->assertSame('unpaid', $invoice->status);
+        $this->assertSame($tenant->id, $invoice->tenant_id);
+        $this->assertSame($endsAt->toDateString(), $invoice->due_at->toDateString());
+        $this->assertSame($endsAt->toIso8601String(), $invoice->line_items[0]['period_start']);
+    }
+
+    public function test_cancel_scheduled_before_anniversary_suppresses_renewal_invoice_until_period_end(): void
+    {
+        $endsAt = now()->addDays(3);
+        [, $subscription] = $this->makeSubscription(endsAt: $endsAt, cancelAtPeriodEnd: true);
+
+        Artisan::call('billing:process-subscriptions');
+
+        $subscription->refresh();
+        $this->assertSame('active', $subscription->status);
+        $this->assertTrue($subscription->cancel_at_period_end);
+        $this->assertDatabaseCount('billing_invoices', 0);
+
+        $this->travelTo($endsAt->copy()->addMinute());
+        Artisan::call('billing:process-subscriptions');
+
+        $subscription->refresh();
+        $this->assertSame('cancelled', $subscription->status);
+        $this->assertFalse($subscription->cancel_at_period_end);
+        $this->assertDatabaseCount('billing_invoices', 0);
     }
 
     public function test_cancel_at_period_end_cancels_expired_subscription_without_issuing_renewal_invoice(): void
