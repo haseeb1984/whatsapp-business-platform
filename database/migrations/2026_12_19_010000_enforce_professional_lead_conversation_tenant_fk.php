@@ -12,7 +12,7 @@ return new class extends Migration {
         });
 
         Schema::table('professional_service_leads', function (Blueprint $table): void {
-            $table->dropForeign(['tenant_id', 'conversation_id']);
+            $table->dropForeign(['conversation_id']);
             $table->foreign(['tenant_id', 'customer_id', 'conversation_id'])
                 ->references(['tenant_id', 'customer_id', 'id'])
                 ->on('conversations');
