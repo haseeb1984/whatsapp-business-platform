@@ -707,7 +707,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Support English and common Roman Urdu/Urdu order-start and confirmation phrases.
 - [x] Add regression tests for single-item retail ordering, duplicate confirmation/job retry, oversell prevention, non-retail isolation, Roman Urdu order intent, and idempotent stock restoration.
 - [x] Full CI passed on commit 28aacb1b66aba1949697d6cb0b47916f1f3d3d1c: https://github.com/actions/runs/46322531840. SQLite: 331 passed, 5 skipped, 1,868 assertions. PostgreSQL 16: 335 passed, 1 skipped, 1,901 assertions. Both migration rollback/replay checks, frontend build, 33 lazy-loaded Inertia chunks, npm production audit and Composer audit passed.
-- [ ] Remaining commerce scope: customer-requested order changes and return/refund requests currently require staff review; automated refund/payment processing is not implemented. Continue operational stock adjustment/return workflows and any explicitly approved post-placement order-edit workflow. Payment collection remains disabled pending explicit approval; table reservations require staff confirmation.
+- [ ] Remaining commerce scope: post-placement customer order changes and return/refund requests still require staff review; automated refund/payment processing is not implemented. Pre-checkout cart quantity editing is now implemented and CI-verified. Payment collection remains disabled pending explicit approval; restaurant table reservations still require staff confirmation.
 - [ ] Production acceptance remains separate: live Neon/Hostinger migration and smoke tests, Meta webhook/send/receive, Google Calendar and tenant SMTP end-to-end checks, backup/restore and security acceptance. No deployment, payment activation or live WhatsApp traffic was performed.
 
 **Scope note:** The order workflow now supports multiple cart lines, product variants, menu modifiers, stock checks and pickup/delivery quotes. It records orders as pending business confirmation and does not collect payment. Post-placement edits, refunds and table reservations remain staff-reviewed rather than autonomous.
@@ -794,3 +794,11 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Reconcile Meta delivered/read/failed status webhooks with proposal delivery status and customer-facing audit history.
 
 **Status:** The proposal workflow now supports approved-template delivery after the 24-hour service window, while staff-authorized template sends remain compatible with human handover. Meta delivery callbacks are recorded as tenant audit events and the latest provider delivery status is shown in the lead inbox; `sent` remains distinct from `delivered` and `read`. Focused CI passed on commit `6588e20`; subsequent service-window timestamp ordering and inbox availability hardening are included in the passing full CI run #2913 on exact release head `8632f25be8cb031d5df86468f0df803ba8c8a466`. This verifies the phase's automated CI gate, not live provider or production deployment acceptance. No production deployment or database changes are included.
+
+## Pre-checkout cart quantity editing — 2026-12-18
+
+- [x] Let retail and restaurant customers update an existing cart line quantity before checkout using `UPDATE 1 3` (or `QTY 1 3`), while preserving the selected variant and add-ons.
+- [x] Recheck active product/variant and tracked inventory before applying the new quantity; reject unavailable or over-stock changes without mutating the cart. Add successful-update and stock-overflow regression tests.
+- [x] Full CI run #2916 passed on exact code head `42424a991dd3eca12dd6064c1c46c1dd2a551ca4`: SQLite 595 passed / 5 skipped (3,674 assertions); PostgreSQL 16 599 passed / 1 skipped (3,707 assertions); migration rollback/replay on both engines, frontend build, 48 lazy-loaded page chunks, Hostinger package/security checks, and Composer/npm audits passed with zero npm vulnerabilities.
+
+**Status:** Pre-checkout quantity editing is implemented and CI-verified. Post-placement order changes still require staff review; multiple modifier combinations for the same product remain a separate gap.
