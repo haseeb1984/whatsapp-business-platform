@@ -23,6 +23,30 @@ class BillingPaymentReviewTest extends TestCase
         config(['platform.admin_emails' => ['billing-admin@example.test']]);
     }
 
+    public function test_platform_admin_can_create_onboarding_invoice_without_custom_description(): void
+    {
+        [$admin, , $existingInvoice] = $this->pendingSubscriptionPayment();
+        $tenantId = $existingInvoice->tenant_id;
+
+        $this->actingAs($admin)
+            ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->post(route('platform.billing.invoices.store'), [
+                'tenant_id' => $tenantId,
+                'currency' => 'PKR',
+                'onboarding_fee' => 5000,
+            ])
+            ->assertRedirect();
+
+        $invoice = BillingInvoice::query()
+            ->where('tenant_id', $tenantId)
+            ->whereNull('tenant_subscription_id')
+            ->latest('created_at')
+            ->firstOrFail();
+
+        $this->assertSame(5000.0, (float) $invoice->total);
+        $this->assertSame('Assisted onboarding · one-time', $invoice->line_items[0]['description']);
+    }
+
     public function test_approving_initial_subscription_payment_activates_access_from_the_verified_payment_date(): void
     {
         $this->travelTo(now()->setDate(2026, 12, 31)->setTime(12, 0));
