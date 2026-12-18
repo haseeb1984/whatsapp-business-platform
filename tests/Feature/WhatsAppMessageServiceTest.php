@@ -305,6 +305,43 @@ class WhatsAppMessageServiceTest extends TestCase
             && $request['template']['components'][0]['parameters'][1]['text'] === 'Consultation');
     }
 
+    public function test_staff_can_send_approved_template_while_human_handover_is_active(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Queue::fake();
+        Http::fake([
+            'https://graph.facebook.com/v24.0/123456789012345/messages' => Http::response([
+                'messages' => [['id' => 'wamid.staff-template-1']],
+            ], 200),
+        ]);
+
+        $tenant = $this->workspace('staff-send-template');
+        $conversation = $this->conversation($tenant->id, 'WAITING_FOR_STAFF', now()->subDays(3));
+        $template = TenantContext::runForTenant($tenant->id, function () {
+            $connection = WhatsAppConnection::query()->firstOrFail();
+            return WhatsAppTemplate::query()->create([
+                'whatsapp_connection_id' => $connection->id,
+                'provider_template_id' => 'meta-staff-template',
+                'name' => 'proposal_follow_up',
+                'language' => 'en_US',
+                'category' => 'UTILITY',
+                'status' => 'APPROVED',
+                'components' => [['type' => 'BODY', 'text' => 'Your proposal {{1}} is ready.']],
+                'synced_at' => now(),
+            ]);
+        });
+
+        $message = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendTemplate($conversation, $template, ['Project Alpha'], null, MessageActor::Staff));
+
+        $this->assertSame('staff', $message->metadata['actor']);
+        $this->assertSame('pending', $message->delivery_status);
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+        $this->assertSame('sent', $message->fresh()->delivery_status);
+        Http::assertSent(fn ($request) => $request['type'] === 'template'
+            && $request['template']['name'] === 'proposal_follow_up');
+    }
+
     public function test_approved_template_http_408_remains_unknown_without_resend(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
