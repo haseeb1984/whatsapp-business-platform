@@ -65,6 +65,57 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         });
     }
 
+    public function test_withdrawing_last_sent_proposal_returns_lead_to_qualified(): void
+    {
+        [$user, $tenant, $lead] = $this->workspace('proposal-withdraw-status@example.test');
+
+        TenantContext::runForTenant($tenant->id, function () use ($user, $lead): void {
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Withdrawn proposal',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+            $workflow->approve($proposal, $user->id);
+            $workflow->markQueued($proposal);
+            $sent = $workflow->markSent($proposal);
+
+            $withdrawn = $workflow->withdraw($sent);
+
+            $this->assertSame('withdrawn', $withdrawn->status);
+            $this->assertSame('qualified', $lead->fresh()->status);
+        });
+    }
+
+    public function test_declining_one_proposal_keeps_lead_pending_while_another_proposal_is_queued(): void
+    {
+        [$user, $tenant, $lead] = $this->workspace('proposal-parallel-status@example.test');
+
+        TenantContext::runForTenant($tenant->id, function () use ($user, $lead): void {
+            $workflow = app(ProposalWorkflowService::class);
+            $attributes = [
+                'title' => 'Proposal revision',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ];
+            $first = $workflow->createDraft($lead, $user->id, $attributes);
+            $workflow->approve($first, $user->id);
+            $workflow->markQueued($first);
+            $sent = $workflow->markSent($first);
+
+            $second = $workflow->createDraft($lead, $user->id, [...$attributes, 'title' => 'Second proposal']);
+            $workflow->approve($second, $user->id);
+            $workflow->markQueued($second);
+
+            $declined = $workflow->decline($sent);
+
+            $this->assertSame('declined', $declined->status);
+            $this->assertSame('proposal_pending', $lead->fresh()->status);
+        });
+    }
+
     public function test_proposal_amounts_are_calculated_without_float_rounding_and_invalid_lines_are_rejected(): void
     {
         [$user, $tenant, $lead] = $this->workspace('proposal-amounts@example.test');
