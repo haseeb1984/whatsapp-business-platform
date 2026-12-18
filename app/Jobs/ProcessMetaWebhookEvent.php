@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Models\AuditEvent;
+use App\Models\ProfessionalServiceProposal;
 use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Message;
