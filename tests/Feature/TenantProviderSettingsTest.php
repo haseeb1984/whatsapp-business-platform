@@ -38,6 +38,24 @@ class TenantProviderSettingsTest extends TestCase
         $this->assertArrayNotHasKey('groq_api_key_encrypted', $this->settings($tenant));
     }
 
+    public function test_smtp_settings_reject_private_network_hosts(): void
+    {
+        [$user, $tenant] = $this->workspace('smtp-private-host@example.test');
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->put('/business/integrations/email/smtp', [
+            'host' => '169.254.169.254',
+            'port' => 587,
+            'encryption' => 'tls',
+            'username' => 'mailbox@example.com',
+            'password' => 'secret',
+            'from_address' => 'mailbox@example.com',
+            'from_name' => 'Private Host Workspace',
+        ])->assertSessionHasErrors('host');
+
+        $this->assertArrayNotHasKey('smtp', $this->settings($tenant));
+    }
+
     public function test_smtp_credential_is_encrypted_and_not_exposed_to_browser(): void
     {
         [$user, $tenant] = $this->workspace('smtp-settings@example.test');
