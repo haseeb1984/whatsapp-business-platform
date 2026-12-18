@@ -549,6 +549,7 @@ class BusinessDataRetentionTest extends TestCase
                 'customer_name' => 'Private Customer',
                 'customer_phone' => '+923009998877',
                 'shipping_address' => 'Private delivery address',
+                'delivery_zone_name' => 'Private neighborhood',
                 'customer_note' => 'Private order note',
             ]);
             $hold = DataRetentionHold::query()->create([
@@ -604,7 +605,7 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertTrue($pendingWebhookPayload['redacted']);
         $this->assertArrayNotHasKey('from', $pendingWebhookPayload);
         $this->assertArrayNotHasKey('text', $pendingWebhookPayload);
-        $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'customer_note' => null]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'customer_id' => $customer->id, 'customer_name' => null, 'customer_phone' => null, 'shipping_address' => null, 'delivery_zone_name' => null, 'customer_note' => null]);
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => null]);
         $this->assertDatabaseHas('professional_service_leads', ['id' => $lead->id, 'conversation_id' => null, 'title' => null, 'service_interest' => null, 'scope_summary' => null, 'budget_currency' => null, 'budget_amount' => null, 'preferred_timeline' => null, 'qualification_data' => null]);
         $this->assertDatabaseHas('professional_service_proposals', ['id' => $proposal->id, 'title' => 'Redacted proposal', 'scope_summary' => '']);
