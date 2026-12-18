@@ -337,6 +337,16 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return null;
             }
 
+            if (in_array($lead->status, ['converted', 'lost'], true)) {
+                ConversationNote::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'created_by_user_id' => null,
+                    'body' => 'Customer replied to a proposal after the lead was already closed. Staff must review the request; no proposal was changed.',
+                ]);
+
+                return ['notify' => true, 'status' => 'lead_closed'];
+            }
+
             $decisionProposals = $lead->proposals()
                 ->whereIn('status', ['sent', 'delivery_unknown'])
                 ->lockForUpdate()
