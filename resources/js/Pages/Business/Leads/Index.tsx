@@ -30,6 +30,7 @@ type Lead = {
     assigned_user_id: number | null;
     assigned_user: string | null;
     conversation_id: string | null;
+    service_window_open: boolean;
     proposal_count: number;
     latest_proposal_status: string | null;
     proposals: Proposal[];
@@ -218,11 +219,14 @@ export default function ProfessionalServiceLeadsIndex({ leads, team_members, can
                                                 </div>
                                                 <div className="flex gap-2">
                                                     {can_manage && proposal.status === 'draft' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/approve`, {}, { preserveScroll: true })} className="rounded-lg border border-blue-200 px-3 py-1.5 text-xs font-semibold text-blue-700">Approve</button>}
-                                                    {can_manage && proposal.status === 'approved' && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/send`, {}, { preserveScroll: true })} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Send via WhatsApp</button>}
+                                                    {can_manage && proposal.status === 'approved' && lead.service_window_open && <button type="button" onClick={() => router.post(`/business/proposals/${proposal.id}/send`, {}, { preserveScroll: true })} className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white">Send via WhatsApp</button>}
                                                 </div>
                                             </div>
-                                            {can_manage && proposal.status === 'approved' && approved_templates.length > 0 && (
+                                            {can_manage && proposal.status === 'approved' && !lead.service_window_open && approved_templates.length > 0 && (
                                                 <ProposalTemplateSender proposalId={proposal.id} templates={approved_templates} />
+                                            )}
+                                            {can_manage && proposal.status === 'approved' && !lead.service_window_open && approved_templates.length === 0 && (
+                                                <p className="mt-2 text-xs text-amber-700">The 24-hour service window is closed. Sync a Meta-approved template before sending this proposal.</p>
                                             )}
                                             <p className="mt-2 whitespace-pre-wrap text-xs text-slate-600">{proposal.scope_summary}</p>
                                             <ul className="mt-2 space-y-1 text-xs text-slate-600">
