@@ -21,6 +21,26 @@ class ReadinessEndpointTest extends TestCase
                 'status' => 'ready',
                 'checks' => [
                     'database' => true,
+                    'migrations' => true,
+                    'queue_storage' => true,
+                ],
+            ]);
+    }
+
+    public function test_readiness_reports_degraded_when_release_migrations_are_pending(): void
+    {
+        $migrationNames = array_keys(app('migrator')->getMigrationFiles([database_path('migrations')]));
+        $latestMigration = end($migrationNames);
+
+        DB::table('migrations')->where('migration', $latestMigration)->delete();
+
+        $this->getJson('/health/ready')
+            ->assertStatus(503)
+            ->assertExactJson([
+                'status' => 'degraded',
+                'checks' => [
+                    'database' => true,
+                    'migrations' => false,
                     'queue_storage' => true,
                 ],
             ]);
@@ -40,6 +60,7 @@ class ReadinessEndpointTest extends TestCase
                 'status' => 'degraded',
                 'checks' => [
                     'database' => true,
+                    'migrations' => true,
                     'queue_storage' => false,
                 ],
             ]);
@@ -81,6 +102,7 @@ class ReadinessEndpointTest extends TestCase
                 'status' => 'degraded',
                 'checks' => [
                     'database' => false,
+                    'migrations' => false,
                     'queue_storage' => false,
                 ],
             ]);
