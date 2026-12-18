@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Mail\SmtpEndpointResolver;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -44,6 +46,12 @@ class SmtpSettingsController extends Controller
             'from_address' => ['required', 'email', 'max:255'],
             'from_name' => ['required', 'string', 'max:255'],
         ]);
+
+        try {
+            app(SmtpEndpointResolver::class)->resolve($validated['host']);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['host' => $exception->getMessage()]);
+        }
 
         $tenant = app(TenantContext::class)->tenant();
         $settings = $tenant->settings ?? [];
@@ -89,15 +97,27 @@ class SmtpSettingsController extends Controller
             }
         }
 
+        try {
+            $endpoint = app(SmtpEndpointResolver::class)->resolve($smtp['host']);
+        } catch (InvalidArgumentException $exception) {
+            throw ValidationException::withMessages(['host' => $exception->getMessage()]);
+        }
+
         $mailer = Mail::build([
             'transport' => 'smtp',
-            'host' => $smtp['host'],
+            'host' => $endpoint['connect_host'],
             'port' => (int) ($smtp['port'] ?? 587),
             'scheme' => ($smtp['encryption'] ?? 'tls') === 'ssl' ? 'smtps' : 'smtp',
             'auto_tls' => ($smtp['encryption'] ?? 'tls') !== 'none',
             'username' => $smtp['username'],
             'password' => $password,
             'timeout' => 10,
+            'stream' => ['ssl' => [
+                'peer_name' => $endpoint['peer_name'],
+                'verify_peer' => true,
+                'verify_peer_name' => true,
+                'SNI_enabled' => true,
+            ]],
         ]);
 
         $recipient = $request->user()->email;
