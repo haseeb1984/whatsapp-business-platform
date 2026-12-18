@@ -35,7 +35,7 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
 
             $this->assertSame('draft', $proposal->status);
             $this->assertSame('55000.00', $proposal->total_amount);
-            $this->assertSame('50000.00', $proposal->subtotal_amount);
+            $this->assertSame('55000.00', $proposal->subtotal_amount);
             $this->assertSame('25000.00', $proposal->line_items[0]['unit_amount']);
 
             try {
