@@ -59,7 +59,8 @@ class ProcessBookingConversationReply implements ShouldQueue
 
             $context = DB::transaction(function (): ?array {
                 $conversation = Conversation::query()->lockForUpdate()->find($this->conversationId);
-                if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {
+                if (! $conversation || $conversation->status !== 'open'
+                    || ! in_array($conversation->automation_state, ['AUTO_ACTIVE', 'WAITING_FOR_STAFF'], true)) {
                     return null;
                 }
 
@@ -83,6 +84,15 @@ class ProcessBookingConversationReply implements ShouldQueue
             });
 
             if (! $context) {
+                return;
+            }
+
+            if ($context['conversation']->automation_state === 'WAITING_FOR_STAFF') {
+                $this->handleProfessionalProposalDecision(
+                    $context['conversation'],
+                    $context['inbound']->body,
+                );
+
                 return;
             }
 
@@ -302,6 +312,71 @@ class ProcessBookingConversationReply implements ShouldQueue
             );
         });
     }
+    private function handleProfessionalProposalDecision(Conversation $conversation, string $message): void
+    {
+        $normalized = mb_strtolower(trim($message));
+        $accept = preg_match('/\\b(i\\s+)?(accept|approve)\\s+(this\\s+)?(proposal|quote|quotation)\\b/u', $normalized) === 1
+            || preg_match('/\\b(i\\s+)?agree\\s+to\\s+(this\\s+)?(proposal|quote|quotation)\\b/u', $normalized) === 1
+            || preg_match('/(میں\\s*(یہ\\s*)?(تجویز|کوٹیشن)\\s*(قبول|منظور)\\s*کرتا|میں\\s*(یہ\\s*)?(تجویز|کوٹیشن)\\s*(قبول|منظور)\\s*کرتی)/u', $message) === 1;
+        $decline = preg_match('/\\b(i\\s+)?(decline|reject)\\s+(this\\s+)?(proposal|quote|quotation)\\b/u', $normalized) === 1
+            || preg_match('/\\b(i\\s+)?do\\s+not\\s+accept\\s+(this\\s+)?(proposal|quote|quotation)\\b/u', $normalized) === 1
+            || preg_match('/(میں\\s*(یہ\\s*)?(تجویز|کوٹیشن)\\s*(مسترد|رد)\\s*کرتا|میں\\s*(یہ\\s*)?(تجویز|کوٹیشن)\\s*(مسترد|رد)\\s*کرتی)/u', $message) === 1;
+
+        if ($accept === $decline) {
+            return;
+        }
+
+        $result = DB::transaction(function () use ($conversation, $accept): ?array {
+            $lead = ProfessionalServiceLead::query()
+                ->where('conversation_id', $conversation->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $lead) {
+                return null;
+            }
+
+            $sentProposals = $lead->proposals()
+                ->where('status', 'sent')
+                ->lockForUpdate()
+                ->get();
+
+            if ($sentProposals->count() !== 1) {
+                if ($sentProposals->count() > 1) {
+                    ConversationNote::query()->create([
+                        'conversation_id' => $conversation->id,
+                        'created_by_user_id' => null,
+                        'body' => 'Customer sent a proposal acceptance/decline response while multiple proposal revisions are awaiting a decision. Staff must clarify which revision the customer means; no proposal was changed.',
+                    ]);
+
+                    return ['notify' => true, 'status' => 'ambiguous'];
+                }
+
+                return null;
+            }
+
+            $proposal = $sentProposals->first();
+            $updated = $accept
+                ? app(ProposalWorkflowService::class)->accept($proposal)
+                : app(ProposalWorkflowService::class)->decline($proposal);
+
+            $outcome = $updated->status;
+            ConversationNote::query()->create([
+                'conversation_id' => $conversation->id,
+                'created_by_user_id' => null,
+                'body' => $outcome === 'expired'
+                    ? 'Customer attempted to accept proposal revision '.$proposal->revision.', but the offer had expired. Staff follow-up is required.'
+                    : 'Customer '.($outcome === 'accepted' ? 'accepted' : 'declined').' proposal revision '.$proposal->revision.' via WhatsApp. Staff follow-up is required.',
+            ]);
+
+            return ['notify' => true, 'status' => $outcome];
+        });
+
+        if ($result && $result['notify']) {
+            app(ConversationNotificationService::class)->handover($conversation->id);
+        }
+    }
+
     private function requiresSalonWalkInHandover(string $message): bool
     {
         return preg_match('/\\b(walk[- ]?in|walk[- ]?in appointment|do you accept walk ins|can i come now|come in now)\\b/iu', $message) === 1
