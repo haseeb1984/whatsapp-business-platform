@@ -129,6 +129,18 @@ class InternalWorkspaceTest extends TestCase
         ])->assertRedirect(route('platform.internal-workspace.index'));
 
         $workspace = Tenant::query()->where('internal_key', 'junction-systems')->firstOrFail();
+        $provisioningEvent = DB::table('audit_events')
+            ->where('event', 'platform.internal_workspace.provisioned')
+            ->where('subject_id', $workspace->id)
+            ->first();
+        $this->assertNotNull($provisioningEvent);
+        $this->assertSame((string) $admin->id, (string) $provisioningEvent->actor_user_id);
+        $this->assertSame(\\App\\Models\\Tenant::class, $provisioningEvent->subject_type);
+        $provisioningMetadata = json_decode($provisioningEvent->metadata, true);
+        $this->assertSame('professional_services', $provisioningMetadata['business_type']);
+        $this->assertSame('Asia/Karachi', $provisioningMetadata['timezone']);
+        $this->assertSame((string) $owner->id, (string) $provisioningMetadata['owner_user_id']);
+        $this->assertArrayNotHasKey('owner_email', $provisioningMetadata);
         $this->assertTrue($workspace->is_internal);
         $this->assertSame('professional_services', $workspace->business_type);
         $this->assertDatabaseMissing('tenant_user', [
