@@ -290,7 +290,7 @@ class ProfessionalServiceLeadController extends Controller
                     ->where('status', 'APPROVED')
                     ->whereHas('connection', fn ($query) => $query->where('status', 'active'))
                     ->firstOrFail();
-                $outbound = $messenger->sendTemplate($conversation, $template, $validated['template_parameters'] ?? []);
+                $outbound = $messenger->sendTemplate($conversation, $template, $validated['template_parameters'] ?? [], null, MessageActor::Staff, (int) $request->user()->id);
             } else {
                 abort_unless($serviceWindowOpen, 422, 'The 24-hour WhatsApp service window is closed. Select an approved template and provide its required parameters.');
                 abort_if(mb_strlen($body) > 4096, 422, 'This proposal is too long for a WhatsApp text message. Shorten its scope or line items.');
