@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Enums\MessageActor;
+use App\Models\Conversation;
 use App\Models\Customer;
+use App\Models\Message;
 use App\Models\ProfessionalServiceLead;
 use App\Models\ProfessionalServiceProposal;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
