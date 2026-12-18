@@ -144,6 +144,20 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
         $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
         $this->post('/business/proposals/'.$proposal->id.'/approve')->assertRedirect();
         $this->assertSame('approved', $proposal->fresh()->status);
+
+        $outbound = new Message();
+        $outbound->setAttribute('id', (string) \\Illuminate\\Support\\Str::uuid());
+        $messenger = \\Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')
+            ->once()
+            ->withArgs(fn ($conversation, string $body, MessageActor $actor): bool =>
+                $conversation->id === $lead->conversation_id
+                && str_contains($body, 'Total: 50000.00 PKR')
+                && $actor === MessageActor::Staff
+            )
+            ->andReturn($outbound);
+        $this->app->instance(WhatsAppMessageService::class, $messenger);
+
         $this->post('/business/proposals/'.$proposal->id.'/send')->assertRedirect();
         $this->assertSame('sent', $proposal->fresh()->status);
         $this->assertSame('proposal_pending', $lead->fresh()->status);
@@ -205,8 +219,10 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
 
         $lead = TenantContext::runForTenant($tenant->id, function (): ProfessionalServiceLead {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+            $conversation = Conversation::query()->create(['customer_id' => $customer->id]);
             return ProfessionalServiceLead::query()->create([
                 'customer_id' => $customer->id,
+                'conversation_id' => $conversation->id,
                 'title' => 'Website project',
                 'service_interest' => 'Web development',
                 'status' => 'qualified',
