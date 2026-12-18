@@ -2,6 +2,17 @@
 
 This roadmap distinguishes planned work from implemented work.
 
+## Consolidated release-candidate status — 2026-12-18
+
+- Active PR: #70, branch `release/core-checkout-integrated`, open and draft; no merge or branch deletion has been performed.
+- Latest code-bearing commit verified by full CI: `4ea65a6dc5be82afc8874160c287de0f7fe0e048`, CI run [#2951](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/50292089961) succeeded. SQLite: 614 passed, 1 skipped, 3,784 assertions. PostgreSQL 16: 610 passed, 5 skipped, 3,751 assertions. Both migration rollback/replay checks, frontend production build, route-chunk checks, Composer audit and npm production audit passed.
+- A subsequent documentation-only update does not alter the tested application code. Always check the current PR head and its matching checks before release.
+- Subscription checkout uses manual payment verification. Renewal invoices are generated on the subscription's billing anniversary, cancellation takes effect at the end of the paid period, and the daily reconciliation command is covered for idempotency, overdue invoices and cancellation. No payment gateway is enabled.
+- Initial public onboarding supports retail, restaurant, salon/beauty and professional services. Clinic/healthcare remains excluded from public registration pending separate privacy, retention and clinical-safety acceptance.
+- Neon production currently has 9 pending migrations according to the last read-only audit. No production migration or database write has been performed. The old backup branch is stale and is not a valid recovery point.
+- No live Hostinger deployment, actual Hostinger PHP/PDO-to-Neon verification, Meta production onboarding, tenant Google OAuth/Calendar acceptance, tenant SMTP acceptance, backup/restore drill, staging penetration/load test, accessibility/performance review or legal sign-off has been completed. These are release gates, not completed code tasks.
+- No ZIP is generated unless the owner explicitly requests it. No paid services, production data changes, merge, live provider traffic or deployment are authorized by this roadmap.
+
 ## Milestone 0 — Specification and repository foundation
 - [x] Create private repository and document product requirements.
 - [x] Record Hostinger Business + Neon architecture and exclude Vercel.
@@ -24,7 +35,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Exclude internal workspace from customer tenant counts and show it separately in Platform Operations; retain shared infrastructure/usage health metrics.
 - [x] Run tenant isolation, role boundaries, lifecycle protection and internal billing-exemption regression tests; verify migration rollback/replay and full CI.
 
-**Status:** Requirement and architecture are documented; the internal marker migration/model cast and owner-only provisioning screen/controller are committed. Provisioning is not yet executed. Workspace switching uses the existing membership-validated selector and labels the internal workspace distinctly. Platform Operations excludes it from customer tenant counts/listing. Tenant model guards prevent ordinary suspension, conversion and Eloquent deletion. The billing predicate exists but no subscription/invoice workflow is yet wired to it. Provisioning is not yet executed; Internal workspace regression tests, migration rollback/replay and full CI passed in run [46259798567](https://github.com/actions/runs/46259798567). Explicit audit-event assertions remain a follow-up.
+**Status (superseded by the 2026-12-18 consolidated checkpoint below):** The internal workspace marker, owner-only provisioning UI/controller, explicit membership-based workspace switching, platform-operations separation, lifecycle protections and non-billable subscription/invoice exemption are implemented. Registration cannot create or convert an internal workspace. Automated regression tests cover provisioning authorization, duplicate provisioning, workspace visibility, billing exemption and lifecycle protections. Actual first-party workspace provisioning remains an owner-controlled setup action; live operational acceptance is not implied.
 
 ## Milestone 1 — Laravel application bootstrap
 - [x] Add Laravel 13 project manifest and application entry points.
@@ -36,7 +47,7 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Run migrations and the feature suite against a disposable PostgreSQL 16 CI database.
 - [x] Obtain a passing CI run for PHP tests and frontend production build.
 
-**Status:** Source scaffold committed; CI validates Composer, runs the feature suite on SQLite and PostgreSQL 16, audits production dependencies, verifies full migration rollback/replay on both databases, and builds the frontend. Latest feature CI run [46260391698](https://github.com/actions/runs/46260391698) passed: SQLite 326 passed / 5 skipped (1,842 assertions); PostgreSQL 330 passed / 1 skipped (1,875 assertions); both migration rollback/replay checks, 33 lazy-loaded Inertia chunks, frontend production build, npm audit and Composer audit passed. Database-level cross-tenant relational-integrity tests cover customer/conversation, staff/service, message/conversation and message-reply references; queued FAQ-job, appointment-reminder and booking-reply isolation are also tested. A separate connection/migration rehearsal against the actual Neon project remains pending.
+**Status:** The bootstrap foundation and CI pipeline are implemented. The counts in this paragraph are the original bootstrap milestone evidence, not the current suite; use the dated consolidated checkpoint below for current exact-head CI results. Actual Hostinger runtime and Neon connection/migration rehearsal remain separate acceptance gates.
 
 ## Milestone 2 — Identity, tenancy, and authorization
 - [x] Implement email/password registration, login and logout with session regeneration/invalidation.
@@ -205,7 +216,7 @@ This roadmap distinguishes planned work from implemented work.
 - [ ] Backup/restore drill and rollback plan.
 - [ ] Meta production onboarding readiness review.
 
-**Status:** Latest verified code CI on commit `53898e85b8d44edb5f3344009f7ebade1c54c8e2` passed 199 tests / 840 assertions per database on SQLite and PostgreSQL 16, including full migration rollback/replay. Composer/npm production audits report no advisories. Durable outbound Meta delivery uses a transactional outbox, after-commit dispatch, duplicate-job claiming, pending recovery, stale `sending` reconciliation and explicit `unknown` handling; delivery status is finalized from worker/webhook evidence, without claiming provider-side exactly-once delivery. Route-level lazy loading keeps the main JavaScript chunk at 445.87 kB (142.76 kB gzip); browser-level performance profiling remains pending. Baseline browser security headers, Secure production session cookies, tenant isolation, token/payload encryption, webhook HMAC/size limits, admin audit logging, high-cost mutation throttles and strict runtime preflight are implemented and CI-tested. Penetration/abuse testing, live Neon TLS/credential validation, Hostinger deployment, queue/cron configuration, backups and rollback remain acceptance gates.
+**Status (superseded by the 2026-12-18 consolidated checkpoint below):** Repository-side hardening includes durable Meta webhook/outbound-message processing, tenant isolation, encrypted integration credentials, security headers, rate limits, operational dashboards, strict runtime preflight and on-demand Hostinger packaging guards. Latest code-bearing commit `4ea65a6dc5be82afc8874160c287de0f7fe0e048` passed CI run [#2951](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/50292089961): SQLite 614 passed / 1 skipped (3,784 assertions); PostgreSQL 16 610 passed / 5 skipped (3,751 assertions); migration rollback/replay, frontend production build, route-chunk checks and Composer/npm audits passed. This remains code/CI evidence only. Penetration/abuse testing, live Neon TLS/credential validation, Hostinger runtime/deployment, queue/cron execution, backup/restore and rollback rehearsal remain acceptance gates.
 
 ## Development rules
 
