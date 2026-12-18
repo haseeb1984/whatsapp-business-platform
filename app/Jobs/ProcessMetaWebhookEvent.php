@@ -288,14 +288,14 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         // callbacks are a separate lifecycle and must be visible in the tenant audit.
         $proposalId = data_get($message->metadata, 'professional_service_proposal_id');
         if (is_string($proposalId) && $proposalId !== '') {
-            $proposal = \\App\\Models\\ProfessionalServiceProposal::query()->find($proposalId);
+            $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
             if ($proposal) {
                 $errors = is_array($payload['errors'] ?? null) ? $payload['errors'] : [];
                 $firstError = is_array($errors[0] ?? null) ? $errors[0] : [];
                 AuditEvent::query()->create([
                     'tenant_id' => $message->tenant_id,
                     'event' => 'professional_service_proposal.delivery_status_changed',
-                    'subject_type' => \\App\\Models\\ProfessionalServiceProposal::class,
+                    'subject_type' => \App\Models\ProfessionalServiceProposal::class,
                     'subject_id' => $proposal->id,
                     'metadata' => [
                         'delivery_status' => $status,
