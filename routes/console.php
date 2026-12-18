@@ -666,7 +666,7 @@ Artisan::command('billing:process-subscriptions', function (): int {
                         'tenant_id' => $subscription->tenant_id,
                         'tenant_subscription_id' => $subscription->id,
                         'invoice_number' => 'JWA-'.now()->format('Ym').'-'.Str::upper(Str::random(6)),
-                        'status' => 'unpaid',
+                        'status' => $periodHasEnded ? 'overdue' : 'unpaid',
                         'currency' => strtoupper($subscription->currency),
                         'subtotal' => $amount,
                         'discount_total' => 0,
