@@ -93,8 +93,8 @@ class ProfessionalServiceLeadController extends Controller
                 'assigned_user_id' => $lead->assigned_user_id,
                 'assigned_user' => $lead->assignedUser?->name,
                 'conversation_id' => $lead->conversation_id,
-                'service_window_open' => ($latestInboundByConversation[$lead->conversation_id] ?? null)?->sent_at !== null
-                    && $latestInboundByConversation[$lead->conversation_id]->sent_at->gte(now()->subHours(24)),
+                'service_window_open' => (($latestInboundByConversation[$lead->conversation_id] ?? null)?->sent_at
+                    ?? ($latestInboundByConversation[$lead->conversation_id] ?? null)?->created_at)?->gte(now()->subHours(24)) ?? false,
                 'proposal_count' => $lead->proposals->count(),
                 'latest_proposal_status' => $lead->proposals->first()?->status,
                 'proposals' => $lead->proposals->map(fn ($proposal): array => [
