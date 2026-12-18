@@ -13,7 +13,33 @@ use Illuminate\Support\Facades\Schedule;
 
 
 Artisan::command('platform:preflight {--strict}', function (): int {
+    $databaseConnected = false;
+    $migrationTableExists = false;
+    $migrationsCurrent = false;
+    $pendingMigrationNames = [];
+
+    try {
+        $connection = DB::connection('pgsql');
+        $connection->select('SELECT 1');
+        $databaseConnected = true;
+
+        $migrationTable = (string) config('database.migrations.table', 'migrations');
+        $migrationTableExists = $connection->getSchemaBuilder()->hasTable($migrationTable);
+
+        if ($migrationTableExists) {
+            $appliedMigrations = $connection->table($migrationTable)->pluck('migration')->all();
+            $availableMigrations = array_keys(app('migrator')->getMigrationFiles([database_path('migrations')]));
+            $pendingMigrationNames = array_values(array_diff($availableMigrations, $appliedMigrations));
+            $migrationsCurrent = $pendingMigrationNames === [];
+        }
+    } catch (\\Throwable) {
+        // Keep diagnostics secret-safe; never print connection strings or provider exceptions.
+    }
+
     $checks = [
+        'Live PostgreSQL connection succeeds' => $databaseConnected,
+        'Database migrations table exists' => $migrationTableExists,
+        'All release migrations are applied' => $migrationsCurrent,
         'PHP 8.3 or newer' => PHP_VERSION_ID >= 80300,
         'PDO PostgreSQL extension loaded' => extension_loaded('pdo_pgsql'),
         'cURL extension loaded' => extension_loaded('curl'),
@@ -60,6 +86,14 @@ Artisan::command('platform:preflight {--strict}', function (): int {
         $this->line(($passed ? '<fg=green>PASS</>' : '<fg=yellow>WARN</>').' '.$label);
         if (! $passed) {
             $failed++;
+        }
+    }
+
+    if ($pendingMigrationNames !== []) {
+        $this->newLine();
+        $this->warn(count($pendingMigrationNames).' pending migration(s) detected. No schema changes were applied:');
+        foreach ($pendingMigrationNames as $migration) {
+            $this->line(' - '.$migration);
         }
     }
 
