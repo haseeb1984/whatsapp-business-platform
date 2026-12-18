@@ -114,8 +114,10 @@ class BillingPaymentReviewTest extends TestCase
         ]);
         $payment->update(['amount' => 5000]);
 
-        $this->review($admin, $payment, 'approve')->assertRedirect();
+        $this->review($admin, $payment, 'approve')->assertNotFound();
 
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertSame('unpaid', $invoice->fresh()->status);
         $this->assertDatabaseHas('assisted_onboarding_requests', [
             'id' => $onboardingRequest->id,
             'tenant_id' => $otherTenant->id,
