@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditEvent;
 use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
 use App\Models\OnboardingPackage;
 use App\Models\Tenant;
 use App\Models\SubscriptionPlan;
@@ -58,6 +59,27 @@ class AssistedOnboardingPurchaseController extends Controller
             abort_if($subscription->cancel_at_period_end, 409, 'Cancellation is already scheduled for the end of this billing period.');
             abort_if(! $subscription->ends_at || $subscription->ends_at->isPast(), 409, 'This subscription has no active paid period to cancel at its end.');
 
+            $renewalInvoices = BillingInvoice::query()
+                ->where('tenant_id', $tenantId)
+                ->where('tenant_subscription_id', $subscription->id)
+                ->whereIn('status', ['unpaid', 'overdue'])
+                ->lockForUpdate()
+                ->get()
+                ->filter(fn (BillingInvoice $invoice): bool => collect($invoice->line_items ?? [])
+                    ->contains(fn (array $item): bool => ($item['type'] ?? null) === 'subscription_renewal'));
+            $renewalInvoiceIds = $renewalInvoices->pluck('id')->values();
+
+            abort_if(
+                $renewalInvoiceIds->isNotEmpty()
+                    && BillingPayment::query()->whereIn('billing_invoice_id', $renewalInvoiceIds)->where('status', 'pending')->exists(),
+                409,
+                'A renewal payment proof is awaiting review. Contact Junction Systems before cancelling this subscription.'
+            );
+
+            foreach ($renewalInvoices as $renewalInvoice) {
+                $renewalInvoice->update(['status' => 'voided', 'voided_at' => now()]);
+            }
+
             $subscription->update(['cancel_at_period_end' => true]);
             AuditEvent::query()->create([
                 'tenant_id' => $tenantId,
@@ -67,7 +89,7 @@ class AssistedOnboardingPurchaseController extends Controller
                 'subject_id' => $subscription->id,
                 'ip_address' => $request->ip(),
                 'user_agent' => substr((string) $request->userAgent(), 0, 1000),
-                'metadata' => ['ends_at' => $subscription->ends_at->toIso8601String(), 'billing_cycle' => $subscription->billing_cycle],
+                'metadata' => ['ends_at' => $subscription->ends_at->toIso8601String(), 'billing_cycle' => $subscription->billing_cycle, 'voided_renewal_invoice_ids' => $renewalInvoiceIds->all()],
                 'created_at' => now(),
             ]);
         });
