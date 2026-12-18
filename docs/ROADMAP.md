@@ -777,3 +777,20 @@ This roadmap distinguishes planned work from implemented work.
 - [x] Full CI passed on commit `bfdd09ec9066bd926e5465af43816cd40b10d473`: SQLite 549 passed / 5 skipped; PostgreSQL 553 passed / 1 skipped; migrations, frontend build, route chunks, Composer and npm audits passed. Hostinger package also passed.
 - [x] Re-run full CI and Hostinger package verification for the new customer-deletion workflow before marking this privacy phase verified.
  Automated deletion is not enabled in production. The deletion scheduler and retention scheduler only run after an approved deployment; no production data has been modified.
+
+## Professional Services lead and proposal workflow — 2026-12-18
+
+- [x] Add tenant-scoped professional-service leads and immutable proposal revisions, with encrypted qualification and line-item snapshots.
+- [x] Capture WhatsApp quote requests idempotently and hand them to staff without allowing AI to invent or approve commercial terms.
+- [x] Add a tenant-scoped lead inbox with assignment, lifecycle controls, search, and staff/manager authorization.
+- [x] Add proposal drafting with currency validation, line-item quantities, tax, integer-cent totals, and optional expiry.
+- [x] Require manager approval before a proposal can be queued for customer delivery.
+- [x] Send approved proposals through the existing WhatsApp outbox, preserving the 24-hour service-window and active-connection checks.
+- [x] Distinguish queued from provider-accepted delivery; only mark a proposal sent after Meta accepts the outbound request.
+- [x] Reconcile definite delivery failures back to an approved/retryable state; keep unknown provider outcomes blocked from automatic resend.
+- [x] Process explicit customer accept/decline replies from the same WhatsApp conversation; ambiguous wording or multiple pending revisions never auto-accept.
+- [ ] Verify this phase with consolidated SQLite/PostgreSQL CI, migration rollback/replay, frontend build, and dependency audits.
+- [ ] Add approved WhatsApp-template delivery for proposals after the 24-hour customer service window.
+- [ ] Reconcile Meta delivered/read/failed status webhooks with proposal delivery status and customer-facing audit history.
+
+**Status:** Application implementation and focused feature coverage are present on the draft integration branch. Provider acceptance is distinct from queued delivery; an unknown provider outcome is not automatically resent. Full CI and the remaining template/webhook acceptance gates are still pending. No production deployment or database changes are included.
