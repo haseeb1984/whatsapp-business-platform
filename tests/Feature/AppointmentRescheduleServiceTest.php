@@ -395,12 +395,8 @@ class AppointmentRescheduleServiceTest extends TestCase
         $calendar->shouldNotReceive('updateAppointmentEvent');
         $this->app->instance(GoogleCalendarService::class, $calendar);
 
-        // Simulate a worker that had already loaded the request before deletion.
-        TenantContext::runForTenant($tenant->id, fn () => $request->forceFill([
-            'status' => 'unknown',
-            'last_error' => 'calendar_update_outcome_unknown',
-        ])->save());
-
+        // A queued worker may still hold the request ID after deletion.
+        // The service must re-read persisted state and refuse the cancelled request.
         try {
             TenantContext::runForTenant($tenant->id, fn () => app(AppointmentRescheduleService::class)->reschedule(
                 $appointment->id,
