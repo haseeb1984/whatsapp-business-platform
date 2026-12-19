@@ -567,7 +567,9 @@ class RestaurantReservationTest extends TestCase
             ]);
         });
 
-        $tenant->forceFill(['status' => 'suspended'])->save();
+        \App\Models\TenantSubscription::query()
+            ->where('tenant_id', $tenant->id)
+            ->update(['ends_at' => now()->subMinute()]);
         $messenger = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
         $messenger->shouldNotReceive('sendText');
 
