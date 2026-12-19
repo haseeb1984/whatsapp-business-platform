@@ -295,8 +295,8 @@ class AppointmentCalendarOrchestrationTest extends TestCase
         ])->saveQuietly();
         $previousUpdatedAt = $appointment->fresh()->updated_at;
 
-        $entitlement = \\Mockery::mock(SubscriptionEntitlement::class);
-        $entitlement->shouldReceive('hasPaidAccess')->once()->with(\\Mockery::type(Tenant::class))->andReturn(false);
+        $entitlement = \Mockery::mock(SubscriptionEntitlement::class);
+        $entitlement->shouldReceive('hasPaidAccess')->once()->with(\Mockery::type(Tenant::class))->andReturn(false);
         $this->app->instance(SubscriptionEntitlement::class, $entitlement);
 
         $calendar = new FakeAppointmentGoogleCalendarService();
