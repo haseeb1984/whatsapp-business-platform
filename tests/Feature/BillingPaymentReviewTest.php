@@ -30,8 +30,8 @@ class BillingPaymentReviewTest extends TestCase
     {
         [$admin, , , $payment] = $this->pendingSubscriptionPayment();
         Storage::fake('local');
-        Storage::disk('local')->put('billing-receipts/private-proof.pdf', 'private proof');
-        $payment->update(['receipt_path' => 'billing-receipts/private-proof.pdf']);
+        Storage::disk('local')->put('billing-receipts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf', 'private proof');
+        $payment->update(['receipt_path' => 'billing-receipts/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.pdf']);
 
         $tenantUser = User::query()->create([
             'name' => 'Tenant Member',
@@ -50,14 +50,27 @@ class BillingPaymentReviewTest extends TestCase
     {
         [$admin, , , $payment] = $this->pendingSubscriptionPayment();
         Storage::fake('local');
-        Storage::disk('local')->put('billing-receipts/platform-proof.pdf', 'private proof');
-        $payment->update(['receipt_path' => 'billing-receipts/platform-proof.pdf']);
+        Storage::disk('local')->put('billing-receipts/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.pdf', 'private proof');
+        $payment->update(['receipt_path' => 'billing-receipts/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.pdf']);
 
         $this->actingAs($admin)
             ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
             ->get(route('platform.billing.payments.receipt', $payment))
             ->assertOk()
             ->assertHeader('content-disposition');
+    }
+
+    public function test_platform_admin_cannot_download_receipt_with_traversal_or_non_generated_path(): void
+    {
+        [$admin, , , $payment] = $this->pendingSubscriptionPayment();
+        Storage::fake('local');
+        Storage::disk('local')->put('private/secret.pdf', 'not a receipt');
+        $payment->update(['receipt_path' => 'billing-receipts/../private/secret.pdf']);
+
+        $this->actingAs($admin)
+            ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->get(route('platform.billing.payments.receipt', $payment))
+            ->assertNotFound();
     }
 
     public function test_invoice_marks_its_own_tenant_onboarding_request_paid(): void
