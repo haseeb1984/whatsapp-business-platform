@@ -289,10 +289,10 @@ class ProductTest extends TestCase
     public function test_product_edit_cannot_overwrite_stock_changed_after_the_form_was_loaded(): void
     {
         [$user, $tenant] = $this->workspace('products-stale-stock-edit@example.test');
-        $payload = $this->attributes('Concurrent Stock Product') + [
+        $payload = array_merge($this->attributes('Concurrent Stock Product'), [
             'track_inventory' => true,
             'stock_quantity' => 10,
-        ];
+        ]);
         $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->create($payload));
         $staleProduct = TenantContext::runForTenant($tenant->id, fn () => Product::query()->findOrFail($product->id));
 
