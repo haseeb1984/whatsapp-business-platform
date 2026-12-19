@@ -101,6 +101,7 @@ class AssistedOnboardingFlowTest extends TestCase
 
         $invoice->refresh();
         $this->assertSame('voided', $invoice->status);
+        $this->assertNotNull($invoice->voided_at);
         $this->assertSame([], $invoice->line_items);
         $this->assertSame(0.0, (float) $invoice->total);
     }
