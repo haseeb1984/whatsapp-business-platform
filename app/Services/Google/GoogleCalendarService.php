@@ -168,8 +168,7 @@ class GoogleCalendarService
     {
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $eventId = substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32);
         $existing = $this->getEvent($connection, $token, $calendarId, $eventId);
 
@@ -184,8 +183,7 @@ class GoogleCalendarService
     public function assertAppointmentCalendarAvailable(Appointment $appointment): void
     {
         $connection = $this->connectedConnection();
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $busy = $this->freeBusy(
             [$calendarId],
             $appointment->reserved_starts_at->utc()->toIso8601String(),
@@ -219,8 +217,7 @@ class GoogleCalendarService
     {
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $eventId = substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32);
 
         $payload = [
@@ -262,8 +259,7 @@ class GoogleCalendarService
 
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $eventId = $appointment->external_event_id;
         $payload = [
             'summary' => $appointment->service_name,
@@ -320,8 +316,7 @@ class GoogleCalendarService
 
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
 
         try {
             $this->apiRequest($connection, $token, 'delete', '/calendars/'.rawurlencode($calendarId).'/events/'.rawurlencode($appointment->external_event_id));
@@ -343,6 +338,27 @@ class GoogleCalendarService
 
             throw $exception;
         }
+    }
+
+    private function calendarIdForAppointment(Appointment $appointment, GoogleCalendarConnection $connection): string
+    {
+        $storedCalendarId = $appointment->external_calendar_id;
+        if (is_string($storedCalendarId) && trim($storedCalendarId) !== '') {
+            return $storedCalendarId;
+        }
+
+        // Freeze the selected calendar before the first provider operation. Retries,
+        // reschedules and cancellation must keep targeting the same external event
+        // even if an administrator later changes staff/default calendar mappings.
+        $staff = Staff::query()->findOrFail($appointment->staff_id);
+        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        if (! is_string($calendarId) || trim($calendarId) === '') {
+            throw new RuntimeException('Choose a default or staff Google Calendar before booking appointments.');
+        }
+
+        $appointment->forceFill(['external_calendar_id' => $calendarId])->save();
+
+        return $calendarId;
     }
 
     private function connectedConnection(): GoogleCalendarConnection
