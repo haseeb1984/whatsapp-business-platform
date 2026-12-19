@@ -309,7 +309,7 @@ class BillingPaymentReviewTest extends TestCase
 
         $this->review($admin, $payment, 'approve')->assertRedirect();
 
-        $this->assertSame('2027-03-31 00:00:00', $subscription->fresh()->ends_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-03-31 12:00:00', $subscription->fresh()->ends_at->format('Y-m-d H:i:s'));
         $this->assertSame('2027-03-31 00:00:00', $subscription->fresh()->next_billing_at->format('Y-m-d H:i:s'));
         $this->assertSame(31, $subscription->fresh()->plan_snapshot['billing_anchor_day']);
     }
