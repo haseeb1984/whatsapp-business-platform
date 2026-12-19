@@ -53,6 +53,24 @@ class NeonEndpointConfigurationTest extends TestCase
         $this->assertSame('pgsql', $connection->getDriverName());
     }
 
+    public function test_neon_endpoint_rejects_dsn_parameter_injection(): void
+    {
+        $config = [
+            'host' => 'ep-test.us-east-2.aws.neon.tech',
+            'port' => 5432,
+            'database' => 'neondb',
+            'charset' => 'utf8',
+            'sslmode' => 'require',
+            'neon_endpoint' => "ep-test;sslmode=disable",
+        ];
+
+        $method = new ReflectionMethod(NeonPostgresConnector::class, 'getDsn');
+        $dsn = $method->invoke(new NeonPostgresConnector(), $config);
+
+        $this->assertStringNotContainsString('endpoint=', $dsn);
+        $this->assertStringNotContainsString('sslmode=disable', $dsn);
+    }
+
     public function test_postgres_dsn_omits_neon_endpoint_option_when_not_configured(): void
     {
         $config = [
