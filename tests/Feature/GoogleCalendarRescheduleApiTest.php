@@ -107,6 +107,8 @@ class GoogleCalendarRescheduleApiTest extends TestCase
                 'default_calendar_id' => 'primary',
             ]);
 
+            $startsAt = now()->addDay();
+            $endsAt = $startsAt->copy()->addMinutes(30);
             $appointment = Appointment::query()->create([
                 'id' => 'appointment-reschedule-api-test',
                 'customer_id' => $customer->id,
@@ -116,10 +118,10 @@ class GoogleCalendarRescheduleApiTest extends TestCase
                 'price_amount' => '100.00',
                 'currency' => 'PKR',
                 'duration_minutes' => 30,
-                'starts_at' => now()->addDay(),
-                'ends_at' => now()->addDay()->addMinutes(30),
-                'reserved_starts_at' => now()->addDay(),
-                'reserved_ends_at' => now()->addDay()->addMinutes(30),
+                'starts_at' => $startsAt,
+                'ends_at' => $endsAt,
+                'reserved_starts_at' => $startsAt,
+                'reserved_ends_at' => $endsAt,
                 'status' => 'confirmed',
                 'source' => 'whatsapp',
                 'idempotency_key' => 'reschedule-api-test',
