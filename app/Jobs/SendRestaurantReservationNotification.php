@@ -4,6 +4,8 @@ namespace App\Jobs;
 
 use App\Enums\MessageActor;
 use App\Models\Conversation;
+use App\Models\Customer;
+use App\Models\RestaurantReservation;
 use App\Models\Message;
 use App\Models\RestaurantReservationNotification;
 use App\Services\Billing\SubscriptionEntitlement;
@@ -57,14 +59,51 @@ class SendRestaurantReservationNotification implements ShouldQueue
             }
 
             $notification = DB::transaction(function (): ?RestaurantReservationNotification {
+                // Match deletion's customer-first lock order. Read snapshots without
+                // locks, then serialize on the customer before claiming the notification.
+                $snapshot = RestaurantReservationNotification::query()->find($this->notificationId);
+                if (! $snapshot || $snapshot->status !== 'pending') {
+                    return null;
+                }
+
+                $reservationSnapshot = RestaurantReservation::query()->find($snapshot->restaurant_reservation_id);
+                $customer = $reservationSnapshot
+                    ? Customer::query()
+                        ->where('tenant_id', $this->tenantId)
+                        ->whereKey($reservationSnapshot->customer_id)
+                        ->lockForUpdate()
+                        ->first()
+                    : null;
+
                 $record = RestaurantReservationNotification::query()->lockForUpdate()->find($this->notificationId);
                 if (! $record || $record->status !== 'pending') {
                     return null;
                 }
 
+                if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                    $record->forceFill([
+                        'status' => 'not_applicable',
+                        'message_id' => null,
+                        'failure_reason' => 'customer_deleted',
+                    ])->save();
+
+                    return null;
+                }
+
+                $reservation = RestaurantReservation::query()->lockForUpdate()->find($record->restaurant_reservation_id);
+                if (! $reservation || $reservation->customer_id !== $customer->id) {
+                    $record->forceFill([
+                        'status' => 'not_applicable',
+                        'message_id' => null,
+                        'failure_reason' => 'customer_unavailable',
+                    ])->save();
+
+                    return null;
+                }
+
                 $record->forceFill(['status' => 'processing'])->save();
 
-                return $record->load(['reservation.customer', 'reservation.restaurantTable']);
+                return $record->load(['reservation.restaurantTable']);
             });
 
             if (! $notification) {
