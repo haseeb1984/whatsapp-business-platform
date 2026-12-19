@@ -71,6 +71,12 @@ class AssistedOnboardingAdminController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if ($validated['status'] === 'cancelled' && $lockedRequest->payment_status === 'paid') {
+                throw ValidationException::withMessages([
+                    'status' => 'This onboarding request has already been paid. Resolve the payment and any refund separately before changing its status.',
+                ]);
+            }
+
             $previousStatus = $lockedRequest->status;
             $previousPaymentStatus = $lockedRequest->payment_status;
             $previousScheduledAt = $lockedRequest->scheduled_at?->toISOString();
