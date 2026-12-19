@@ -603,7 +603,7 @@ class OrderManagementTest extends TestCase
     {
         [, $tenant] = $this->workspace('orders-outbox-deleted-customer@example.test');
         [$customer, $notification] = TenantContext::runForTenant($tenant->id, function (): array {
-            $customer = \\App\\Models\\Customer::query()->create([
+            $customer = \App\Models\Customer::query()->create([
                 'whatsapp_wa_id' => '923001112277',
                 'display_name' => 'Customer Pending Deletion',
             ]);
@@ -625,10 +625,10 @@ class OrderManagementTest extends TestCase
             return [$customer, $notification];
         });
 
-        $notifier = \\Mockery::mock(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class);
+        $notifier = \Mockery::mock(\App\Services\Commerce\OrderCustomerStatusNotificationService::class);
         $notifier->shouldNotReceive('notify');
         $notifier->shouldNotReceive('notifyDeliveryFeeConfirmed');
-        app()->instance(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class, $notifier);
+        app()->instance(\App\Services\Commerce\OrderCustomerStatusNotificationService::class, $notifier);
 
         SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
 
