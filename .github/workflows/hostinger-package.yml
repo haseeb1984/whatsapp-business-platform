@@ -124,6 +124,7 @@ jobs:
           grep -Fq 'Require all denied' hostinger-package/.htaccess
           grep -Fq 'DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech' hostinger-package/.env
           grep -Fq 'DB_USERNAME=YOUR_NEON_APPLICATION_ROLE' hostinger-package/.env
+          grep -Fq 'DB_ENDPOINT=ep-silent-fire-bda4y7ca' hostinger-package/.env
           ! grep -q '^PGOPTIONS=' hostinger-package/.env
           grep -q 'libpq 14+' hostinger-package/DEPLOYMENT-README.txt
           grep -q 'do not change it to public_html/public' hostinger-package/DEPLOYMENT-README.txt
