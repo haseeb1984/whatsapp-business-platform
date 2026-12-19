@@ -4,11 +4,23 @@ namespace App\Services\Booking;
 
 use App\Models\Appointment;
 use App\Models\AppointmentReminder;
+use App\Models\Customer;
 
 class AppointmentReminderService
 {
     public function scheduleFor(Appointment $appointment): void
     {
+        // A late Calendar reconciliation must not recreate WhatsApp reminders
+        // after the customer has been anonymized by a deletion request.
+        $whatsappId = Customer::query()
+            ->where('tenant_id', $appointment->tenant_id)
+            ->whereKey($appointment->customer_id)
+            ->value('whatsapp_wa_id');
+
+        if (! is_string($whatsappId) || str_starts_with($whatsappId, 'deleted-')) {
+            return;
+        }
+
         foreach (['24_hours' => 24, '2_hours' => 2] as $type => $hoursBefore) {
             $scheduledAt = $appointment->starts_at->subHours($hoursBefore);
             if ($scheduledAt->lessThanOrEqualTo(now())) {
