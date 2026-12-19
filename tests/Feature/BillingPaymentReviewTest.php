@@ -274,6 +274,27 @@ class BillingPaymentReviewTest extends TestCase
         $this->assertSame('paid', $invoice->status);
     }
 
+    public function test_yearly_renewal_preserves_february_29_anniversary_in_non_leap_year(): void
+    {
+        $this->travelTo(now()->setDate(2028, 2, 28)->setTime(12, 0));
+        $periodEnd = now()->copy()->addDay()->startOfDay();
+        [$admin, $subscription, , $payment] = $this->pendingSubscriptionPayment(
+            status: 'active',
+            startsAt: now()->copy()->subYears(1),
+            endsAt: $periodEnd,
+            snapshot: ['name' => 'Growth', 'billing_anchor_day' => 29, 'billing_anchor_month' => 2],
+            renewal: true,
+            billingCycle: 'yearly',
+        );
+
+        $this->review($admin, $payment, 'approve')->assertRedirect();
+
+        $this->assertSame('2029-02-28 00:00:00', $subscription->fresh()->ends_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2029-02-28 00:00:00', $subscription->fresh()->next_billing_at->format('Y-m-d H:i:s'));
+        $this->assertSame(29, $subscription->fresh()->plan_snapshot['billing_anchor_day']);
+        $this->assertSame(2, $subscription->fresh()->plan_snapshot['billing_anchor_month']);
+    }
+
     public function test_delayed_monthly_renewal_preserves_a_31st_billing_anniversary_after_february(): void
     {
         $this->travelTo(now()->setDate(2027, 2, 28)->setTime(12, 0));
@@ -331,6 +352,7 @@ class BillingPaymentReviewTest extends TestCase
         ?\Illuminate\Support\Carbon $endsAt = null,
         array $snapshot = ['name' => 'Growth'],
         bool $renewal = false,
+        string $billingCycle = 'monthly',
     ): array {
         $admin = User::query()->create([
             'name' => 'Billing Platform Admin',
@@ -367,7 +389,7 @@ class BillingPaymentReviewTest extends TestCase
         $subscription = TenantSubscription::query()->create([
             'tenant_id' => $tenant->id,
             'subscription_plan_id' => $plan->id,
-            'billing_cycle' => 'monthly',
+            'billing_cycle' => $billingCycle,
             'status' => $status,
             'currency' => 'PKR',
             'unit_price' => 2500,
@@ -390,7 +412,7 @@ class BillingPaymentReviewTest extends TestCase
                 'type' => $renewal ? 'subscription_renewal' : 'subscription',
                 'subscription_id' => $subscription->id,
                 'description' => 'Growth subscription',
-                'billing_cycle' => 'monthly',
+                'billing_cycle' => $billingCycle,
                 'period_start' => $endsAt?->toIso8601String(),
                 'quantity' => 1,
                 'unit_price' => 2500,
