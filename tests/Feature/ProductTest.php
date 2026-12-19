@@ -323,6 +323,7 @@ class ProductTest extends TestCase
         [$user, $tenant] = $this->workspace('products-stale-variant-stock-edit@example.test');
         $payload = $this->attributes('Concurrent Variant Product') + [
             'variants' => [[
+                'id' => '11111111-1111-4111-8111-111111111111',
                 'name' => 'Small',
                 'price_amount' => '100.00',
                 'active' => true,
