@@ -39,7 +39,7 @@ class BillingPaymentReviewTest extends TestCase
             'password' => 'StrongPassword123',
         ]);
         $tenantUser->forceFill(['email_verified_at' => now()])->save();
-        $tenantUser->forceFill(['email_verified_at' => now()])->save();
+        $payment->tenant->users()->attach($tenantUser->id, ['role' => 'business_admin', 'status' => 'active']);
 
         $this->actingAs($tenantUser)
             ->get(route('platform.billing.payments.receipt', $payment))
