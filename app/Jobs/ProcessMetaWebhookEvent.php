@@ -6,6 +6,7 @@ use App\Models\AuditEvent;
 use App\Models\ProfessionalServiceProposal;
 use App\Models\Conversation;
 use App\Models\Customer;
+use App\Models\CustomerDeletionRequest;
 use App\Models\Message;
 use App\Models\RestaurantReservationNotification;
 use App\Models\WebhookEvent;
@@ -236,6 +237,29 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
         $customer = Customer::query()->where('whatsapp_wa_id', $waId)->lockForUpdate()->first();
         if (! $customer) {
+            // A completed deletion leaves a keyed, non-reversible sender tombstone.
+            // Check after the customer lookup/lock so a worker waiting behind the
+            // deletion transaction observes its committed tombstone before creating
+            // a replacement customer for a late Meta retry.
+            $identifierHash = hash_hmac('sha256', $waId, (string) config('app.key'));
+            $wasDeleted = CustomerDeletionRequest::query()
+                ->where('customer_identifier_hash', $identifierHash)
+                ->where('status', 'completed')
+                ->exists();
+
+            if ($wasDeleted) {
+                $event = WebhookEvent::query()->find($this->eventId);
+                if ($event) {
+                    $redactedPayload = ['redacted' => true];
+                    if (is_string($providerMessageId) && $providerMessageId !== '') {
+                        $redactedPayload['id'] = $providerMessageId;
+                    }
+                    $event->forceFill(['payload' => $redactedPayload])->save();
+                }
+
+                return null;
+            }
+
             // The unique tenant/sender index is the concurrency arbiter when two
             // first messages arrive before either transaction can see a customer.
             // firstOrCreate recovers from that unique-key race and returns the winner.
