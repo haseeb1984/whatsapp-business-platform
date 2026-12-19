@@ -245,6 +245,36 @@ class TenantInvitationTest extends TestCase
         $this->assertSame(2, DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('status', 'active')->count());
     }
 
+    public function test_invitation_cannot_be_accepted_after_workspace_becomes_inactive(): void
+    {
+        [$admin, $tenant] = $this->workspace('inactive-invite-owner@example.test');
+        $member = User::query()->create([
+            'name' => 'Invited Member',
+            'email' => 'inactive-member@example.test',
+            'password' => 'StrongPassword123',
+        ]);
+        $member->forceFill(['email_verified_at' => now()])->save();
+        $token = 'inactive-workspace-invitation-token';
+
+        $invitation = TenantInvitation::query()->create([
+            'tenant_id' => $tenant->id,
+            'invited_by' => $admin->id,
+            'email' => $member->email,
+            'role' => 'manager',
+            'token_hash' => hash('sha256', $token),
+            'expires_at' => now()->addDay(),
+        ]);
+        $tenant->forceFill(['status' => 'suspended'])->save();
+
+        $this->actingAs($member)->post('/invitations/'.$token.'/accept')->assertForbidden();
+
+        $this->assertNull($invitation->fresh()->accepted_at);
+        $this->assertDatabaseMissing('tenant_user', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $member->id,
+        ]);
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create([
