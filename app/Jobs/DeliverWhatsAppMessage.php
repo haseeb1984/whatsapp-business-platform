@@ -66,10 +66,25 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
                 $reminder = null;
                 $appointment = null;
+                $customer = null;
                 if ($messageSnapshot->reminder_id !== null) {
                     $reminderSnapshot = AppointmentReminder::query()->find($messageSnapshot->reminder_id);
-                    $appointment = $reminderSnapshot
-                        ? Appointment::query()->lockForUpdate()->find($reminderSnapshot->appointment_id)
+                    $appointmentSnapshot = $reminderSnapshot
+                        ? Appointment::query()->find($reminderSnapshot->appointment_id)
+                        : null;
+
+                    // Customer deletion locks the customer first. Use the same
+                    // order before appointment/reminder locks so a queued outbox
+                    // cannot deliver a reminder after anonymization.
+                    $customer = $appointmentSnapshot
+                        ? Customer::query()
+                            ->where('tenant_id', $this->tenantId)
+                            ->whereKey($appointmentSnapshot->customer_id)
+                            ->lockForUpdate()
+                            ->first()
+                        : null;
+                    $appointment = $appointmentSnapshot
+                        ? Appointment::query()->lockForUpdate()->find($appointmentSnapshot->id)
                         : null;
                     $reminder = AppointmentReminder::query()->lockForUpdate()->find($messageSnapshot->reminder_id);
                 }
@@ -90,7 +105,8 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 }
 
                 if ($message->reminder_id !== null
-                    && (! $appointment || ! $reminder || $appointment->status !== 'confirmed' || $reminder->status !== 'processing')) {
+                    && (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')
+                        || ! $appointment || ! $reminder || $appointment->status !== 'confirmed' || $reminder->status !== 'processing')) {
                     $this->failBeforeSend($message, 'reminder_no_longer_eligible');
                     if ($reminder && $reminder->status === 'processing') {
                         $reminder->forceFill(['status' => 'cancelled', 'last_error' => 'reminder_no_longer_eligible'])->save();
@@ -128,8 +144,8 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     return null;
                 }
 
-                $customer = $conversation->customer()->first();
-                if (! $customer) {
+                $customer ??= $conversation->customer()->first();
+                if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
                     $this->failBeforeSend($message, 'customer_unavailable');
                     if ($reminder) {
                         $reminder->forceFill(['status' => 'failed', 'last_error' => 'customer_unavailable'])->save();
