@@ -74,13 +74,33 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         }
 
         try {
-            DB::transaction(function (): void {
-                $event = WebhookEvent::query()->lockForUpdate()->find($this->eventId);
-                if (! $event || $event->status !== 'processing' || ! $event->tenant_id) {
-                    return;
+            // Customer deletion locks the customer before the matching webhook
+            // event. For inbound messages, take that same customer lock before
+            // locking the event row; otherwise deletion and webhook processing
+            // can deadlock (event -> customer versus customer -> event).
+            $eventSnapshot = WebhookEvent::query()->find($this->eventId);
+            if (! $eventSnapshot || ! $eventSnapshot->tenant_id) {
+                return;
+            }
+
+            TenantContext::runForTenant($eventSnapshot->tenant_id, function () use ($eventSnapshot): void {
+                if ($eventSnapshot->event_type === 'message.received') {
+                    $senderWaId = $eventSnapshot->payload['from'] ?? null;
+                    if (is_string($senderWaId) && ctype_digit($senderWaId)) {
+                        Customer::query()
+                            ->where('whatsapp_wa_id', $senderWaId)
+                            ->lockForUpdate()
+                            ->first();
+                    }
                 }
 
-                TenantContext::runForTenant($event->tenant_id, function () use ($event): void {
+                DB::transaction(function () use ($eventSnapshot): void {
+                    $event = WebhookEvent::query()->lockForUpdate()->find($this->eventId);
+                    if (! $event || $event->status !== 'processing'
+                        || $event->tenant_id !== $eventSnapshot->tenant_id) {
+                        return;
+                    }
+
                     if ($event->event_type === 'message.received') {
                         $replyContext = $this->processInboundMessage($event->payload, $event->received_at);
                         if ($replyContext) {
@@ -95,13 +115,13 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                     } elseif ($event->event_type === 'account_update') {
                         $this->processAccountUpdate($event->payload, $event->waba_id);
                     }
-                });
 
-                $event->forceFill([
-                    'status' => 'processed',
-                    'processed_at' => now(),
-                    'error_summary' => null,
-                ])->save();
+                    $event->forceFill([
+                        'status' => 'processed',
+                        'processed_at' => now(),
+                        'error_summary' => null,
+                    ])->save();
+                });
             });
         } catch (Throwable $exception) {
             DB::transaction(function (): void {
