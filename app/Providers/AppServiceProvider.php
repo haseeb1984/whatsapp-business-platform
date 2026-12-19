@@ -4,6 +4,9 @@ namespace App\Providers;
 
 use App\Contracts\AiProviderInterface;
 use App\Services\AI\GroqProvider;
+use App\Database\Connectors\NeonPostgresConnector;
+use Illuminate\Database\PostgresConnection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
