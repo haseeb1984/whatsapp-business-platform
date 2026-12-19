@@ -105,6 +105,34 @@ class BusinessDataRetentionTest extends TestCase
         });
     }
 
+    public function test_unmatched_webhook_payloads_are_purged_after_the_platform_retention_window(): void
+    {
+        $old = WebhookEvent::query()->create([
+            'tenant_id' => null,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => 'unmatched-old-event',
+            'event_type' => 'message.received',
+            'payload' => ['from' => '923001234567', 'message' => 'unmatched private payload'],
+            'status' => 'unmatched',
+            'received_at' => now()->subDays(91),
+        ]);
+        $recent = WebhookEvent::query()->create([
+            'tenant_id' => null,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => 'unmatched-recent-event',
+            'event_type' => 'message.received',
+            'payload' => ['from' => '923001234568', 'message' => 'recent unmatched payload'],
+            'status' => 'unmatched',
+            'received_at' => now()->subDays(89),
+        ]);
+
+        Artisan::call('data-retention:apply');
+
+        $this->assertNull($old->fresh()->payload);
+        $this->assertSame('recent unmatched payload', $recent->fresh()->payload['message']);
+        $this->assertDatabaseHas('webhook_events', ['id' => $old->id, 'status' => 'unmatched']);
+    }
+
     public function test_webhook_retention_preserves_payloads_for_customers_with_active_legal_holds(): void
     {
         $tenant = Tenant::query()->create([
