@@ -90,6 +90,20 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     $reminder = AppointmentReminder::query()->lockForUpdate()->find($messageSnapshot->reminder_id);
                 }
 
+                if ($messageSnapshot->reminder_id === null) {
+                    // All outbound messages must serialize with customer deletion,
+                    // not only appointment reminders. Deletion locks customer before
+                    // redacting messages/conversations; use the same order here.
+                    $conversationSnapshot = Conversation::query()->find($messageSnapshot->conversation_id);
+                    $customer = $conversationSnapshot
+                        ? Customer::query()
+                            ->where('tenant_id', $this->tenantId)
+                            ->whereKey($conversationSnapshot->customer_id)
+                            ->lockForUpdate()
+                            ->first()
+                        : null;
+                }
+
                 $message = Message::query()->lockForUpdate()->find($this->messageId);
                 if (! $message || $message->delivery_status !== 'pending') {
                     return null;
@@ -145,8 +159,8 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     return null;
                 }
 
-                $customer ??= $conversation->customer()->first();
-                if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                if (! $customer || $customer->id !== $conversation->customer_id
+                    || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
                     $this->failBeforeSend($message, 'customer_unavailable');
                     if ($reminder) {
                         $reminder->forceFill(['status' => 'failed', 'last_error' => 'customer_unavailable'])->save();
