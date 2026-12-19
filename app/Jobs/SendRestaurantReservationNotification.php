@@ -112,7 +112,7 @@ class SendRestaurantReservationNotification implements ShouldQueue
 
             $reservation = $notification->reservation;
             if (! $reservation || ! in_array($reservation->status, ['confirmed', 'cancelled'], true)) {
-                $this->persistProcessingOutcome($reservation->id, ['status' => 'not_applicable', 'failure_reason' => 'reservation_state_changed']);
+                $this->persistProcessingOutcome($notification->restaurant_reservation_id, ['status' => 'not_applicable', 'failure_reason' => 'reservation_state_changed']);
                 return;
             }
 
@@ -123,12 +123,12 @@ class SendRestaurantReservationNotification implements ShouldQueue
                 ->first();
 
             if (! $conversation) {
-                $this->persistProcessingOutcome($reservation->id, ['status' => 'needs_staff_action', 'failure_reason' => 'no_open_conversation']);
+                $this->persistProcessingOutcome($notification->restaurant_reservation_id, ['status' => 'needs_staff_action', 'failure_reason' => 'no_open_conversation']);
                 return;
             }
 
             if ($conversation->automation_state !== 'AUTO_ACTIVE') {
-                $this->persistProcessingOutcome($reservation->id, ['status' => 'needs_staff_action', 'failure_reason' => 'conversation_handed_over']);
+                $this->persistProcessingOutcome($notification->restaurant_reservation_id, ['status' => 'needs_staff_action', 'failure_reason' => 'conversation_handed_over']);
                 return;
             }
 
@@ -143,7 +143,7 @@ class SendRestaurantReservationNotification implements ShouldQueue
             $lastInboundAt = $lastInbound?->sent_at ?? $lastInbound?->created_at;
 
             if (! $lastInboundAt || $lastInboundAt->lt(CarbonImmutable::now()->subHours(24))) {
-                $this->persistProcessingOutcome($reservation->id, ['status' => 'template_required', 'failure_reason' => 'customer_service_window_closed']);
+                $this->persistProcessingOutcome($notification->restaurant_reservation_id, ['status' => 'template_required', 'failure_reason' => 'customer_service_window_closed']);
                 return;
             }
 
@@ -156,16 +156,16 @@ class SendRestaurantReservationNotification implements ShouldQueue
 
             try {
                 $message = $messenger->sendText($conversation, $body, MessageActor::Automation);
-                $this->persistProcessingOutcome($reservation->id, ['status' => 'queued', 'message_id' => $message->id, 'failure_reason' => null]);
+                $this->persistProcessingOutcome($notification->restaurant_reservation_id, ['status' => 'queued', 'message_id' => $message->id, 'failure_reason' => null]);
             } catch (ValidationException $exception) {
                 $reason = str_contains(strtolower($exception->getMessage()), '24-hour') ? 'customer_service_window_closed' : 'whatsapp_send_not_available';
-                $this->persistProcessingOutcome($reservation->id, [
+                $this->persistProcessingOutcome($notification->restaurant_reservation_id, [
                     'status' => $reason === 'customer_service_window_closed' ? 'template_required' : 'needs_staff_action',
                     'failure_reason' => $reason,
                 ]);
             } catch (Throwable $exception) {
                 report($exception);
-                $this->persistProcessingOutcome($reservation->id, ['status' => 'needs_staff_action', 'failure_reason' => 'whatsapp_delivery_enqueue_failed']);
+                $this->persistProcessingOutcome($notification->restaurant_reservation_id, ['status' => 'needs_staff_action', 'failure_reason' => 'whatsapp_delivery_enqueue_failed']);
             }
         });
     }
@@ -184,6 +184,16 @@ class SendRestaurantReservationNotification implements ShouldQueue
                 : null;
             $record = RestaurantReservationNotification::query()->lockForUpdate()->find($this->notificationId);
             if (! $record || $record->status !== 'processing') {
+                return;
+            }
+
+            if (! $reservation) {
+                $record->forceFill([
+                    'status' => 'not_applicable',
+                    'message_id' => null,
+                    'failure_reason' => 'customer_unavailable',
+                ])->save();
+
                 return;
             }
 
