@@ -891,7 +891,7 @@ class BusinessDataRetentionTest extends TestCase
             $this->assertStringNotContainsString('csv.audit.secret', $export);
             $this->assertStringNotContainsString('other workspace', $export);
             $this->assertStringNotContainsString('other.workspace.secret.message', $export);
-            $this->assertStringNotContainsString('923001234511', $export);
+            $this->assertStringNotContainsString('923001234512', $export);
         }
         $this->assertStringContainsString('audit_event', $csv);
         $this->assertStringContainsString('audit_events', $json);
