@@ -35,6 +35,28 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
+        // The legacy pgsql connection uses the Neon connector only when an
+        // endpoint fallback is explicitly configured. Otherwise Laravel's
+        // native PostgreSQL factory remains in use.
+        DB::extend('pgsql', function (array $config, string $name) {
+            if (! isset($config['driver'])) {
+                $config['driver'] = 'pgsql';
+            }
+
+            if ($config['driver'] !== 'pgsql' || empty($config['neon_endpoint'])) {
+                return $this->app['db.factory']->make($config, $name);
+            }
+
+            $connector = new NeonPostgresConnector();
+
+            return new NeonPostgresConnection(
+                $connector->connect($config),
+                $config['database'],
+                $config['prefix'] ?? '',
+                $config,
+            );
+        });
+
         RateLimiter::for('tenant-admin-write', function (Request $request): Limit {
             $identity = $request->user()?->getAuthIdentifier() ?? $request->ip();
             $tenantId = $request->session()->get('current_tenant_id', 'no-tenant');
