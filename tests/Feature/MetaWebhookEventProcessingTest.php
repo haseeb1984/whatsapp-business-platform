@@ -387,6 +387,54 @@ class MetaWebhookEventProcessingTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_duplicate_late_inbound_webhook_is_redacted_before_duplicate_message_short_circuit(): void
+    {
+        Queue::fake();
+        $tenant = $this->tenant('processor-deleted-duplicate-tombstone');
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $deletedCustomer = Customer::query()->create(['whatsapp_wa_id' => '923001112233']);
+            CustomerDeletionRequest::query()->create([
+                'customer_id' => $deletedCustomer->id,
+                'reason' => 'Customer requested deletion',
+                'status' => 'completed',
+                'requested_at' => now()->subDays(30),
+                'scheduled_for' => now()->subDay(),
+                'completed_at' => now(),
+                'customer_identifier_hash' => hash_hmac('sha256', '923001112233', (string) config('app.key')),
+            ]);
+            $deletedCustomer->forceFill(['whatsapp_wa_id' => 'deleted-'.$deletedCustomer->id])->save();
+
+            // A manually recreated sender and an old matching provider message
+            // must not cause the newly received duplicate event to retain PII.
+            $recreatedCustomer = Customer::query()->create(['whatsapp_wa_id' => '923001112233']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $recreatedCustomer->id,
+                'status' => 'closed',
+                'automation_state' => 'WAITING_FOR_STAFF',
+            ]);
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'provider_message_id' => 'wamid.duplicate-after-deletion',
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => null,
+                'metadata' => null,
+                'delivery_status' => 'received',
+            ]);
+        });
+
+        $event = $this->inboundEvent($tenant->id, 'wamid.duplicate-after-deletion');
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $this->assertSame([
+            'redacted' => true,
+            'id' => 'wamid.duplicate-after-deletion',
+        ], $event->fresh()->payload);
+        $this->assertDatabaseHas('webhook_events', ['id' => $event->id, 'status' => 'processed']);
+        Queue::assertNothingPushed();
+    }
+
     public function test_late_status_webhook_redacts_deleted_customer_recipient(): void
     {
         $tenant = $this->tenant('processor-deleted-status-tombstone');
