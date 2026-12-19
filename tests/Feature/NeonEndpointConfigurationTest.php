@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Database\Connectors\NeonPostgresConnector;
+use App\Database\Connections\NeonPostgresConnection;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -23,6 +24,13 @@ class NeonEndpointConfigurationTest extends TestCase
         $dsn = $method->invoke(new NeonPostgresConnector(), $config);
 
         $this->assertStringContainsString("options='endpoint=ep-test'", $dsn);
+    }
+
+    public function test_neon_connection_exposes_the_postgres_driver_dialect(): void
+    {
+        $connection = new NeonPostgresConnection(null, 'neondb', '', ['driver' => 'neon']);
+
+        $this->assertSame('pgsql', $connection->getDriverName());
     }
 
     public function test_postgres_dsn_omits_neon_endpoint_option_when_not_configured(): void
