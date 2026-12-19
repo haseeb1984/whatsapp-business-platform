@@ -791,7 +791,7 @@ class BusinessDataRetentionTest extends TestCase
             'delivery_status' => 'failed',
             'body' => null,
             'metadata' => null,
-        ], 'Deletion must cancel a provider request that has not passed its final customer-lock guard.');
+        ]);
         $this->assertDatabaseHas('commerce_order_sessions', ['id' => $commerceSession->id, 'state' => 'expired', 'shipping_address' => null, 'last_reply' => null, 'product_id' => null, 'quantity' => null]);
         $this->assertDatabaseMissing('commerce_order_session_items', ['id' => $commerceSessionItem->id]);
         $this->assertDatabaseHas('restaurant_reservation_sessions', ['id' => $reservationSession->id, 'state' => 'expired', 'reservation_id' => null, 'party_size' => null, 'local_date' => null, 'local_time' => null]);
