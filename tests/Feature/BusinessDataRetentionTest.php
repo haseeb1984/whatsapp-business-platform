@@ -909,28 +909,28 @@ class BusinessDataRetentionTest extends TestCase
                 'calendar_sync_status' => 'synced', 'external_event_id' => 'google-export-event',
             ]);
 
-            $order = \\App\\Models\\Order::query()->create([
+            $order = \App\Models\Order::query()->create([
                 'customer_id' => $customer->id, 'order_number' => 'EXPORT-ORDER-001',
                 'status' => 'confirmed', 'subtotal_amount' => 100, 'shipping_amount' => 0,
                 'total_amount' => 100, 'currency' => 'PKR', 'customer_name' => 'Export Customer',
                 'customer_phone' => '923001234599',
             ]);
-            \\App\\Models\\OrderItem::query()->create([
+            \App\Models\OrderItem::query()->create([
                 'order_id' => $order->id, 'product_name' => 'Export item', 'quantity' => 1,
                 'unit_price' => 100, 'line_total' => 100, 'modifiers_snapshot' => [['name' => 'No sugar']],
                 'variant_snapshot' => ['size' => 'Regular'], 'kitchen_status' => 'ready',
             ]);
-            \\App\\Models\\OrderStatusNotification::query()->create([
+            \App\Models\OrderStatusNotification::query()->create([
                 'order_id' => $order->id, 'event' => 'confirmed', 'status' => 'queued',
             ]);
-            \\App\\Models\\RestaurantReservation::query()->create([
+            \App\Models\RestaurantReservation::query()->create([
                 'customer_id' => $customer->id, 'party_size' => 2,
                 'starts_at' => $start, 'ends_at' => $end, 'status' => 'confirmed',
                 'source' => 'dashboard', 'idempotency_key' => 'export-history-reservation',
                 'customer_note' => 'Quiet table',
             ]);
-            $reservation = \\App\\Models\\RestaurantReservation::query()->where('idempotency_key', 'export-history-reservation')->firstOrFail();
-            \\App\\Models\\RestaurantReservationNotification::query()->create([
+            $reservation = \App\Models\RestaurantReservation::query()->where('idempotency_key', 'export-history-reservation')->firstOrFail();
+            \App\Models\RestaurantReservationNotification::query()->create([
                 'restaurant_reservation_id' => $reservation->id, 'event' => 'confirmed', 'status' => 'queued',
                 'failure_reason' => 'awaiting_delivery',
             ]);
