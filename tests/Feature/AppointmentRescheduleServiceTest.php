@@ -395,6 +395,27 @@ class AppointmentRescheduleServiceTest extends TestCase
         $calendar->shouldNotReceive('updateAppointmentEvent');
         $this->app->instance(GoogleCalendarService::class, $calendar);
 
+        // Simulate a worker that had already loaded the request before deletion.
+        TenantContext::runForTenant($tenant->id, fn () => $request->forceFill([
+            'status' => 'unknown',
+            'last_error' => 'calendar_update_outcome_unknown',
+        ])->save());
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(AppointmentRescheduleService::class)->reschedule(
+                $appointment->id,
+                CarbonImmutable::instance($request->new_starts_at),
+                $request->idempotency_key,
+            ));
+            $this->fail('Deleted customer reschedule reconciliation must be rejected.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            $this->assertDatabaseHas('appointment_reschedules', [
+                'id' => $request->id,
+                'status' => 'cancelled',
+                'last_error' => 'customer_deleted',
+            ]);
+        }
+
         (new SyncAppointmentReschedule($tenant->id, $request->id))
             ->handle(app(AppointmentRescheduleService::class));
     }
