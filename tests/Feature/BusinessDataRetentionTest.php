@@ -3,6 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\AuditEvent;
+use App\Models\Appointment;
+use App\Models\AppointmentEvent;
+use App\Models\AppointmentReminder;
+use App\Models\AppointmentReschedule;
+use App\Models\Service;
+use App\Models\Staff;
+use App\Models\StaffService;
 use App\Models\Conversation;
 use App\Models\ConversationNote;
 use App\Models\Customer;
@@ -876,6 +883,62 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertStringContainsString('current workspace', $csv);
         $this->assertStringNotContainsString('csv.audit.secret', $csv);
         $this->assertStringNotContainsString('other workspace', $csv);
+    }
+
+    public function test_json_and_csv_exports_include_appointment_events_reminders_and_reschedules(): void
+    {
+        [$user, $tenant] = $this->workspace('appointment-history-export@example.test');
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234599']);
+            $service = Service::query()->create([
+                'name' => 'Export consultation', 'price_amount' => '100.00', 'currency' => 'PKR',
+                'duration_minutes' => 30, 'buffer_before_minutes' => 0, 'buffer_after_minutes' => 0, 'active' => true,
+            ]);
+            $staff = Staff::query()->create(['name' => 'Export staff', 'active' => true]);
+            StaffService::query()->create(['staff_id' => $staff->id, 'service_id' => $service->id]);
+
+            $start = now()->addDays(2)->startOfHour();
+            $end = $start->copy()->addMinutes(30);
+            $appointment = Appointment::query()->create([
+                'customer_id' => $customer->id, 'service_id' => $service->id, 'staff_id' => $staff->id,
+                'service_name' => 'Export consultation', 'price_amount' => 100, 'currency' => 'PKR',
+                'duration_minutes' => 30, 'starts_at' => $start, 'ends_at' => $end,
+                'reserved_starts_at' => $start, 'reserved_ends_at' => $end,
+                'status' => 'confirmed', 'source' => 'dashboard', 'idempotency_key' => 'export-appointment-history',
+                'calendar_sync_status' => 'synced', 'external_event_id' => 'google-export-event',
+            ]);
+
+            AppointmentEvent::query()->create([
+                'appointment_id' => $appointment->id, 'event_type' => 'export_history_event',
+                'actor_type' => 'system', 'metadata' => ['detail' => 'appointment event metadata'],
+            ]);
+            AppointmentReminder::query()->create([
+                'appointment_id' => $appointment->id, 'channel' => 'whatsapp', 'reminder_type' => '2_hours',
+                'scheduled_at' => $start->copy()->subHours(2), 'status' => 'sent',
+                'idempotency_key' => 'export-appointment-reminder', 'attempts' => 1,
+                'sent_at' => $start->copy()->subHours(2), 'provider_message_id' => 'wamid.export-reminder',
+            ]);
+            AppointmentReschedule::query()->create([
+                'appointment_id' => $appointment->id,
+                'old_starts_at' => $start->copy()->subDay(), 'old_ends_at' => $end->copy()->subDay(),
+                'old_reserved_starts_at' => $start->copy()->subDay(), 'old_reserved_ends_at' => $end->copy()->subDay(),
+                'new_starts_at' => $start, 'new_ends_at' => $end,
+                'new_reserved_starts_at' => $start, 'new_reserved_ends_at' => $end,
+                'status' => 'synced', 'idempotency_key' => 'export-appointment-reschedule',
+            ]);
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $json = $this->get('/business/data-export?format=json')->assertOk()->streamedContent();
+        $csv = $this->get('/business/data-export?format=csv')->assertOk()->streamedContent();
+
+        foreach ([$json, $csv] as $body) {
+            $this->assertStringContainsString('export_history_event', $body);
+            $this->assertStringContainsString('appointment event metadata', $body);
+            $this->assertStringContainsString('wamid.export-reminder', $body);
+            $this->assertStringContainsString('export-appointment-reschedule', $body);
+        }
     }
 
     private function createConversationData(Tenant $tenant, string $waId, string $body, int $ageDays = 0): void
