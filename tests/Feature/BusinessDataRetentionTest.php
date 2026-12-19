@@ -105,6 +105,67 @@ class BusinessDataRetentionTest extends TestCase
         });
     }
 
+    public function test_webhook_retention_preserves_payloads_for_customers_with_active_legal_holds(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Webhook Hold Workspace',
+            'slug' => 'webhook-hold-workspace',
+            'settings' => ['retention_policy' => ['webhook_payload_days' => 7]],
+        ]);
+        $customer = null;
+        $hold = null;
+        TenantContext::runForTenant($tenant->id, function () use (&$customer, &$hold): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+            $hold = DataRetentionHold::query()->create([
+                'record_type' => 'customer',
+                'record_id' => $customer->id,
+                'reason' => 'Preserve customer evidence',
+            ]);
+        });
+
+        $inbound = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta',
+            'provider_event_key' => 'held-inbound-event',
+            'event_type' => 'message.received',
+            'payload' => ['from' => '923001234567', 'message' => 'held evidence'],
+            'status' => 'processed',
+            'received_at' => now()->subDays(8),
+        ]);
+        $status = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta',
+            'provider_event_key' => 'held-status-event',
+            'event_type' => 'message.status',
+            'payload' => ['recipient_id' => '923001234567', 'status' => 'delivered'],
+            'status' => 'failed',
+            'received_at' => now()->subDays(8),
+        ]);
+        $unrelated = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta',
+            'provider_event_key' => 'unrelated-old-event',
+            'event_type' => 'message.received',
+            'payload' => ['from' => '923009999999', 'message' => 'ordinary old evidence'],
+            'status' => 'processed',
+            'received_at' => now()->subDays(8),
+        ]);
+
+        Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
+
+        $this->assertSame('held evidence', $inbound->fresh()->payload['message']);
+        $this->assertSame('delivered', $status->fresh()->payload['status']);
+        $this->assertNull($unrelated->fresh()->payload);
+
+        TenantContext::runForTenant($tenant->id, function () use ($hold): void {
+            $hold->fresh()->forceFill(['released_at' => now()])->save();
+        });
+        Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
+
+        $this->assertNull($inbound->fresh()->payload);
+        $this->assertNull($status->fresh()->payload);
+    }
+
     public function test_business_admin_can_export_only_their_workspace_data_with_decrypted_content(): void
     {
         [$user, $tenant] = $this->workspace();
