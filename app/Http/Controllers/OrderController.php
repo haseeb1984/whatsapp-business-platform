@@ -27,6 +27,8 @@ class OrderController extends Controller
 
     public function kitchenQueue(): Response
     {
+        abort_unless(app(TenantContext::class)->tenant()->business_type === 'restaurant', 404);
+
         return $this->renderOrders(true);
     }
 
@@ -256,6 +258,8 @@ class OrderController extends Controller
 
     public function updateKitchenItemStatus(Request $request, Order $order, OrderItem $item): RedirectResponse
     {
+        abort_unless(app(TenantContext::class)->tenant()->business_type === 'restaurant', 404);
+
         $validated = $request->validate([
             'kitchen_status' => ['required', Rule::in(['queued', 'preparing', 'ready'])],
         ]);
