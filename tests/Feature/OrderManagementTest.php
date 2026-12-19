@@ -599,6 +599,46 @@ class OrderManagementTest extends TestCase
         ]);
     }
 
+    public function test_order_status_worker_skips_notifications_for_anonymized_customers(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-deleted-customer@example.test');
+        [$customer, $notification] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = \\App\\Models\\Customer::query()->create([
+                'whatsapp_wa_id' => '923001112277',
+                'display_name' => 'Customer Pending Deletion',
+            ]);
+            $order = Order::query()->create([
+                'customer_id' => $customer->id,
+                'order_number' => 'ORD-OUTBOX-DELETED-CUSTOMER',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+            app(OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            $notification = OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+
+            $customer->forceFill([
+                'whatsapp_wa_id' => 'deleted-'.$customer->id,
+                'display_name' => null,
+            ])->save();
+
+            return [$customer, $notification];
+        });
+
+        $notifier = \\Mockery::mock(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class);
+        $notifier->shouldNotReceive('notify');
+        $notifier->shouldNotReceive('notifyDeliveryFeeConfirmed');
+        app()->instance(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class, $notifier);
+
+        SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
+
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'status' => 'not_applicable',
+            'failure_reason' => 'customer_deleted',
+        ]);
+    }
+
     public function test_order_records_are_isolated_and_staff_cannot_manage_orders(): void
     {
         [$userA, $tenantA] = $this->workspace('orders-a@example.test');
