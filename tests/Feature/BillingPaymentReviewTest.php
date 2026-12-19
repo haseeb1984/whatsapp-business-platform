@@ -274,6 +274,25 @@ class BillingPaymentReviewTest extends TestCase
         $this->assertSame('paid', $invoice->status);
     }
 
+    public function test_delayed_monthly_renewal_preserves_a_31st_billing_anniversary_after_february(): void
+    {
+        $this->travelTo(now()->setDate(2027, 2, 28)->setTime(12, 0));
+        $periodEnd = now()->copy();
+        [$admin, $subscription, , $payment] = $this->pendingSubscriptionPayment(
+            status: 'active',
+            startsAt: now()->copy()->subMonthsNoOverflow(5),
+            endsAt: $periodEnd,
+            snapshot: ['name' => 'Growth', 'billing_anchor_day' => 31, 'billing_anchor_month' => 1],
+            renewal: true,
+        );
+
+        $this->review($admin, $payment, 'approve')->assertRedirect();
+
+        $this->assertSame('2027-03-31 00:00:00', $subscription->fresh()->ends_at->format('Y-m-d H:i:s'));
+        $this->assertSame('2027-03-31 00:00:00', $subscription->fresh()->next_billing_at->format('Y-m-d H:i:s'));
+        $this->assertSame(31, $subscription->fresh()->plan_snapshot['billing_anchor_day']);
+    }
+
     public function test_a_payment_proof_cannot_be_reviewed_twice(): void
     {
         [$admin, $subscription, $invoice, $payment] = $this->pendingSubscriptionPayment();
