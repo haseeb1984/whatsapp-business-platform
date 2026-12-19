@@ -268,7 +268,7 @@ class ProcessCustomerDeletionRequests extends Command
                         DB::table('appointment_reschedules')
                             ->where('tenant_id', $request->tenant_id)
                             ->whereIn('appointment_id', clone $appointmentIds)
-                            ->where('status', 'pending')
+                            ->whereIn('status', ['pending', 'unknown'])
                             ->update(['status' => 'cancelled', 'last_error' => 'customer_deleted', 'updated_at' => now()]);
                         DB::table('appointment_events')
                             ->where('tenant_id', $request->tenant_id)
