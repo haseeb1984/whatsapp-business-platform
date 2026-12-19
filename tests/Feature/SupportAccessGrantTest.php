@@ -46,6 +46,15 @@ class SupportAccessGrantTest extends TestCase {
   $this->assertSame(1,AuditEvent::where('subject_id',$grant->id)->where('event','platform.support_access.diagnostics_viewed')->count());
  }
 
+
+ public function test_platform_support_diagnostics_are_denied_after_requesting_admin_loses_membership(): void {
+  [$tenant,$owner]=$this->tenantAndOwner(); config(['platform.admin_emails'=>['platform@example.test']]); $platform=$this->user('platform@example.test');
+  $grant=SupportAccessGrant::create(['tenant_id'=>$tenant->id,'requested_by_user_id'=>$owner->id,'purpose'=>'Review integration health for the reported connection issue.','scopes'=>['integration_health'],'duration_hours'=>2,'status'=>'approved','approved_at'=>now(),'expires_at'=>now()->addHours(2)]);
+  $tenant->users()->updateExistingPivot($owner->id,['role'=>'staff']);
+  $this->actingAs($platform)->withSession(['platform_mfa_verified_user_id' => (string) $platform->id])->get('/platform/support-access/'.$grant->id.'/diagnostics')->assertForbidden();
+  $this->assertSame(0,AuditEvent::where('subject_id',$grant->id)->where('event','platform.support_access.diagnostics_viewed')->count());
+ }
+
  public function test_tenant_cannot_request_unknown_scope_or_duration_outside_one_to_four_hours(): void {
   [$tenant,$owner]=$this->tenantAndOwner();
   $this->actingAs($owner)->withSession(['current_tenant_id'=>$tenant->id])
