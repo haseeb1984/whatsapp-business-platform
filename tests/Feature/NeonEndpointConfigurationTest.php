@@ -19,7 +19,7 @@ class NeonEndpointConfigurationTest extends TestCase
             'neon_endpoint' => 'ep-test',
         ];
 
-        $method = new ReflectionMethod(NeonNeonPostgresConnector::class, 'getDsn');
+        $method = new ReflectionMethod(NeonPostgresConnector::class, 'getDsn');
         $dsn = $method->invoke(new NeonPostgresConnector(), $config);
 
         $this->assertStringContainsString("options='endpoint=ep-test'", $dsn);
@@ -36,8 +36,8 @@ class NeonEndpointConfigurationTest extends TestCase
             'neon_endpoint' => null,
         ];
 
-        $method = new ReflectionMethod(PostgresConnector::class, 'getDsn');
-        $dsn = $method->invoke(new PostgresConnector(), $config);
+        $method = new ReflectionMethod(NeonPostgresConnector::class, 'getDsn');
+        $dsn = $method->invoke(new NeonPostgresConnector(), $config);
 
         $this->assertStringNotContainsString('options=', $dsn);
     }
