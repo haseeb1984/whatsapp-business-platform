@@ -400,20 +400,27 @@ Artisan::command('appointments:reconcile-stale-reschedules {--tenant=}', functio
 
             foreach ($candidates as $candidate) {
                 $shouldDispatch = \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($candidate): bool {
-                    $request = \\App\\Models\\AppointmentReschedule::query()->lockForUpdate()->find($candidate->id);
-                    if (! $request
-                        || ! in_array($request->status, ['pending', 'unknown'], true)
-                        || $request->updated_at?->greaterThan(now()->subMinutes(10))) {
+                    $snapshot = \\App\\Models\\AppointmentReschedule::query()->find($candidate->id);
+                    if (! $snapshot) {
                         return false;
                     }
 
+                    // Match the appointment-before-reschedule lock order used by the
+                    // reconciliation service to avoid lock inversion with workers.
                     $appointment = \\App\\Models\\Appointment::query()
                         ->lockForUpdate()
-                        ->find($request->appointment_id);
+                        ->find($snapshot->appointment_id);
                     if (! $appointment
                         || $appointment->status !== 'confirmed'
                         || ! in_array($appointment->calendar_sync_status, ['pending', 'unknown'], true)
                         || ! $appointment->external_event_id) {
+                        return false;
+                    }
+
+                    $request = \\App\\Models\\AppointmentReschedule::query()->lockForUpdate()->find($candidate->id);
+                    if (! $request
+                        || ! in_array($request->status, ['pending', 'unknown'], true)
+                        || $request->updated_at?->greaterThan(now()->subMinutes(10))) {
                         return false;
                     }
 
