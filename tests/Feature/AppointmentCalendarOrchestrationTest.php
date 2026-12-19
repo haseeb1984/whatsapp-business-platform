@@ -308,7 +308,7 @@ class AppointmentCalendarOrchestrationTest extends TestCase
         $this->assertSame('calendar_pending', $deferred->status);
         $this->assertSame('unknown', $deferred->calendar_sync_status);
         $this->assertTrue($deferred->updated_at->greaterThan($previousUpdatedAt));
-        $this->assertNull($deferred->google_event_id);
+        $this->assertNull($deferred->external_event_id);
     }
 
     private function booking(string $slug): array
