@@ -14,6 +14,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class SyncAppointmentReschedule implements ShouldQueue, ShouldBeUnique
@@ -52,11 +53,20 @@ class SyncAppointmentReschedule implements ShouldQueue, ShouldBeUnique
                 return;
             }
 
-            $reschedules->reschedule(
-                $request->appointment_id,
-                CarbonImmutable::instance($request->new_starts_at),
-                $request->idempotency_key,
-            );
+            try {
+                $reschedules->reschedule(
+                    $request->appointment_id,
+                    CarbonImmutable::instance($request->new_starts_at),
+                    $request->idempotency_key,
+                );
+            } catch (ValidationException $exception) {
+                $request->refresh();
+                if ($request->status === 'cancelled' && $request->last_error === 'customer_deleted') {
+                    return;
+                }
+
+                throw $exception;
+            }
         });
     }
 
