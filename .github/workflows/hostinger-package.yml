@@ -94,7 +94,7 @@ jobs:
           12. Run php artisan platform:preflight --strict and verify /health/ready before opening traffic.
 
           DATABASE
-          PostgreSQL via Neon: DB_CONNECTION=pgsql, DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech,
+          PostgreSQL via Neon: DB_CONNECTION=neon, DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech,
           DB_PORT=5432, DB_DATABASE=neondb, DB_USERNAME=<enter privately>,
           DB_PASSWORD=<enter privately>, DB_SSLMODE=require, DB_ENDPOINT=ep-silent-fire-bda4y7ca.
 
