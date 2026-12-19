@@ -145,6 +145,11 @@ Artisan::command('appointments:dispatch-reminders {--tenant=}', function (): int
 
     $dispatchForTenant = function (string $id) use (&$dispatched): void {
         \App\Support\Tenancy\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            if (! app(\App\Services\Billing\SubscriptionEntitlement::class)
+                ->hasPaidAccess(app(\App\Support\Tenancy\TenantContext::class)->tenant())) {
+                return;
+            }
+
             $candidates = \App\Models\AppointmentReminder::query()
                 ->where('scheduled_at', '<=', now())
                 ->where(function ($query): void {
