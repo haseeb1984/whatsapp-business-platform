@@ -231,13 +231,17 @@ class AppointmentRescheduleServiceTest extends TestCase
         });
 
         $retryCalendar = Mockery::mock(GoogleCalendarService::class);
-        $retryCalendar->shouldReceive('updateAppointmentEvent')->once()->andReturn('google-event-reschedule');
+        $retryCalendar->shouldNotReceive('updateAppointmentEvent');
         $this->app->instance(GoogleCalendarService::class, $retryCalendar);
 
         (new SyncAppointmentReschedule($tenant->id, $request->id))
             ->handle(app(AppointmentRescheduleService::class));
 
-        $this->assertDatabaseHas('appointment_reschedules', ['id' => $request->id, 'status' => 'synced']);
+        $this->assertDatabaseHas('appointment_reschedules', [
+            'id' => $request->id,
+            'status' => 'cancelled',
+            'last_error' => 'customer_deleted',
+        ]);
         TenantContext::runForTenant($tenant->id, function () use ($appointment): void {
             $this->assertSame(2, AppointmentReminder::query()
                 ->where('appointment_id', $appointment->id)
