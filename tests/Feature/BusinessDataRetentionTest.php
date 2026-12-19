@@ -499,6 +499,12 @@ class BusinessDataRetentionTest extends TestCase
         Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
 
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
+        $this->assertDatabaseHas('messages', [
+            'id' => $sendingMessage->id,
+            'delivery_status' => 'failed',
+            'body' => null,
+            'metadata' => null,
+        ], 'Deletion must cancel a provider request that has not passed its final customer-lock guard.');
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
             ->post('/business/data-governance/holds', [
                 'record_type' => 'message',
@@ -590,6 +596,7 @@ class BusinessDataRetentionTest extends TestCase
         $customer = null;
         $conversation = null;
         $message = null;
+        $sendingMessage = null;
         $order = null;
         $reservation = null;
         $lead = null;
@@ -605,7 +612,7 @@ class BusinessDataRetentionTest extends TestCase
         $proposalHold = null;
         $deletion = null;
 
-        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$bookingSession, &$webhookInbound, &$webhookStatus, &$webhookPending, &$hold, &$proposalHold, &$deletion): void {
+        TenantContext::runForTenant($tenant->id, function () use ($user, &$customer, &$conversation, &$message, &$sendingMessage, &$order, &$reservation, &$lead, &$proposal, &$commerceSession, &$commerceSessionItem, &$reservationSession, &$bookingSession, &$webhookInbound, &$webhookStatus, &$webhookPending, &$hold, &$proposalHold, &$deletion): void {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877', 'display_name' => 'Private Customer', 'profile_metadata' => ['email' => 'private@example.test', 'notes' => 'customer-specific note']]);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
@@ -620,6 +627,14 @@ class BusinessDataRetentionTest extends TestCase
                 'direction' => 'inbound',
                 'message_type' => 'text',
                 'body' => 'private conversation content',
+            ]);
+            $sendingMessage = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'private outbound message in provider flight',
+                'delivery_status' => 'sending',
+                'metadata' => ['actor' => 'automation'],
             ]);
             ConversationNote::query()->create([
                 'conversation_id' => $conversation->id,
