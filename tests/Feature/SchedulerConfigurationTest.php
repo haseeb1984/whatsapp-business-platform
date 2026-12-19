@@ -14,6 +14,7 @@ class SchedulerConfigurationTest extends TestCase
         foreach ([
             'webhooks:reconcile-stale-processing',
             'appointments:reconcile-calendar-pending',
+            'appointments:reconcile-stale-reschedules',
             'appointments:expire-holds',
             'appointments:dispatch-reminders',
             'messages:reconcile-stale-outbound',
