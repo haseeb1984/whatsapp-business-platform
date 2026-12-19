@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Database\\Connectors;
+namespace App\Database\Connectors;
 
-use Illuminate\\Database\\Connectors\\PostgresConnector;
+use Illuminate\Database\Connectors\PostgresConnector;
 
 class NeonPostgresConnector extends PostgresConnector
 {
