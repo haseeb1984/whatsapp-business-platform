@@ -13,6 +13,7 @@ class CustomerDeletionRequest extends Model
 
     protected $fillable = [
         'customer_id',
+        'customer_identifier_hash',
         'requested_by_user_id',
         'reason',
         'status',
