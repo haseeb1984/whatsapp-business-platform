@@ -93,10 +93,36 @@ class SendOrderStatusNotification implements ShouldQueue
             $outcome = $notification->event === 'delivery_fee_confirmed'
                 ? $notifier->notifyDeliveryFeeConfirmed($notification->order)
                 : $notifier->notify($notification->order, $notification->event);
-            $notification->forceFill([
-                'status' => $outcome,
-                'failure_reason' => $outcome === 'queued' || $outcome === 'not_applicable' ? null : $outcome,
-            ])->save();
+            DB::transaction(function () use ($notification, $outcome): void {
+                // Re-acquire the customer lock before persisting the result. Deletion
+                // may have committed after the initial claim but before this write.
+                $order = Order::query()->find($notification->order_id);
+                $customer = $order?->customer_id
+                    ? Customer::query()
+                        ->where('tenant_id', $this->tenantId)
+                        ->whereKey($order->customer_id)
+                        ->lockForUpdate()
+                        ->first()
+                    : null;
+                $record = OrderStatusNotification::query()->lockForUpdate()->find($notification->id);
+                if (! $record || $record->status !== 'processing') {
+                    return;
+                }
+
+                if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                    $record->forceFill([
+                        'status' => 'not_applicable',
+                        'failure_reason' => 'customer_deleted',
+                    ])->save();
+
+                    return;
+                }
+
+                $record->forceFill([
+                    'status' => $outcome,
+                    'failure_reason' => $outcome === 'queued' || $outcome === 'not_applicable' ? null : $outcome,
+                ])->save();
+            });
         });
     }
 
