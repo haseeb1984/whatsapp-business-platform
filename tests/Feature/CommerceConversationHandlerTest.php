@@ -1671,4 +1671,39 @@ class CommerceConversationHandlerTest extends TestCase
     }
 
 
+    public function test_latest_order_lookup_uses_created_at_when_placed_at_is_null_on_all_database_engines(): void
+    {
+        [$tenant, $conversation] = $this->retailConversation('commerce-latest-order-null-placement');
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-OLDER-PLACED',
+                'status' => 'fulfilled',
+                'subtotal_amount' => '100.00',
+                'total_amount' => '100.00',
+                'currency' => 'PKR',
+                'placed_at' => now()->subDay(),
+            ]);
+            Order::query()->create([
+                'customer_id' => $conversation->customer_id,
+                'order_number' => 'JWA-NEWER-LEGACY',
+                'status' => 'pending',
+                'subtotal_amount' => '200.00',
+                'total_amount' => '200.00',
+                'currency' => 'PKR',
+                'placed_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        $reply = TenantContext::runForTenant($tenant->id, fn () => app(CommerceConversationHandler::class)
+            ->handle($conversation, 'order status', 'wamid-latest-order-null-placement'));
+
+        $this->assertStringContainsString('JWA-NEWER-LEGACY', $reply);
+        $this->assertStringContainsString('awaiting business confirmation', $reply);
+        $this->assertStringNotContainsString('JWA-OLDER-PLACED', $reply);
+    }
+
 }
