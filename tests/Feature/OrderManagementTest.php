@@ -1036,6 +1036,36 @@ class OrderManagementTest extends TestCase
         ]);
     }
 
+    public function test_failed_order_notification_callback_cannot_restore_staff_state_after_customer_deletion(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-failed-deleted@example.test');
+        $notification = TenantContext::runForTenant($tenant->id, function () {
+            $customer = \\App\\Models\\Customer::query()->create(['whatsapp_wa_id' => '923001112279']);
+            $order = Order::query()->create([
+                'customer_id' => $customer->id,
+                'order_number' => 'ORD-OUTBOX-FAILED-DELETED',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+            app(OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            $record = OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail();
+            $record->forceFill(['status' => 'processing'])->save();
+            $customer->forceFill(['whatsapp_wa_id' => 'deleted-'.$customer->id, 'display_name' => 'Deleted customer'])->save();
+
+            return $record;
+        });
+
+        (new SendOrderStatusNotification($tenant->id, $notification->id))
+            ->failed(new \\RuntimeException('Simulated worker failure'));
+
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'status' => 'not_applicable',
+            'failure_reason' => 'customer_deleted',
+        ]);
+    }
+
     public function test_stale_order_notification_reconciliation_blocks_automatic_resend(): void
     {
         [, $tenant] = $this->workspace('orders-outbox-stale@example.test');
