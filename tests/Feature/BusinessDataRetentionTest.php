@@ -295,6 +295,49 @@ class BusinessDataRetentionTest extends TestCase
         ])->assertSessionHasErrors('record_id');
     }
 
+    public function test_business_admin_cannot_release_another_tenants_hold_or_cancel_its_deletion_request(): void
+    {
+        [$user, $tenant] = $this->workspace('governance-isolation-owner@example.test');
+        [, $otherTenant] = $this->workspace('governance-isolation-foreign@example.test');
+        $holdId = $deletionId = null;
+
+        TenantContext::runForTenant($otherTenant->id, function () use (&$holdId, &$deletionId): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234567']);
+            $hold = DataRetentionHold::query()->create([
+                'record_type' => 'customer',
+                'record_id' => $customer->id,
+                'reason' => 'Foreign workspace legal matter',
+                'placed_by_user_id' => null,
+            ]);
+            $deletion = CustomerDeletionRequest::query()->create([
+                'customer_id' => $customer->id,
+                'requested_by_user_id' => null,
+                'reason' => 'Foreign workspace erasure request',
+                'status' => 'scheduled',
+                'requested_at' => now(),
+                'scheduled_for' => now()->addDays(30),
+            ]);
+            $holdId = $hold->id;
+            $deletionId = $deletion->id;
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->delete('/business/data-governance/holds/'.$holdId)->assertNotFound();
+        $this->delete('/business/data-governance/deletion-requests/'.$deletionId)->assertNotFound();
+
+        $this->assertDatabaseHas('data_retention_holds', [
+            'id' => $holdId,
+            'tenant_id' => $otherTenant->id,
+            'released_at' => null,
+        ]);
+        $this->assertDatabaseHas('customer_deletion_requests', [
+            'id' => $deletionId,
+            'tenant_id' => $otherTenant->id,
+            'status' => 'scheduled',
+            'cancelled_at' => null,
+        ]);
+    }
+
     public function test_retention_redacted_messages_cannot_receive_a_late_legal_hold(): void
     {
         [$user, $tenant] = $this->workspace('late-message-hold@example.test');
