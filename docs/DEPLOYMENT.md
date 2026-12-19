@@ -67,8 +67,8 @@ The actual Hostinger account has not been inspected through a connected account 
 - Use a separate Neon project/database for development and production.
 - The current Neon project has connection pooling disabled; use its direct endpoint unless pooling is explicitly enabled later.
 - The Hostinger PDO_PGSQL client must be linked against libpq 14+ for Neon TLS SNI support. An older libpq client can fail with `Endpoint ID is not specified`.
-- Set `DB_CONNECTION=pgsql` and `DB_SSLMODE=require`. Use either a complete `DB_URL` URI or explicit `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` values; do not leave conflicting values in both forms.
-- For PDO_PGSQL/libpq builds that still return `Endpoint ID is not specified`, set `DB_ENDPOINT` to the endpoint ID at the start of `DB_HOST` (for this Neon host: `ep-silent-fire-bda4y7ca`). The PostgreSQL connection is registered with Laravel's dedicated `neon` driver and uses `NeonPostgresConnector`, which appends Neon's documented raw libpq startup option (`options='endpoint=<id>'`) to the PDO PostgreSQL DSN; it does not use Laravel's generic `server_options` (`-c`) format. Keep `DB_CONNECTION=pgsql`; this selects the named connection, whose internal driver is `neon`. Prefer SNI-capable libpq 14+; this option is a fallback for older Hostinger builds. Do not embed the endpoint in the password unless Neon support confirms it is necessary; keep SCRAM-SHA-256 authentication.
+- Set `DB_CONNECTION=neon` and `DB_SSLMODE=require`. Use either a complete `DB_URL` URI or explicit `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` values; do not leave conflicting values in both forms.
+- For PDO_PGSQL/libpq builds that still return `Endpoint ID is not specified`, set `DB_ENDPOINT` to the endpoint ID at the start of `DB_HOST` (for this Neon host: `ep-silent-fire-bda4y7ca`). The PostgreSQL connection is registered with Laravel's dedicated `neon` driver and uses `NeonPostgresConnector`, which appends Neon's documented raw libpq startup option (`options='endpoint=<id>'`) to the PDO PostgreSQL DSN; it does not use Laravel's generic `server_options` (`-c`) format. Keep `DB_CONNECTION=neon`; the standard `pgsql` connection remains available separately for native PostgreSQL clients and tests. Prefer SNI-capable libpq 14+; this option is a fallback for older Hostinger builds. Do not embed the endpoint in the password unless Neon support confirms it is necessary; keep SCRAM-SHA-256 authentication.
 - Keep the connection string only in server environment variables; never commit it.
 - Run migrations from a controlled deployment command.
 - Monitor compute hours, storage, network transfer, active connections, and branch usage.
@@ -79,7 +79,7 @@ The actual Hostinger account has not been inspected through a connected account 
 
 The committed `.env.example` contains placeholder-only values. Configure real values in the hosting environment:
 - APP_ENV=production, APP_KEY (stable and backed up), APP_DEBUG=false, APP_URL
-- DB_CONNECTION=pgsql, DB_URL, DB_SSLMODE=require
+- DB_CONNECTION=neon, DB_URL, DB_SSLMODE=require
 - QUEUE_CONNECTION=database, SESSION_DRIVER=file, CACHE_STORE=file, SESSION_SECURE_COOKIE=true
 - PLATFORM_ADMIN_EMAILS (comma-separated verified email addresses; only these accounts can access `/platform`)
 
