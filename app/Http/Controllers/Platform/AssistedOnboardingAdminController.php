@@ -120,6 +120,7 @@ class AssistedOnboardingAdminController extends Controller
                         'discount_total' => $discount,
                         'total' => $total,
                         'status' => $newStatus,
+                        'voided_at' => $remainingItems === [] ? now() : $invoice->voided_at,
                     ])->save();
                     $invoiceAdjustments[] = [
                         'invoice_id' => (string) $invoice->getKey(),
