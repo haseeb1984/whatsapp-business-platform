@@ -21,7 +21,17 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        DB::extend('neon', function (array $config, string $name) {
+        $neonConnection = function (array $config, string $name) {
+            $driver = $config['driver'] ?? null;
+
+            // A connection named "pgsql" is PostgreSQL even when a test or
+            // runtime override supplies a partial config without its driver.
+            // Preserve explicit non-PostgreSQL aliases such as SQLite.
+            if ($driver !== null && ! in_array($driver, ['pgsql', 'neon'], true)) {
+                return $this->app['db.factory']->make($config, $name);
+            }
+
+            $config['driver'] = 'neon';
             $connector = new NeonPostgresConnector();
 
             return new NeonPostgresConnection(
@@ -30,7 +40,12 @@ class AppServiceProvider extends ServiceProvider
                 $config['prefix'] ?? '',
                 $config,
             );
-        });
+        };
+
+        // Register by driver for the configured "neon" driver and by
+        // connection name for legacy/partial "pgsql" connection overrides.
+        DB::extend('neon', $neonConnection);
+        DB::extend('pgsql', $neonConnection);
 
         RateLimiter::for('tenant-admin-write', function (Request $request): Limit {
             $identity = $request->user()?->getAuthIdentifier() ?? $request->ip();
