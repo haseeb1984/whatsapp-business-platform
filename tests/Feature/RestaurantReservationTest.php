@@ -538,7 +538,7 @@ class RestaurantReservationTest extends TestCase
         });
 
         (new SendRestaurantReservationNotification($tenant->id, $notification->id))
-            ->failed(new \\RuntimeException('Simulated worker failure'));
+            ->failed(new \RuntimeException('Simulated worker failure'));
 
         $this->assertDatabaseHas('restaurant_reservation_notifications', [
             'id' => $notification->id,
