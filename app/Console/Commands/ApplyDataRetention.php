@@ -35,6 +35,39 @@ class ApplyDataRetention extends Command
                 ->whereNull('released_at')
                 ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
 
+            $hasCustomerRelatedHold = function (string $customerId) use ($tenant): bool {
+                $conversationIds = DB::table('conversations')->select('id')
+                    ->where('tenant_id', $tenant->id)->where('customer_id', $customerId);
+                $messageIds = DB::table('messages')->select('id')
+                    ->where('tenant_id', $tenant->id)->whereIn('conversation_id', clone $conversationIds);
+                $orderIds = DB::table('orders')->select('id')
+                    ->where('tenant_id', $tenant->id)->where('customer_id', $customerId);
+                $appointmentIds = DB::table('appointments')->select('id')
+                    ->where('tenant_id', $tenant->id)->where('customer_id', $customerId);
+                $reservationIds = DB::table('restaurant_reservations')->select('id')
+                    ->where('tenant_id', $tenant->id)->where('customer_id', $customerId);
+                $leadIds = DB::table('professional_service_leads')->select('id')
+                    ->where('tenant_id', $tenant->id)->where('customer_id', $customerId);
+                $proposalIds = DB::table('professional_service_proposals')->select('id')
+                    ->where('tenant_id', $tenant->id)->whereIn('lead_id', clone $leadIds);
+
+                return DB::table('data_retention_holds')
+                    ->where('tenant_id', $tenant->id)
+                    ->whereNull('released_at')
+                    ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                    ->where(function ($query) use ($customerId, $conversationIds, $messageIds, $orderIds, $appointmentIds, $reservationIds, $leadIds, $proposalIds): void {
+                        $query->where(fn ($q) => $q->where('record_type', 'customer')->where('record_id', $customerId))
+                            ->orWhere(fn ($q) => $q->where('record_type', 'conversation')->whereIn('record_id', clone $conversationIds))
+                            ->orWhere(fn ($q) => $q->where('record_type', 'message')->whereIn('record_id', clone $messageIds))
+                            ->orWhere(fn ($q) => $q->where('record_type', 'order')->whereIn('record_id', clone $orderIds))
+                            ->orWhere(fn ($q) => $q->where('record_type', 'appointment')->whereIn('record_id', clone $appointmentIds))
+                            ->orWhere(fn ($q) => $q->where('record_type', 'restaurant_reservation')->whereIn('record_id', clone $reservationIds))
+                            ->orWhere(fn ($q) => $q->where('record_type', 'professional_service_lead')->whereIn('record_id', clone $leadIds))
+                            ->orWhere(fn ($q) => $q->where('record_type', 'professional_service_proposal')->whereIn('record_id', clone $proposalIds));
+                    })
+                    ->exists();
+            };
+
             DB::table('conversations')
                 ->where('tenant_id', $tenant->id)
                 ->whereNotIn('id', $activeHolds('conversation'))
@@ -115,7 +148,7 @@ class ApplyDataRetention extends Command
                                 ->value('id')
                             : null;
 
-                        DB::transaction(function () use (&$totals, $tenant, $event, $customerId, $webhookCutoff): void {
+                        DB::transaction(function () use (&$totals, $tenant, $event, $customerId, $webhookCutoff, $hasCustomerRelatedHold): void {
                             if ($customerId !== null) {
                                 $customer = DB::table('customers')
                                     ->where('tenant_id', $tenant->id)
@@ -124,15 +157,7 @@ class ApplyDataRetention extends Command
                                     ->first();
 
                                 if ($customer && ! str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
-                                    $hasCustomerHold = DB::table('data_retention_holds')
-                                        ->where('tenant_id', $tenant->id)
-                                        ->where('record_type', 'customer')
-                                        ->where('record_id', $customerId)
-                                        ->whereNull('released_at')
-                                        ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-                                        ->exists();
-
-                                    if ($hasCustomerHold) {
+                                    if ($hasCustomerRelatedHold((string) $customerId)) {
                                         return;
                                     }
                                 }
