@@ -8,7 +8,7 @@ return [
             'database' => env('DB_DATABASE', 'whatsapp_business'), 'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''), 'charset' => 'utf8', 'prefix' => '',
             // Neon endpoint routing fallback for hosts whose PDO/libpq lacks TLS SNI support.
-            'server_options' => array_filter(['endpoint' => env('DB_ENDPOINT')]),
+            'neon_endpoint' => env('DB_ENDPOINT'),
             'prefix_indexes' => true, 'search_path' => 'public', 'sslmode' => env('DB_SSLMODE', 'require'),
         ],
         'sqlite' => [
