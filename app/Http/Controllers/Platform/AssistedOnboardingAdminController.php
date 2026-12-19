@@ -98,11 +98,19 @@ class AssistedOnboardingAdminController extends Controller
                     }
 
                     $previousTotal = (float) $invoice->total;
+                    $originalSubtotal = round(array_sum(array_map(
+                        fn (array $item): float => (float) ($item['total'] ?? 0),
+                        $lineItems,
+                    )), 2);
                     $subtotal = round(array_sum(array_map(
                         fn (array $item): float => (float) ($item['total'] ?? 0),
                         $remainingItems,
                     )), 2);
-                    $discount = $remainingItems === [] ? 0.0 : (float) $invoice->discount_total;
+                    // Allocate invoice-level discounts proportionally so cancelling
+                    // one line does not transfer its entire discount to other services.
+                    $discount = $remainingItems === [] || $originalSubtotal <= 0
+                        ? 0.0
+                        : round((float) $invoice->discount_total * ($subtotal / $originalSubtotal), 2);
                     $total = max(0, round($subtotal - $discount, 2));
                     $newStatus = $remainingItems === [] ? 'voided' : $invoice->status;
 
