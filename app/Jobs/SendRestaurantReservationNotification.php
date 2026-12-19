@@ -43,6 +43,16 @@ class SendRestaurantReservationNotification implements ShouldQueue
     {
         TenantContext::runForTenant($this->tenantId, function () use ($messenger): void {
             if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                DB::transaction(function (): void {
+                    $notification = RestaurantReservationNotification::query()->lockForUpdate()->find($this->notificationId);
+                    if ($notification && $notification->status === 'pending') {
+                        $notification->forceFill([
+                            'status' => 'needs_staff_action',
+                            'failure_reason' => 'paid_access_inactive',
+                        ])->save();
+                    }
+                });
+
                 return;
             }
 
