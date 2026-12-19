@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\ProductController;
 use App\Models\Product;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -9,6 +10,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class ProductTest extends TestCase
@@ -281,6 +284,88 @@ class ProductTest extends TestCase
             ->assertForbidden();
     }
 
+
+
+    public function test_product_edit_cannot_overwrite_stock_changed_after_the_form_was_loaded(): void
+    {
+        [$user, $tenant] = $this->workspace('products-stale-stock-edit@example.test');
+        $payload = $this->attributes('Concurrent Stock Product') + [
+            'track_inventory' => true,
+            'stock_quantity' => 10,
+        ];
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->create($payload));
+        $staleProduct = TenantContext::runForTenant($tenant->id, fn () => Product::query()->findOrFail($product->id));
+
+        // Simulate checkout deducting stock after the admin opened the edit form.
+        TenantContext::runForTenant($tenant->id, function () use ($product): void {
+            Product::query()->whereKey($product->id)->update(['stock_quantity' => 7]);
+        });
+
+        $request = Request::create('/business/products/'.$product->id, 'PUT', $payload);
+        $request->setUserResolver(fn () => $user);
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(ProductController::class)->update($request, $staleProduct));
+            $this->fail('A stale product form must not restore inventory deducted after the form was loaded.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('stock_quantity', $exception->errors());
+        }
+
+        $this->assertDatabaseHas('products', [
+            'id' => $product->id,
+            'tenant_id' => $tenant->id,
+            'stock_quantity' => 7,
+        ]);
+    }
+
+    public function test_product_edit_cannot_overwrite_variant_stock_changed_after_the_form_was_loaded(): void
+    {
+        [$user, $tenant] = $this->workspace('products-stale-variant-stock-edit@example.test');
+        $payload = $this->attributes('Concurrent Variant Product') + [
+            'variants' => [[
+                'name' => 'Small',
+                'price_amount' => '100.00',
+                'active' => true,
+                'track_inventory' => true,
+                'stock_quantity' => 10,
+                'low_stock_threshold' => 1,
+            ]],
+        ];
+        $product = TenantContext::runForTenant($tenant->id, fn () => Product::query()->create($payload));
+        $variantId = $product->variants[0]['id'];
+        $staleProduct = TenantContext::runForTenant($tenant->id, fn () => Product::query()->findOrFail($product->id));
+
+        // Simulate checkout deducting variant stock after the admin opened the edit form.
+        TenantContext::runForTenant($tenant->id, function () use ($product, $variantId): void {
+            $fresh = Product::query()->findOrFail($product->id);
+            $variants = $fresh->variants;
+            $variants[0]['stock_quantity'] = 7;
+            $fresh->forceFill(['variants' => $variants])->save();
+        });
+
+        $request = Request::create('/business/products/'.$product->id, 'PUT', [
+            ...$payload,
+            'variants' => [[
+                'id' => $variantId,
+                'name' => 'Small',
+                'price_amount' => '100.00',
+                'active' => true,
+                'track_inventory' => true,
+                'stock_quantity' => 10,
+                'low_stock_threshold' => 1,
+            ]],
+        ]);
+        $request->setUserResolver(fn () => $user);
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(ProductController::class)->update($request, $staleProduct));
+            $this->fail('A stale product form must not restore inventory deducted from a variant.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('variants.0.stock_quantity', $exception->errors());
+        }
+
+        $this->assertSame(7, TenantContext::runForTenant($tenant->id, fn () => Product::query()->findOrFail($product->id)->variants[0]['stock_quantity']));
+    }
 
     public function test_product_referenced_by_order_history_is_archived_instead_of_deleted(): void
     {
