@@ -15,6 +15,7 @@ use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class OrderManagementTest extends TestCase
@@ -494,6 +495,39 @@ class OrderManagementTest extends TestCase
             'status' => 'pending',
             'created_at' => now(),
             'updated_at' => now(),
+        ]);
+    }
+
+
+    public function test_order_status_dispatcher_defers_pending_notifications_without_paid_access(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-paid-access-expired@example.test');
+        [$order, $notification, $subscription] = TenantContext::runForTenant($tenant->id, function (): array {
+            $order = Order::query()->create([
+                'order_number' => 'ORD-OUTBOX-PAID-ACCESS-EXPIRED',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+            app(OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+
+            return [
+                $order,
+                OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail(),
+                \\App\\Models\\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
+            ];
+        });
+        $subscription->forceFill(['ends_at' => now()->subMinute()])->save();
+
+        Queue::fake();
+        $this->artisan('orders:dispatch-status-notifications')->assertSuccessful();
+
+        Queue::assertNothingPushed();
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'tenant_id' => $tenant->id,
+            'order_id' => $order->id,
+            'status' => 'pending',
         ]);
     }
 
