@@ -1,6 +1,6 @@
 <?php
 return [
-    'default' => env('DB_CONNECTION', 'neon'),
+    'default' => env('DB_CONNECTION', 'pgsql'),
     'connections' => [
         'pgsql' => [
             'driver' => 'pgsql', 'url' => env('DB_URL'),
