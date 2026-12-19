@@ -40,20 +40,20 @@ class BusinessDataExportController extends Controller
 
                     fputcsv($out, $safeRow);
                 };
-                $writeCsv(['record_type', 'record_id', 'customer_id', 'conversation_id', 'created_at', 'direction', 'message_type', 'body', 'delivery_status', 'customer_name', 'whatsapp_wa_id']);
+                $writeCsv(['record_type', 'record_id', 'customer_id', 'conversation_id', 'created_at', 'direction', 'message_type', 'body', 'delivery_status', 'customer_name', 'whatsapp_wa_id', 'record_data']);
                 Customer::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($customers) use ($out, $writeCsv): void {
                     foreach ($customers as $customer) {
                         $writeCsv(['customer', $customer->id, $customer->id, '', $customer->created_at?->toIso8601String(), '', '', '', '', $customer->display_name, $customer->whatsapp_wa_id]);
                     }
                 });
-                Conversation::query()->with('customer')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($conversations) use ($out, $writeCsv): void {
+                Conversation::query()->with(['customer', 'bookingSession' => fn ($query) => $query->where('tenant_id', $tenantId)])->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($conversations) use ($out, $writeCsv): void {
                     foreach ($conversations as $conversation) {
-                        $writeCsv(['conversation', $conversation->id, $conversation->customer_id, $conversation->id, $conversation->created_at?->toIso8601String(), '', '', '', $conversation->status, $conversation->customer?->display_name, $conversation->customer?->whatsapp_wa_id]);
+                        $writeCsv(['conversation', $conversation->id, $conversation->customer_id, $conversation->id, $conversation->created_at?->toIso8601String(), '', '', '', $conversation->status, $conversation->customer?->display_name, $conversation->customer?->whatsapp_wa_id, json_encode(['automation_state'=>$conversation->automation_state,'assigned_user_id'=>$conversation->assigned_user_id,'handover_requested_at'=>$conversation->handover_requested_at?->toIso8601String(),'handover_reason'=>$conversation->handover_reason,'last_message_at'=>$conversation->last_message_at?->toIso8601String(),'labels'=>$conversation->labels,'booking_session'=>($conversation->bookingSession ? ['state'=>$conversation->bookingSession->state,'service_id'=>$conversation->bookingSession->service_id,'staff_id'=>$conversation->bookingSession->staff_id,'local_date'=>$conversation->bookingSession->local_date?->toDateString(),'offered_services'=>$conversation->bookingSession->offered_services,'offered_staff'=>$conversation->bookingSession->offered_staff,'offered_slots'=>$conversation->bookingSession->offered_slots,'appointment_id'=>$conversation->bookingSession->appointment_id,'expires_at'=>$conversation->bookingSession->expires_at?->toIso8601String()] : null)], JSON_UNESCAPED_UNICODE)]);
                     }
                 });
                 Message::query()->with(['conversation.customer'])->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($messages) use ($out, $writeCsv): void {
                     foreach ($messages as $message) {
-                        $writeCsv(['message', $message->id, $message->conversation?->customer?->id, $message->conversation_id, $message->created_at?->toIso8601String(), $message->direction, $message->message_type, $message->body, $message->delivery_status, $message->conversation?->customer?->display_name, $message->conversation?->customer?->whatsapp_wa_id]);
+                        $writeCsv(['message', $message->id, $message->conversation?->customer?->id, $message->conversation_id, $message->created_at?->toIso8601String(), $message->direction, $message->message_type, $message->body, $message->delivery_status, $message->conversation?->customer?->display_name, $message->conversation?->customer?->whatsapp_wa_id, json_encode(['reply_to_message_id'=>$message->reply_to_message_id,'reminder_id'=>$message->reminder_id,'provider_message_id'=>$message->provider_message_id,'metadata'=>$message->metadata,'sent_at'=>$message->sent_at?->toIso8601String()], JSON_UNESCAPED_UNICODE)]);
                     }
                 });
                 ConversationNote::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($notes) use ($out, $writeCsv): void {
@@ -112,7 +112,7 @@ class BusinessDataExportController extends Controller
             });
             fwrite($stream, "],\"conversations\":[");
             $first = true;
-            Conversation::query()->with('customer:id,display_name,whatsapp_wa_id')->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($conversations) use ($stream, &$first): void {
+            Conversation::query()->with(['customer:id,display_name,whatsapp_wa_id', 'bookingSession' => fn ($query) => $query->where('tenant_id', $tenantId)])->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($conversations) use ($stream, &$first): void {
                 foreach ($conversations as $conversation) {
                     if (! $first) fwrite($stream, ',');
                     fwrite($stream, json_encode([
@@ -121,6 +121,11 @@ class BusinessDataExportController extends Controller
                         'customer' => ($conversation->customer ? ['id' => $conversation->customer->id, 'display_name' => $conversation->customer->display_name, 'whatsapp_wa_id' => $conversation->customer->whatsapp_wa_id] : null),
                         'status' => $conversation->status,
                         'automation_state' => $conversation->automation_state,
+                        'assigned_user_id' => $conversation->assigned_user_id,
+                        'handover_requested_at' => $conversation->handover_requested_at?->toIso8601String(),
+                        'handover_reason' => $conversation->handover_reason,
+                        'labels' => $conversation->labels,
+                        'booking_session' => ($conversation->bookingSession ? ['state'=>$conversation->bookingSession->state,'service_id'=>$conversation->bookingSession->service_id,'staff_id'=>$conversation->bookingSession->staff_id,'local_date'=>$conversation->bookingSession->local_date?->toDateString(),'offered_services'=>$conversation->bookingSession->offered_services,'offered_staff'=>$conversation->bookingSession->offered_staff,'offered_slots'=>$conversation->bookingSession->offered_slots,'appointment_id'=>$conversation->bookingSession->appointment_id,'expires_at'=>$conversation->bookingSession->expires_at?->toIso8601String()] : null),
                         'last_message_at' => $conversation->last_message_at?->toIso8601String(),
                         'created_at' => $conversation->created_at?->toIso8601String(),
                     ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
@@ -132,7 +137,7 @@ class BusinessDataExportController extends Controller
             Message::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($messages) use ($stream, &$first): void {
                 foreach ($messages as $message) {
                     if (! $first) fwrite($stream, ',');
-                    fwrite($stream, json_encode(['id' => $message->id, 'conversation_id' => $message->conversation_id, 'direction' => $message->direction, 'message_type' => $message->message_type, 'body' => $message->body, 'provider_message_id' => $message->provider_message_id, 'delivery_status' => $message->delivery_status, 'metadata' => $message->metadata, 'sent_at' => $message->sent_at?->toIso8601String(), 'created_at' => $message->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    fwrite($stream, json_encode(['id' => $message->id, 'conversation_id' => $message->conversation_id, 'reply_to_message_id' => $message->reply_to_message_id, 'reminder_id' => $message->reminder_id, 'direction' => $message->direction, 'message_type' => $message->message_type, 'body' => $message->body, 'provider_message_id' => $message->provider_message_id, 'delivery_status' => $message->delivery_status, 'metadata' => $message->metadata, 'sent_at' => $message->sent_at?->toIso8601String(), 'created_at' => $message->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                     $first = false;
                 }
             });
