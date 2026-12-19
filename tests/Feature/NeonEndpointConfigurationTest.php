@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Database\Connectors\NeonPostgresConnector;
 use App\Database\Connections\NeonPostgresConnection;
+use Illuminate\Support\Facades\DB;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -30,6 +31,19 @@ class NeonEndpointConfigurationTest extends TestCase
     {
         $this->assertSame('neon', config('database.connections.neon.driver'));
         $this->assertSame('pgsql', config('database.connections.pgsql.driver'));
+    }
+
+    public function test_neon_named_connection_uses_the_custom_postgres_connector(): void
+    {
+        if (env('NEON_CONNECTOR_TEST') !== '1') {
+            $this->markTestSkipped('The Neon connector integration check runs in the PostgreSQL CI job.');
+        }
+
+        $connection = DB::connection('neon');
+
+        $this->assertInstanceOf(NeonPostgresConnection::class, $connection);
+        $this->assertSame('pgsql', $connection->getDriverName());
+        $this->assertSame(1, (int) $connection->selectOne('select 1 as result')->result);
     }
 
     public function test_neon_connection_exposes_the_postgres_driver_dialect(): void
