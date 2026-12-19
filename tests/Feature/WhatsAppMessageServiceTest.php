@@ -34,8 +34,9 @@ class WhatsAppMessageServiceTest extends TestCase
         Queue::fake();
         Http::fake(function () {
             // RefreshDatabase keeps one outer test transaction open. The
-            // sender's own transaction must already be committed before HTTP.
-            $this->assertSame(1, DB::transactionLevel());
+            // delivery guard deliberately holds a second transaction and the
+            // customer row lock until the provider request has an outcome.
+            $this->assertSame(2, DB::transactionLevel());
 
             return Http::response([
                 'messages' => [['id' => 'wamid.outbound-1']],
