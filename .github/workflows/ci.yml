@@ -51,6 +51,7 @@ jobs:
       - name: Run PHP tests (PostgreSQL 16)
         env:
           DB_CONNECTION: pgsql
+          NEON_CONNECTOR_TEST: '1'
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
           DB_DATABASE: whatsapp_test
