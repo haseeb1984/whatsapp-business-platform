@@ -85,6 +85,17 @@ class WhatsAppConnectionController extends Controller
         $requestedStatus = $validated['status'] ?? null;
         $connection->fill($validated);
 
+        if ($tokenChanged) {
+            // A manually supplied replacement token has no trustworthy expiry
+            // metadata from the previous Embedded Signup credential. Clear the
+            // old expiry and failure marker so the scheduler cannot refresh the
+            // new token using stale credentials/lifetime information.
+            $connection->forceFill([
+                'access_token_expires_at' => null,
+                'token_refresh_failed_at' => null,
+            ]);
+        }
+
         if ($requestedStatus === 'disabled') {
             $connection->status = 'disabled';
             $connection->verified_at = null;
