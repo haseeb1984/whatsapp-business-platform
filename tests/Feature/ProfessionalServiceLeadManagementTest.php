@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Conversation;
 use App\Models\Customer;
+use App\Models\Message;
 use App\Models\ProfessionalServiceLead;
 use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Models\Tenant;
@@ -18,6 +19,39 @@ use Tests\TestCase;
 class ProfessionalServiceLeadManagementTest extends TestCase
 {
     use RefreshDatabase;
+
+
+    public function test_lead_service_window_uses_created_at_when_inbound_sent_at_is_null(): void
+    {
+        [$manager, $tenant] = $this->workspace('lead-service-window-null-sent-at@example.test');
+        $lead = $this->lead($tenant);
+
+        TenantContext::runForTenant($tenant->id, function () use ($lead): void {
+            Message::query()->create([
+                'conversation_id' => $lead->conversation_id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Recent inbound message without provider timestamp',
+                'sent_at' => null,
+                'created_at' => now()->subMinutes(10),
+            ]);
+            Message::query()->create([
+                'conversation_id' => $lead->conversation_id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Older provider timestamp',
+                'sent_at' => now()->subHours(25),
+                'created_at' => now()->subMinutes(2),
+            ]);
+        });
+
+        $this->actingAs($manager)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/business/leads')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('leads.0.id', $lead->id)
+                ->where('leads.0.service_window_open', true));
+    }
 
     public function test_manager_can_assign_and_qualify_a_lead_with_audit_events(): void
     {
