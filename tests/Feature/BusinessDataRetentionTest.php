@@ -770,7 +770,11 @@ class BusinessDataRetentionTest extends TestCase
         });
         Artisan::call('customer-deletions:process');
 
-        $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('customer_deletion_requests', [
+            'id' => $deletion->id,
+            'status' => 'completed',
+            'customer_identifier_hash' => hash_hmac('sha256', '923009998877', (string) config('app.key')),
+        ]);
         $this->assertDatabaseHas('customers', ['id' => $customer->id, 'display_name' => 'Deleted customer', 'whatsapp_wa_id' => 'deleted-'.$customer->id, 'profile_metadata' => null]);
         $this->assertDatabaseHas('messages', ['id' => $message->id, 'body' => null, 'metadata' => null]);
         $this->assertDatabaseHas('commerce_order_sessions', ['id' => $commerceSession->id, 'state' => 'expired', 'shipping_address' => null, 'last_reply' => null, 'product_id' => null, 'quantity' => null]);
