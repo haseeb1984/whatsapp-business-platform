@@ -246,19 +246,20 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             throw new \UnexpectedValueException('Inbound Meta message is missing its sender or provider ID.');
         }
 
+        // Check the deletion tombstone before deduplication. Even a duplicate
+        // provider message must have its late webhook payload redacted after
+        // deletion; otherwise the early duplicate return would retain the sender
+        // and message body in a newly received event row.
+        if ($this->hasCompletedDeletionTombstone($waId)) {
+            $this->redactLateDeletedInboundEvent($providerMessageId);
+
+            return null;
+        }
+
         // Meta retries provider events. Deduplicate before creating a conversation:
         // otherwise a delayed duplicate can create a fresh open conversation after
         // the original conversation has already been closed.
         if (Message::query()->where('provider_message_id', $providerMessageId)->exists()) {
-            return null;
-        }
-
-        // Check an existing tombstone before using or creating any customer.
-        // This also suppresses late duplicates if an administrator has manually
-        // recreated a customer row for the same sender after deletion.
-        if ($this->hasCompletedDeletionTombstone($waId)) {
-            $this->redactLateDeletedInboundEvent($providerMessageId);
-
             return null;
         }
 
