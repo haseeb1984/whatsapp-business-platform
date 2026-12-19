@@ -10,7 +10,7 @@ use App\\Models\\User;
 use App\\Support\\Tenancy\\TenantContext;
 use Illuminate\\Foundation\\Testing\\RefreshDatabase;
 use Illuminate\\Http\\UploadedFile;
-use Illuminate\\Support\\Facades\\Storage;
+use Illuminate\\Support\\Facades\\DB;\nuse Illuminate\\Support\\Facades\\Storage;
 use Mockery;
 use Tests\\TestCase;
 
@@ -74,6 +74,6 @@ class BillingPaymentSubmissionTest extends TestCase
             ])
             ->assertSessionHasErrors('receipt');
 
-        $this->assertSame(0, BillingPayment::query()->count());
+        $this->assertSame(0, DB::table('billing_payments')->count());
     }
 }
