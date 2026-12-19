@@ -288,12 +288,15 @@ class AppointmentCalendarOrchestrationTest extends TestCase
     public function test_calendar_reconciliation_renews_lease_while_paid_access_is_inactive(): void
     {
         [$tenant, $appointment] = $this->booking('calendar-paid-access-paused');
-        $appointment->forceFill([
-            'status' => 'calendar_pending',
-            'calendar_sync_status' => 'unknown',
-            'updated_at' => now()->subMinutes(20),
-        ])->saveQuietly();
-        $previousUpdatedAt = $appointment->fresh()->updated_at;
+        $previousUpdatedAt = TenantContext::runForTenant($tenant->id, function () use ($appointment) {
+            $appointment->forceFill([
+                'status' => 'calendar_pending',
+                'calendar_sync_status' => 'unknown',
+                'updated_at' => now()->subMinutes(20),
+            ])->saveQuietly();
+
+            return $appointment->fresh()->updated_at;
+        });
 
         $entitlement = \Mockery::mock(SubscriptionEntitlement::class);
         $entitlement->shouldReceive('hasPaidAccess')->once()->with(\Mockery::type(Tenant::class))->andReturn(false);
