@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Models\RestaurantReservation;
 use App\Models\RestaurantTable;
+use App\Models\Tenant;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -37,35 +39,51 @@ class RestaurantTableController extends Controller
 
     public function update(Request $request, RestaurantTable $restaurantTable): RedirectResponse
     {
-        $validated = $this->validated($request, $restaurantTable);
-        $activeReservations = RestaurantReservation::query()
-            ->where('restaurant_table_id', $restaurantTable->id)
-            ->where(function ($statusQuery): void {
-                $statusQuery->where('status', 'confirmed')
-                    ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', CarbonImmutable::now()));
-            });
+        $tenantId = app(TenantContext::class)->id();
 
-        if (! $validated['active'] && $activeReservations->exists()) {
-            throw ValidationException::withMessages(['active' => 'This table has pending or confirmed reservations. Cancel or reassign them before deactivating it.']);
-        }
+        DB::transaction(function () use ($request, $restaurantTable, $tenantId): void {
+            // Reservation creation takes this same tenant lock before locking tables.
+            // Serializing table changes here prevents capacity/deactivation races.
+            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $lockedTable = RestaurantTable::query()->lockForUpdate()->findOrFail($restaurantTable->id);
+            $validated = $this->validated($request, $lockedTable);
 
-        $largestParty = (clone $activeReservations)->max('party_size');
-        if ($largestParty !== null && $validated['capacity'] < (int) $largestParty) {
-            throw ValidationException::withMessages(['capacity' => 'Capacity cannot be reduced below the size of an existing pending or confirmed reservation.']);
-        }
+            $activeReservations = RestaurantReservation::query()
+                ->where('restaurant_table_id', $lockedTable->id)
+                ->where(function ($statusQuery): void {
+                    $statusQuery->where('status', 'confirmed')
+                        ->orWhere(fn ($pending) => $pending->where('status', 'pending_confirmation')->where('hold_expires_at', '>', CarbonImmutable::now()));
+                });
 
-        $restaurantTable->fill($validated)->save();
+            if (! $validated['active'] && $activeReservations->exists()) {
+                throw ValidationException::withMessages(['active' => 'This table has pending or confirmed reservations. Cancel or reassign them before deactivating it.']);
+            }
+
+            $largestParty = (clone $activeReservations)->max('party_size');
+            if ($largestParty !== null && $validated['capacity'] < (int) $largestParty) {
+                throw ValidationException::withMessages(['capacity' => 'Capacity cannot be reduced below the size of an existing pending or confirmed reservation.']);
+            }
+
+            $lockedTable->fill($validated)->save();
+        });
 
         return back()->with('success', 'Restaurant table updated.');
     }
 
     public function destroy(RestaurantTable $restaurantTable): RedirectResponse
     {
-        if (RestaurantReservation::query()->where('restaurant_table_id', $restaurantTable->id)->exists()) {
-            throw ValidationException::withMessages(['table' => 'This table has reservation history. Deactivate it instead of deleting it.']);
-        }
+        $tenantId = app(TenantContext::class)->id();
 
-        $restaurantTable->delete();
+        DB::transaction(function () use ($restaurantTable, $tenantId): void {
+            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $lockedTable = RestaurantTable::query()->lockForUpdate()->findOrFail($restaurantTable->id);
+
+            if (RestaurantReservation::query()->where('restaurant_table_id', $lockedTable->id)->exists()) {
+                throw ValidationException::withMessages(['table' => 'This table has reservation history. Deactivate it instead of deleting it.']);
+            }
+
+            $lockedTable->delete();
+        });
 
         return back()->with('success', 'Restaurant table removed.');
     }
