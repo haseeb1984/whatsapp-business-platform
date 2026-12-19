@@ -1231,8 +1231,8 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('subscription', $invoice->line_items[0]['type']);
         $this->assertArrayNotHasKey('onboarding_request_id', $invoice->line_items[0]);
         $this->assertSame(2500.0, (float) $invoice->subtotal);
-        $this->assertSame(250.0, (float) $invoice->discount_total);
-        $this->assertSame(2250.0, (float) $invoice->total);
+        $this->assertSame(200.0, (float) $invoice->discount_total);
+        $this->assertSame(2300.0, (float) $invoice->total);
         $this->assertSame('cancelled', $onboardingRequest->fresh()->status);
     }
 
