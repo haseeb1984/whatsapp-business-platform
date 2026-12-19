@@ -45,15 +45,13 @@ class SendRestaurantReservationNotification implements ShouldQueue
     {
         TenantContext::runForTenant($this->tenantId, function () use ($messenger): void {
             if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
-                DB::transaction(function (): void {
-                    $notification = RestaurantReservationNotification::query()->lockForUpdate()->find($this->notificationId);
-                    if ($notification && $notification->status === 'pending') {
-                        $notification->forceFill([
-                            'status' => 'needs_staff_action',
-                            'failure_reason' => 'paid_access_inactive',
-                        ])->save();
-                    }
-                });
+                $snapshot = RestaurantReservationNotification::query()->find($this->notificationId);
+                if ($snapshot) {
+                    $this->persistProcessingOutcome($snapshot->restaurant_reservation_id, [
+                        'status' => 'needs_staff_action',
+                        'failure_reason' => 'paid_access_inactive',
+                    ], ['pending']);
+                }
 
                 return;
             }
@@ -169,9 +167,9 @@ class SendRestaurantReservationNotification implements ShouldQueue
             }
         });
     }
-    private function persistProcessingOutcome(string $reservationId, array $attributes): void
+    private function persistProcessingOutcome(string $reservationId, array $attributes, array $allowedStatuses = ['processing']): void
     {
-        DB::transaction(function () use ($reservationId, $attributes): void {
+        DB::transaction(function () use ($reservationId, $attributes, $allowedStatuses): void {
             // Recheck under the same customer-first lock order as deletion. A
             // deletion may commit after this job claims the notification.
             $reservation = RestaurantReservation::query()->find($reservationId);
@@ -183,7 +181,7 @@ class SendRestaurantReservationNotification implements ShouldQueue
                     ->first()
                 : null;
             $record = RestaurantReservationNotification::query()->lockForUpdate()->find($this->notificationId);
-            if (! $record || $record->status !== 'processing') {
+            if (! $record || ! in_array($record->status, $allowedStatuses, true)) {
                 return;
             }
 
@@ -215,11 +213,11 @@ class SendRestaurantReservationNotification implements ShouldQueue
     {
         TenantContext::runForTenant($this->tenantId, function (): void {
             $notification = RestaurantReservationNotification::query()->find($this->notificationId);
-            if ($notification && $notification->status === 'processing') {
-                $notification->forceFill([
+            if ($notification) {
+                $this->persistProcessingOutcome($notification->restaurant_reservation_id, [
                     'status' => 'needs_staff_action',
                     'failure_reason' => 'notification_job_failed',
-                ])->save();
+                ]);
             }
         });
 
