@@ -81,61 +81,7 @@ class ProcessCustomerDeletionRequests extends Command
                         if (! $customer) {
                             return 'skipped';
                         }
-                        $originalWhatsAppId = (string) $customer->whatsapp_wa_id;
 
-                        WebhookEvent::query()
-                            ->where('tenant_id', $request->tenant_id)
-                            ->whereIn('event_type', ['message.received', 'message.status'])
-                            ->orderBy('id')
-                            ->chunkById(300, function ($events) use ($request, $originalWhatsAppId): void {
-                                foreach ($events as $candidateEvent) {
-                                    $candidatePayload = $candidateEvent->payload;
-                                    if (! is_array($candidatePayload)) {
-                                        continue;
-                                    }
-
-                                    $candidateRecipient = $candidateEvent->event_type === 'message.received'
-                                        ? ($candidatePayload['from'] ?? null)
-                                        : ($candidatePayload['recipient_id'] ?? null);
-                                    if (! is_string($candidateRecipient) || ! hash_equals($originalWhatsAppId, $candidateRecipient)) {
-                                        continue;
-                                    }
-
-                                    // Serialize webhook redaction with event processing. A worker that
-                                    // already owns the event row finishes first; we then redact its
-                                    // payload before collecting the customer's conversations.
-                                    $event = WebhookEvent::query()
-                                        ->where('tenant_id', $request->tenant_id)
-                                        ->whereKey($candidateEvent->id)
-                                        ->lockForUpdate()
-                                        ->first();
-                                    if (! $event || ! is_array($event->payload)) {
-                                        continue;
-                                    }
-
-                                    $payload = $event->payload;
-                                    $recipient = $event->event_type === 'message.received'
-                                        ? ($payload['from'] ?? null)
-                                        : ($payload['recipient_id'] ?? null);
-                                    if (! is_string($recipient) || ! hash_equals($originalWhatsAppId, $recipient)) {
-                                        continue;
-                                    }
-
-                                    $redactedPayload = ['redacted' => true];
-                                    foreach (['id', 'timestamp', 'type', 'status'] as $field) {
-                                        if (isset($payload[$field]) && (is_string($payload[$field]) || is_numeric($payload[$field]))) {
-                                            $redactedPayload[$field] = $payload[$field];
-                                        }
-                                    }
-
-                                    $attributes = ['payload' => $redactedPayload];
-                                    if ($event->status === 'pending') {
-                                        $attributes['status'] = 'failed';
-                                        $attributes['error_summary'] = 'Customer data deleted; webhook payload redacted.';
-                                    }
-                                    $event->forceFill($attributes)->save();
-                                }
-                            });
 
                         $conversationIds = DB::table('conversations')
                             ->select('id')
@@ -194,6 +140,61 @@ class ProcessCustomerDeletionRequests extends Command
 
                             return 'held';
                         }
+
+
+                        WebhookEvent::query()
+                            ->where('tenant_id', $request->tenant_id)
+                            ->whereIn('event_type', ['message.received', 'message.status'])
+                            ->orderBy('id')
+                            ->chunkById(300, function ($events) use ($request, $originalWhatsAppId): void {
+                                foreach ($events as $candidateEvent) {
+                                    $candidatePayload = $candidateEvent->payload;
+                                    if (! is_array($candidatePayload)) {
+                                        continue;
+                                    }
+
+                                    $candidateRecipient = $candidateEvent->event_type === 'message.received'
+                                        ? ($candidatePayload['from'] ?? null)
+                                        : ($candidatePayload['recipient_id'] ?? null);
+                                    if (! is_string($candidateRecipient) || ! hash_equals($originalWhatsAppId, $candidateRecipient)) {
+                                        continue;
+                                    }
+
+                                    // Serialize webhook redaction with event processing. A worker that
+                                    // already owns the event row finishes first; we then redact its
+                                    // payload before collecting the customer's conversations.
+                                    $event = WebhookEvent::query()
+                                        ->where('tenant_id', $request->tenant_id)
+                                        ->whereKey($candidateEvent->id)
+                                        ->lockForUpdate()
+                                        ->first();
+                                    if (! $event || ! is_array($event->payload)) {
+                                        continue;
+                                    }
+
+                                    $payload = $event->payload;
+                                    $recipient = $event->event_type === 'message.received'
+                                        ? ($payload['from'] ?? null)
+                                        : ($payload['recipient_id'] ?? null);
+                                    if (! is_string($recipient) || ! hash_equals($originalWhatsAppId, $recipient)) {
+                                        continue;
+                                    }
+
+                                    $redactedPayload = ['redacted' => true];
+                                    foreach (['id', 'timestamp', 'type', 'status'] as $field) {
+                                        if (isset($payload[$field]) && (is_string($payload[$field]) || is_numeric($payload[$field]))) {
+                                            $redactedPayload[$field] = $payload[$field];
+                                        }
+                                    }
+
+                                    $attributes = ['payload' => $redactedPayload];
+                                    if ($event->status === 'pending') {
+                                        $attributes['status'] = 'failed';
+                                        $attributes['error_summary'] = 'Customer data deleted; webhook payload redacted.';
+                                    }
+                                    $event->forceFill($attributes)->save();
+                                }
+                            });
 
                         DB::table('messages')
                             ->where('tenant_id', $request->tenant_id)
