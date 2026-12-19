@@ -421,6 +421,42 @@ class RestaurantReservationTest extends TestCase
         });
     }
 
+    public function test_reservation_notification_worker_skips_anonymized_customers_without_sending(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-deleted-customer');
+        $notification = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservationNotification {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)
+                ->requestReservation($customer->id, '2026-12-02 19:00', 2, 'reservation-deleted-customer');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            $notification = RestaurantReservationNotification::query()->create([
+                'restaurant_reservation_id' => $reservation->id,
+                'event' => 'confirmed',
+                'status' => 'pending',
+            ]);
+
+            $customer->forceFill([
+                'whatsapp_wa_id' => 'deleted-'.$customer->id,
+                'display_name' => null,
+            ])->save();
+
+            return $notification;
+        });
+
+        $messenger = \\Mockery::mock(\\App\\Services\\Messaging\\WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))->handle($messenger);
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', [
+            'id' => $notification->id,
+            'status' => 'not_applicable',
+            'message_id' => null,
+            'failure_reason' => 'customer_deleted',
+        ]);
+    }
+
     public function test_notification_outside_customer_service_window_requires_approved_template(): void
     {
         [$tenant, $customer] = $this->workspace('reservation-notification-template-required');
