@@ -514,7 +514,7 @@ class OrderManagementTest extends TestCase
             return [
                 $order,
                 OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail(),
-                \\App\\Models\\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
+                \App\Models\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
             ];
         });
         $subscription->forceFill(['ends_at' => now()->subMinute()])->save();
