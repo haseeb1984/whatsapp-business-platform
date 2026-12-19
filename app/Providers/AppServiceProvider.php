@@ -21,7 +21,13 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        DB::extend('pgsql', function (array $config, string $name): PostgresConnection {
+        DB::extend('pgsql', function (array $config, string $name) {
+            // Preserve tests and explicit aliases that intentionally map a
+            // connection named "pgsql" to another driver (for example SQLite).
+            if (($config['driver'] ?? null) !== 'pgsql') {
+                return $this->app['db.factory']->make($config, $name);
+            }
+
             $connector = new NeonPostgresConnector();
 
             return new PostgresConnection(
