@@ -643,7 +643,7 @@ class OrderManagementTest extends TestCase
     {
         [, $tenant] = $this->workspace('orders-outbox-delete-race@example.test');
         [$customer, $notification] = TenantContext::runForTenant($tenant->id, function (): array {
-            $customer = AppModelsCustomer::query()->create(['whatsapp_wa_id' => '923001112278']);
+            $customer = \App\Models\Customer::query()->create(['whatsapp_wa_id' => '923001112278']);
             $order = Order::query()->create([
                 'customer_id' => $customer->id,
                 'order_number' => 'ORD-OUTBOX-DELETE-RACE',
