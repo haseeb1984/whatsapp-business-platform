@@ -21,42 +21,10 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $makeNeonConnection = function (array $config, string $name) {
-            $driver = $config['driver'] ?? null;
-
-            // Tests and legacy aliases may intentionally map a connection
-            // named "pgsql" to SQLite. Keep those on Laravel's normal factory.
-            if ($driver !== null && ! in_array($driver, ['pgsql', 'neon'], true)) {
-                return $this->app['db.factory']->make($config, $name);
-            }
-
+        DB::extend('neon', function (array $config, string $name) {
+            // Keep the internal connector selector separate from Laravel's
+            // PostgreSQL dialect so schema and migration behavior stay native.
             $config['driver'] = 'pgsql';
-            $connector = new NeonPostgresConnector();
-
-            return new NeonPostgresConnection(
-                $connector->connect($config),
-                $config['database'],
-                $config['prefix'] ?? '',
-                $config,
-            );
-        };
-
-        // Keep DB_CONNECTION=pgsql compatible while allowing an explicit
-        // DB_CONNECTION=neon alias for new deployments.
-        DB::extend('neon', $makeNeonConnection);
-
-        // Preserve the native pgsql connection unless an endpoint fallback
-        // was explicitly configured. This also normalizes partial legacy
-        // pgsql configs before Laravel's connection factory reads the driver.
-        DB::extend('pgsql', function (array $config, string $name) {
-            if (! isset($config['driver'])) {
-                $config['driver'] = 'pgsql';
-            }
-
-            if ($config['driver'] !== 'pgsql' || empty($config['neon_endpoint'])) {
-                return $this->app['db.factory']->make($config, $name);
-            }
-
             $connector = new NeonPostgresConnector();
 
             return new NeonPostgresConnection(
