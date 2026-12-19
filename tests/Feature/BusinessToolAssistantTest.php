@@ -94,6 +94,53 @@ class BusinessToolAssistantTest extends TestCase
         }
     }
 
+
+    public function test_service_tools_are_not_available_to_retail_or_restaurant_workspaces(): void
+    {
+        foreach (['retail', 'restaurant'] as $businessType) {
+            $tenant = $this->tenant('business-tools-services-'.$businessType);
+            $tenant->forceFill(['business_type' => $businessType])->save();
+
+            foreach ([
+                ['tool' => 'list_services', 'arguments' => []],
+                ['tool' => 'search_services', 'arguments' => ['query' => 'consultation']],
+                ['tool' => 'list_available_slots', 'arguments' => ['service_name' => 'Consultation', 'date' => '2026-11-23']],
+            ] as $tool) {
+                $assistant = $this->assistant([
+                    'decision' => 'tool',
+                    'tool' => $tool['tool'],
+                    'arguments' => $tool['arguments'],
+                ]);
+
+                $result = TenantContext::runForTenant($tenant->id, fn () => $assistant->answer('Show service information', 'en'));
+                $this->assertSame('not_handled', $result->status, $businessType.' must not execute '.$tool['tool']);
+                $this->assertNull($result->answer);
+            }
+        }
+    }
+
+    public function test_retail_workspace_cannot_read_appointment_booking_policy_through_ai_tool(): void
+    {
+        $tenant = $this->tenant('business-tools-retail-booking-policy');
+        $tenant->forceFill(['business_type' => 'retail'])->save();
+        TenantContext::runForTenant($tenant->id, fn () => BookingPolicy::query()->create([
+            'minimum_notice_minutes' => 90,
+            'booking_horizon_days' => 45,
+            'slot_interval_minutes' => 30,
+            'hold_minutes' => 12,
+        ]));
+
+        $assistant = $this->assistant([
+            'decision' => 'tool',
+            'tool' => 'get_booking_policy',
+            'arguments' => [],
+        ]);
+        $result = TenantContext::runForTenant($tenant->id, fn () => $assistant->answer('How far in advance can I book?', 'en'));
+
+        $this->assertSame('not_handled', $result->status);
+        $this->assertNull($result->answer);
+    }
+
     public function test_business_hours_tool_uses_only_configured_tenant_hours(): void
     {
         $tenant = $this->tenant('business-tools-hours');
