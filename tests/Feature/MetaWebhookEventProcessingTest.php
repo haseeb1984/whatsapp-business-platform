@@ -89,7 +89,7 @@ class MetaWebhookEventProcessingTest extends TestCase
         (new ProcessMetaWebhookEvent($first->id))->handle();
         (new ProcessMetaWebhookEvent($second->id))->handle();
 
-        $this->assertDatabaseCount('customers', 1);
+        $this->assertDatabaseCount('customers', 2);
         $this->assertDatabaseCount('conversations', 1);
         $this->assertDatabaseCount('messages', 1);
         $this->assertDatabaseHas('webhook_events', ['id' => $second->id, 'status' => 'processed']);
@@ -364,6 +364,13 @@ class MetaWebhookEventProcessingTest extends TestCase
             ]);
 
             $customer->forceFill(['whatsapp_wa_id' => 'deleted-'.$customer->id])->save();
+
+            // Even if a staff member manually recreates the sender row, a late
+            // provider retry must not attach new personal data to that identity.
+            Customer::query()->create([
+                'whatsapp_wa_id' => '923001112233',
+                'display_name' => 'Manually re-added sender',
+            ]);
         });
 
         $event = $this->inboundEvent($tenant->id, 'wamid.late-after-deletion');
