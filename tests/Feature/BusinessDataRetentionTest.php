@@ -248,6 +248,19 @@ class BusinessDataRetentionTest extends TestCase
         [$otherUser, $otherTenant] = $this->workspace('other-export@example.test');
         $this->createConversationData($tenant, '923001111111', 'Visible export message');
         $this->createConversationData($otherTenant, '923002222222', 'Other tenant secret');
+        TenantContext::runForTenant($tenant->id, function () use ($tenant, $user): void {
+            AuditEvent::query()->create([
+                'tenant_id' => $tenant->id, 'actor_user_id' => $user->id, 'event' => 'export.audit.visible',
+                'subject_type' => 'customer', 'ip_address' => '192.0.2.10',
+                'user_agent' => 'Export test agent', 'metadata' => ['reason' => 'data portability'], 'created_at' => now(),
+            ]);
+        });
+        TenantContext::runForTenant($otherTenant->id, function () use ($otherTenant, $otherUser): void {
+            AuditEvent::query()->create([
+                'tenant_id' => $otherTenant->id, 'actor_user_id' => $otherUser->id, 'event' => 'export.audit.secret',
+                'subject_type' => 'customer', 'metadata' => ['secret' => 'other workspace'], 'created_at' => now(),
+            ]);
+        });
         $exportCustomer = null;
         TenantContext::runForTenant($tenant->id, function () use (&$exportCustomer): void {
             $exportCustomer = Customer::query()->create(['whatsapp_wa_id' => '923001111112', 'display_name' => 'Export vertical customer']);
@@ -287,6 +300,10 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertStringContainsString('"professional_service_proposals"', $body);
         $this->assertStringContainsString('Window seat', $body);
         $this->assertStringContainsString('Website project', $body);
+        $this->assertStringContainsString('export.audit.visible', $body);
+        $this->assertStringContainsString('data portability', $body);
+        $this->assertStringNotContainsString('export.audit.secret', $body);
+        $this->assertStringNotContainsString('other workspace', $body);
         $this->assertStringNotContainsString('Other tenant secret', $body);
         $this->assertStringNotContainsString('eyJpdiI6', $body);
     }
