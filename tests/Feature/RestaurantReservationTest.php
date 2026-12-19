@@ -495,7 +495,7 @@ class RestaurantReservationTest extends TestCase
             return [$notification, $outbound];
         });
 
-        $messenger = \\Mockery::mock(\\App\\Services\\Messaging\\WhatsAppMessageService::class);
+        $messenger = \Mockery::mock(\App\Services\\Messaging\\WhatsAppMessageService::class);
         $messenger->shouldReceive('sendText')->once()->andReturnUsing(function () use ($customer, $outbound): Message {
             $customer->forceFill([
                 'whatsapp_wa_id' => 'deleted-'.$customer->id,
