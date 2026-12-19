@@ -108,6 +108,26 @@ class BookingPolicyAndStaffExceptionsTest extends TestCase
         $this->assertDatabaseCount('staff_availability_exceptions', 1);
     }
 
+
+    public function test_retail_tenant_cannot_access_appointment_booking_policy(): void
+    {
+        [$admin, $tenant] = $this->workspace('policy-retail-denied@example.test', 'business_admin');
+        $tenant->forceFill(['business_type' => 'retail'])->save();
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/business/appointments/policy')
+            ->assertNotFound();
+
+        $this->put('/business/appointments/policy', [
+            'minimum_notice_minutes' => 0,
+            'booking_horizon_days' => 30,
+            'slot_interval_minutes' => 15,
+            'hold_minutes' => 10,
+        ])->assertNotFound();
+
+        $this->assertDatabaseMissing('booking_policies', ['tenant_id' => $tenant->id]);
+    }
+
     public function test_staff_cannot_change_booking_policy_or_staff_exceptions(): void
     {
         [$staffUser, $tenant, $staff] = $this->workspace('policy-staff@example.test', 'staff');
