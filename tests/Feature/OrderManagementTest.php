@@ -655,7 +655,7 @@ class OrderManagementTest extends TestCase
             return [$customer, OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail()];
         });
 
-        $notifier = \\Mockery::mock(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class);
+        $notifier = \Mockery::mock(\App\Services\\Commerce\\OrderCustomerStatusNotificationService::class);
         $notifier->shouldReceive('notify')->once()->andReturnUsing(function (Order $order) use ($customer): string {
             $customer->forceFill([
                 'whatsapp_wa_id' => 'deleted-'.$customer->id,
@@ -664,7 +664,7 @@ class OrderManagementTest extends TestCase
 
             return 'queued';
         });
-        app()->instance(AppServicesCommerceOrderCustomerStatusNotificationService::class, $notifier);
+        app()->instance(\App\Services\Commerce\OrderCustomerStatusNotificationService::class, $notifier);
 
         SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
 
