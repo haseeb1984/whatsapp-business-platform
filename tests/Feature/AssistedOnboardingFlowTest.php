@@ -1217,6 +1217,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $invoice = BillingInvoice::query()->where('tenant_id', $tenant->id)->firstOrFail();
         $onboardingRequest = AssistedOnboardingRequest::query()->where('tenant_id', $tenant->id)->firstOrFail();
         $this->assertCount(2, $invoice->line_items);
+        $invoice->update(['discount_total' => 600, 'total' => (float) $invoice->subtotal - 600]);
 
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
         $admin = $this->user('platform-admin@example.test');
@@ -1230,7 +1231,8 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('subscription', $invoice->line_items[0]['type']);
         $this->assertArrayNotHasKey('onboarding_request_id', $invoice->line_items[0]);
         $this->assertSame(2500.0, (float) $invoice->subtotal);
-        $this->assertSame(2500.0, (float) $invoice->total);
+        $this->assertSame(250.0, (float) $invoice->discount_total);
+        $this->assertSame(2250.0, (float) $invoice->total);
         $this->assertSame('cancelled', $onboardingRequest->fresh()->status);
     }
 
