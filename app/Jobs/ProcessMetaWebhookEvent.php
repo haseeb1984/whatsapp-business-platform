@@ -235,27 +235,21 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             return null;
         }
 
+        // Check an existing tombstone before using or creating any customer.
+        // This also suppresses late duplicates if an administrator has manually
+        // recreated a customer row for the same sender after deletion.
+        if ($this->hasCompletedDeletionTombstone($waId)) {
+            $this->redactLateDeletedInboundEvent($providerMessageId);
+
+            return null;
+        }
+
         $customer = Customer::query()->where('whatsapp_wa_id', $waId)->lockForUpdate()->first();
         if (! $customer) {
-            // A completed deletion leaves a keyed, non-reversible sender tombstone.
-            // Check after the customer lookup/lock so a worker waiting behind the
-            // deletion transaction observes its committed tombstone before creating
-            // a replacement customer for a late Meta retry.
-            $identifierHash = hash_hmac('sha256', $waId, (string) config('app.key'));
-            $wasDeleted = CustomerDeletionRequest::query()
-                ->where('customer_identifier_hash', $identifierHash)
-                ->where('status', 'completed')
-                ->exists();
-
-            if ($wasDeleted) {
-                $event = WebhookEvent::query()->find($this->eventId);
-                if ($event) {
-                    $redactedPayload = ['redacted' => true];
-                    if (is_string($providerMessageId) && $providerMessageId !== '') {
-                        $redactedPayload['id'] = $providerMessageId;
-                    }
-                    $event->forceFill(['payload' => $redactedPayload])->save();
-                }
+            // Recheck after the customer lookup/lock: a deletion transaction may
+            // have committed while this worker waited for the customer row.
+            if ($this->hasCompletedDeletionTombstone($waId)) {
+                $this->redactLateDeletedInboundEvent($providerMessageId);
 
                 return null;
             }
@@ -320,6 +314,31 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         }
 
         return null;
+    }
+
+    private function hasCompletedDeletionTombstone(string $waId): bool
+    {
+        $identifierHash = hash_hmac('sha256', $waId, (string) config('app.key'));
+
+        return CustomerDeletionRequest::query()
+            ->where('customer_identifier_hash', $identifierHash)
+            ->where('status', 'completed')
+            ->exists();
+    }
+
+    private function redactLateDeletedInboundEvent(string $providerMessageId): void
+    {
+        $event = WebhookEvent::query()->find($this->eventId);
+        if (! $event) {
+            return;
+        }
+
+        $redactedPayload = ['redacted' => true];
+        if ($providerMessageId !== '') {
+            $redactedPayload['id'] = $providerMessageId;
+        }
+
+        $event->forceFill(['payload' => $redactedPayload])->save();
     }
 
     private function processMessageStatus(array $payload): void
