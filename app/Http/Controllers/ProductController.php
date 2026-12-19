@@ -152,13 +152,29 @@ class ProductController extends Controller
 
     public function destroy(Product $product): RedirectResponse
     {
-        if (OrderItem::query()->where('product_id', $product->id)->exists() || InventoryMovement::query()->where('product_id', $product->id)->exists()) {
-            $product->forceFill(['active' => false])->save();
-            return back()->with('success', 'Product archived because it is referenced by order history.');
-        }
+        $archived = DB::transaction(function () use ($product): bool {
+            // Serialize deletion with checkout and stock movements on the product row.
+            $lockedProduct = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $hasHistory = OrderItem::query()->where('product_id', $lockedProduct->id)->exists()
+                || InventoryMovement::query()->where('product_id', $lockedProduct->id)->exists();
 
-        $product->delete();
-        return back()->with('success', 'Product removed.');
+            if ($hasHistory) {
+                $lockedProduct->forceFill(['active' => false])->save();
+
+                return true;
+            }
+
+            $lockedProduct->delete();
+
+            return false;
+        });
+
+        return back()->with(
+            'success',
+            $archived
+                ? 'Product archived because it is referenced by order history.'
+                : 'Product removed.',
+        );
     }
 
     private function validated(Request $request, ?Product $product = null): array
