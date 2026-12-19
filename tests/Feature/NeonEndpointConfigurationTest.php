@@ -1,0 +1,44 @@
+<?php
+
+namespace Tests\\Feature;
+
+use Illuminate\\Database\\Connectors\\PostgresConnector;
+use ReflectionMethod;
+use Tests\\TestCase;
+
+class NeonEndpointConfigurationTest extends TestCase
+{
+    public function test_neon_endpoint_is_passed_as_a_postgres_startup_option(): void
+    {
+        $config = [
+            'host' => 'ep-test.us-east-2.aws.neon.tech',
+            'port' => 5432,
+            'database' => 'neondb',
+            'charset' => 'utf8',
+            'sslmode' => 'require',
+            'server_options' => ['endpoint' => 'ep-test'],
+        ];
+
+        $method = new ReflectionMethod(PostgresConnector::class, 'getDsn');
+        $dsn = $method->invoke(new PostgresConnector(), $config);
+
+        $this->assertStringContainsString("options='-c endpoint=ep-test'", $dsn);
+    }
+
+    public function test_postgres_dsn_omits_neon_endpoint_option_when_not_configured(): void
+    {
+        $config = [
+            'host' => '127.0.0.1',
+            'port' => 5432,
+            'database' => 'whatsapp_business',
+            'charset' => 'utf8',
+            'sslmode' => 'require',
+            'server_options' => [],
+        ];
+
+        $method = new ReflectionMethod(PostgresConnector::class, 'getDsn');
+        $dsn = $method->invoke(new PostgresConnector(), $config);
+
+        $this->assertStringNotContainsString('options=', $dsn);
+    }
+}
