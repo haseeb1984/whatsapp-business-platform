@@ -387,6 +387,62 @@ class MetaWebhookEventProcessingTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_late_status_webhook_redacts_deleted_customer_recipient(): void
+    {
+        $tenant = $this->tenant('processor-deleted-status-tombstone');
+        $message = TenantContext::runForTenant($tenant->id, function (): Message {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001112233']);
+            $conversation = Conversation::query()->create(['customer_id' => $customer->id]);
+            $message = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Private outbound content',
+                'provider_message_id' => 'wamid.deleted-status',
+                'delivery_status' => 'pending',
+            ]);
+
+            CustomerDeletionRequest::query()->create([
+                'customer_id' => $customer->id,
+                'reason' => 'Customer requested deletion',
+                'status' => 'completed',
+                'requested_at' => now()->subDays(30),
+                'scheduled_for' => now()->subDays(1),
+                'completed_at' => now(),
+                'customer_identifier_hash' => hash_hmac('sha256', '923001112233', (string) config('app.key')),
+            ]);
+
+            $customer->forceFill(['whatsapp_wa_id' => 'deleted-'.$customer->id])->save();
+
+            return $message;
+        });
+
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'late-deleted-status'),
+            'event_type' => 'message.status',
+            'payload' => [
+                'id' => 'wamid.deleted-status',
+                'recipient_id' => '923001112233',
+                'status' => 'delivered',
+            ],
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]);
+
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $this->assertDatabaseHas('webhook_events', ['id' => $event->id, 'status' => 'processed']);
+        $this->assertSame([
+            'redacted' => true,
+            'id' => 'wamid.deleted-status',
+            'status' => 'delivered',
+        ], $event->fresh()->payload);
+        $this->assertSame('pending', $message->fresh()->delivery_status);
+    }
+
     private function inboundEvent(string $tenantId, string $providerMessageId): WebhookEvent
     {
         return WebhookEvent::query()->create([
