@@ -841,6 +841,43 @@ class BusinessDataRetentionTest extends TestCase
         });
     }
 
+    public function test_csv_export_includes_only_the_current_workspaces_audit_events(): void
+    {
+        [$user, $tenant] = $this->workspace('csv-audit-export@example.test');
+        [$otherUser, $otherTenant] = $this->workspace('other-csv-audit-export@example.test');
+
+        TenantContext::runForTenant($tenant->id, function () use ($tenant, $user): void {
+            AuditEvent::query()->create([
+                'tenant_id' => $tenant->id,
+                'actor_user_id' => $user->id,
+                'event' => 'csv.audit.visible',
+                'subject_type' => 'customer',
+                'ip_address' => '192.0.2.20',
+                'user_agent' => 'CSV audit test agent',
+                'metadata' => ['scope' => 'current workspace'],
+                'created_at' => now(),
+            ]);
+        });
+        TenantContext::runForTenant($otherTenant->id, function () use ($otherTenant, $otherUser): void {
+            AuditEvent::query()->create([
+                'tenant_id' => $otherTenant->id,
+                'actor_user_id' => $otherUser->id,
+                'event' => 'csv.audit.secret',
+                'metadata' => ['scope' => 'other workspace'],
+                'created_at' => now(),
+            ]);
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $csv = $this->get('/business/data-export?format=csv')->assertOk()->streamedContent();
+
+        $this->assertStringContainsString('audit_event', $csv);
+        $this->assertStringContainsString('csv.audit.visible', $csv);
+        $this->assertStringContainsString('current workspace', $csv);
+        $this->assertStringNotContainsString('csv.audit.secret', $csv);
+        $this->assertStringNotContainsString('other workspace', $csv);
+    }
+
     private function createConversationData(Tenant $tenant, string $waId, string $body, int $ageDays = 0): void
     {
         TenantContext::runForTenant($tenant->id, function () use ($waId, $body, $ageDays): void {
