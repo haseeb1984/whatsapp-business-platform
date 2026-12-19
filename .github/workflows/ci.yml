@@ -50,7 +50,7 @@ jobs:
           rm database/ci-migrations.sqlite
       - name: Run PHP tests (PostgreSQL 16)
         env:
-          DB_CONNECTION: neon
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
           DB_DATABASE: whatsapp_test
@@ -60,7 +60,7 @@ jobs:
         run: php artisan test
       - name: Verify PostgreSQL migration rollback and replay
         env:
-          DB_CONNECTION: neon
+          DB_CONNECTION: pgsql
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
           DB_DATABASE: whatsapp_test
