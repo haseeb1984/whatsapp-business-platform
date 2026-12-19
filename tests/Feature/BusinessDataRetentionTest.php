@@ -166,6 +166,54 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertNull($status->fresh()->payload);
     }
 
+    public function test_webhook_retention_preserves_payload_for_a_message_level_legal_hold(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Message Hold Workspace',
+            'slug' => 'message-hold-workspace',
+            'settings' => ['retention_policy' => ['webhook_payload_days' => 7]],
+        ]);
+        $hold = $event = null;
+        TenantContext::runForTenant($tenant->id, function () use (&$hold): void {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001234568']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'closed',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now()->subDays(40),
+            ]);
+            $message = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'message under legal hold',
+            ]);
+            $hold = DataRetentionHold::query()->create([
+                'record_type' => 'message',
+                'record_id' => $message->id,
+                'reason' => 'Preserve message evidence',
+            ]);
+        });
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta',
+            'provider_event_key' => 'message-hold-webhook',
+            'event_type' => 'message.received',
+            'payload' => ['from' => '923001234568', 'message' => 'held source payload'],
+            'status' => 'processed',
+            'received_at' => now()->subDays(8),
+        ]);
+
+        Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
+        $this->assertSame('held source payload', $event->fresh()->payload['message']);
+
+        TenantContext::runForTenant($tenant->id, function () use ($hold): void {
+            $hold->fresh()->forceFill(['released_at' => now()])->save();
+        });
+        Artisan::call('data-retention:apply', ['--tenant' => $tenant->id]);
+        $this->assertNull($event->fresh()->payload);
+    }
+
     public function test_business_admin_can_export_only_their_workspace_data_with_decrypted_content(): void
     {
         [$user, $tenant] = $this->workspace();
