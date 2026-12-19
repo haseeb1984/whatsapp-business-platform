@@ -40,6 +40,9 @@ class BillingPortalController extends Controller
         ]);
 
         $receiptPath = $request->file('receipt')?->store('billing-receipts', 'local');
+        if ($request->hasFile('receipt') && ! is_string($receiptPath)) {
+            throw ValidationException::withMessages(['receipt' => 'The receipt could not be saved. Please retry.']);
+        }
 
         try {
             DB::transaction(function () use ($invoice, $tenantId, $request, $data, $receiptPath): void {
