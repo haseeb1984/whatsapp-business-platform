@@ -619,7 +619,7 @@ class OrderManagementTest extends TestCase
 
             $customer->forceFill([
                 'whatsapp_wa_id' => 'deleted-'.$customer->id,
-                'display_name' => null,
+                'display_name' => 'Deleted customer',
             ])->save();
 
             return [$customer, $notification];
