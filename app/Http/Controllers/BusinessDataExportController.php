@@ -12,6 +12,7 @@ use App\Models\Appointment;
 use App\Models\RestaurantReservation;
 use App\Models\ProfessionalServiceLead;
 use App\Models\ProfessionalServiceProposal;
+use App\Models\AuditEvent;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -88,6 +89,11 @@ class BusinessDataExportController extends Controller
                 ProfessionalServiceProposal::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($proposals) use ($writeCsv): void {
                     foreach ($proposals as $proposal) {
                         $writeCsv(['professional_service_proposal', $proposal->id, '', '', $proposal->created_at?->toIso8601String(), '', '', json_encode(['lead_id'=>$proposal->lead_id,'revision'=>$proposal->revision,'title'=>$proposal->title,'scope_summary'=>$proposal->scope_summary,'line_items'=>$proposal->line_items,'subtotal_amount'=>$proposal->subtotal_amount,'tax_amount'=>$proposal->tax_amount,'total_amount'=>$proposal->total_amount,'currency'=>$proposal->currency], JSON_UNESCAPED_UNICODE), $proposal->status, '', '']);
+                    }
+                });
+                AuditEvent::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($events) use ($writeCsv): void {
+                    foreach ($events as $event) {
+                        $writeCsv(['audit_event', $event->id, '', '', $event->created_at?->toIso8601String(), '', '', json_encode(['actor_user_id' => $event->actor_user_id, 'event' => $event->event, 'subject_type' => $event->subject_type, 'subject_id' => $event->subject_id, 'ip_address' => $event->ip_address, 'user_agent' => $event->user_agent, 'metadata' => $event->metadata], JSON_UNESCAPED_UNICODE), '', '', '']);
                     }
                 });
                 fclose($out);
@@ -190,6 +196,25 @@ class BusinessDataExportController extends Controller
                 foreach ($proposals as $proposal) {
                     if (! $first) fwrite($stream, ',');
                     fwrite($stream, json_encode(['id'=>$proposal->id,'lead_id'=>$proposal->lead_id,'revision'=>$proposal->revision,'title'=>$proposal->title,'scope_summary'=>$proposal->scope_summary,'line_items'=>$proposal->line_items,'subtotal_amount'=>$proposal->subtotal_amount,'tax_amount'=>$proposal->tax_amount,'total_amount'=>$proposal->total_amount,'currency'=>$proposal->currency,'status'=>$proposal->status,'created_at'=>$proposal->created_at?->toIso8601String()], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+                    $first = false;
+                }
+            });
+            fwrite($stream, "],\"audit_events\":[");
+            $first = true;
+            AuditEvent::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($events) use ($stream, &$first): void {
+                foreach ($events as $event) {
+                    if (! $first) fwrite($stream, ',');
+                    fwrite($stream, json_encode([
+                        'id' => $event->id,
+                        'actor_user_id' => $event->actor_user_id,
+                        'event' => $event->event,
+                        'subject_type' => $event->subject_type,
+                        'subject_id' => $event->subject_id,
+                        'ip_address' => $event->ip_address,
+                        'user_agent' => $event->user_agent,
+                        'metadata' => $event->metadata,
+                        'created_at' => $event->created_at?->toIso8601String(),
+                    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
                     $first = false;
                 }
             });
