@@ -100,6 +100,71 @@ class AppointmentCalendarOrchestrationTest extends TestCase
         $this->assertSame('cancelled', $cancelled->status);
     }
 
+    public function test_appointment_reschedule_and_cancellation_keep_using_the_original_calendar_after_mapping_changes(): void
+    {
+        config(['services.google.api_base_url' => 'https://www.googleapis.com/calendar/v3']);
+        [$tenant, $appointment] = $this->booking('calendar-mapping-stability');
+
+        TenantContext::runForTenant($tenant->id, function () use ($appointment): void {
+            GoogleCalendarConnection::query()->create([
+                'access_token' => 'calendar-access-token',
+                'refresh_token' => 'calendar-refresh-token',
+                'token_expires_at' => now()->addHour(),
+                'status' => 'connected',
+                'default_calendar_id' => 'default-original',
+            ]);
+            $staff = Staff::query()->findOrFail($appointment->staff_id);
+            $staff->forceFill(['google_calendar_id' => 'staff-original'])->save();
+        });
+
+        $eventId = substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32);
+        Http::fake(function ($request) use ($eventId) {
+            if ($request->method() === 'POST' && str_contains($request->url(), '/calendars/staff-original/events')) {
+                return Http::response(['id' => $eventId], 200);
+            }
+            if ($request->method() === 'PATCH' && str_contains($request->url(), '/calendars/staff-original/events/')) {
+                return Http::response(['id' => $eventId], 200);
+            }
+            if ($request->method() === 'DELETE' && str_contains($request->url(), '/calendars/staff-original/events/')) {
+                return Http::response([], 204);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected calendar target']], 404);
+        });
+
+        $calendar = app(GoogleCalendarService::class);
+        $createdEventId = TenantContext::runForTenant($tenant->id, fn () => $calendar->createAppointmentEvent($appointment));
+        $this->assertSame($eventId, $createdEventId);
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'external_calendar_id' => 'staff-original',
+        ]);
+
+        TenantContext::runForTenant($tenant->id, function () use ($appointment): void {
+            $staff = Staff::query()->findOrFail($appointment->staff_id);
+            $staff->forceFill(['google_calendar_id' => 'staff-new'])->save();
+            $fresh = Appointment::query()->findOrFail($appointment->id);
+            $fresh->forceFill([
+                'status' => 'confirmed',
+                'calendar_sync_status' => 'synced',
+                'external_event_id' => substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32),
+            ])->save();
+        });
+
+        $startsAt = CarbonImmutable::parse('2026-11-25 11:00:00', 'Asia/Karachi');
+        $endsAt = $startsAt->addMinutes(30);
+        TenantContext::runForTenant($tenant->id, function () use ($calendar, $appointment, $startsAt, $endsAt): void {
+            $fresh = Appointment::query()->findOrFail($appointment->id);
+            $calendar->updateAppointmentEvent($fresh, $startsAt, $endsAt);
+            $calendar->deleteAppointmentEvent($fresh);
+        });
+
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && str_contains($request->url(), '/calendars/staff-original/events'));
+        Http::assertSent(fn ($request) => $request->method() === 'PATCH' && str_contains($request->url(), '/calendars/staff-original/events/'));
+        Http::assertSent(fn ($request) => $request->method() === 'DELETE' && str_contains($request->url(), '/calendars/staff-original/events/'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/calendars/staff-new/'));
+    }
+
     public function test_calendar_deletion_reserves_appointment_before_external_request(): void
     {
         [$tenant, $appointment] = $this->booking('calendar-delete-reserved');
