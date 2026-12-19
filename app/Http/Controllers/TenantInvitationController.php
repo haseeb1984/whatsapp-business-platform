@@ -117,6 +117,7 @@ class TenantInvitationController extends Controller
             $tokenHash = hash('sha256', $token);
             $candidate = TenantInvitation::query()->where('token_hash', $tokenHash)->firstOrFail();
             $lockedTenant = Tenant::query()->whereKey($candidate->tenant_id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedTenant->status === 'active', 403, 'This business workspace is not accepting invitations.');
 
             $record = TenantInvitation::query()
                 ->whereKey($candidate->getKey())
