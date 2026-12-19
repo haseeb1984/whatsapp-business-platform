@@ -21,7 +21,7 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        DB::extend('pgsql', function (array $config, string $name) {
+        DB::extend('neon', function (array $config, string $name) {
             $connector = new NeonPostgresConnector();
 
             return new NeonPostgresConnection(
