@@ -582,7 +582,7 @@ class BusinessDataRetentionTest extends TestCase
         $this->assertDatabaseHas('restaurant_reservations', ['id' => $reservation->id, 'customer_note' => 'Private anniversary surprise details']);
         $this->assertSame('923009998877', $webhookInbound->fresh()->payload['from'], 'A legal hold must preserve matching inbound webhook evidence.');
         $this->assertSame('923009998877', $webhookStatus->fresh()->payload['recipient_id'], 'A legal hold must preserve matching status webhook evidence.');
-        $this->assertDatabaseHas('webhook_events', ['id' => $webhookPending->id, 'status' => 'pending'], 'A legal hold must not fail pending webhook processing.');
+        $this->assertDatabaseHas('webhook_events', ['id' => $webhookPending->id, 'status' => 'pending']);
 
         TenantContext::runForTenant($tenant->id, function () use ($hold, $proposalHold): void {
             $hold->forceFill(['released_at' => now()])->save();
