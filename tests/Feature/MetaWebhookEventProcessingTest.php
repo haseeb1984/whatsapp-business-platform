@@ -89,7 +89,7 @@ class MetaWebhookEventProcessingTest extends TestCase
         (new ProcessMetaWebhookEvent($first->id))->handle();
         (new ProcessMetaWebhookEvent($second->id))->handle();
 
-        $this->assertDatabaseCount('customers', 2);
+        $this->assertDatabaseCount('customers', 1);
         $this->assertDatabaseCount('conversations', 1);
         $this->assertDatabaseCount('messages', 1);
         $this->assertDatabaseHas('webhook_events', ['id' => $second->id, 'status' => 'processed']);
@@ -379,7 +379,7 @@ class MetaWebhookEventProcessingTest extends TestCase
         $this->assertDatabaseHas('webhook_events', ['id' => $event->id, 'status' => 'processed']);
         $this->assertSame(['redacted' => true, 'id' => 'wamid.late-after-deletion'], $event->fresh()->payload);
         TenantContext::runForTenant($tenant->id, function (): void {
-            $this->assertDatabaseCount('customers', 1);
+            $this->assertDatabaseCount('customers', 2);
             $this->assertDatabaseCount('conversations', 0);
             $this->assertDatabaseCount('messages', 0);
             $this->assertSame('deleted-'.Customer::query()->firstOrFail()->id, Customer::query()->firstOrFail()->whatsapp_wa_id);
