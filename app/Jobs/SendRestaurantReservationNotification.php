@@ -112,7 +112,7 @@ class SendRestaurantReservationNotification implements ShouldQueue
 
             $reservation = $notification->reservation;
             if (! $reservation || ! in_array($reservation->status, ['confirmed', 'cancelled'], true)) {
-                $notification->forceFill(['status' => 'not_applicable', 'failure_reason' => 'reservation_state_changed'])->save();
+                $this->persistProcessingOutcome($reservation->id, ['status' => 'not_applicable', 'failure_reason' => 'reservation_state_changed']);
                 return;
             }
 
@@ -123,12 +123,12 @@ class SendRestaurantReservationNotification implements ShouldQueue
                 ->first();
 
             if (! $conversation) {
-                $notification->forceFill(['status' => 'needs_staff_action', 'failure_reason' => 'no_open_conversation'])->save();
+                $this->persistProcessingOutcome($reservation->id, ['status' => 'needs_staff_action', 'failure_reason' => 'no_open_conversation']);
                 return;
             }
 
             if ($conversation->automation_state !== 'AUTO_ACTIVE') {
-                $notification->forceFill(['status' => 'needs_staff_action', 'failure_reason' => 'conversation_handed_over'])->save();
+                $this->persistProcessingOutcome($reservation->id, ['status' => 'needs_staff_action', 'failure_reason' => 'conversation_handed_over']);
                 return;
             }
 
@@ -143,7 +143,7 @@ class SendRestaurantReservationNotification implements ShouldQueue
             $lastInboundAt = $lastInbound?->sent_at ?? $lastInbound?->created_at;
 
             if (! $lastInboundAt || $lastInboundAt->lt(CarbonImmutable::now()->subHours(24))) {
-                $notification->forceFill(['status' => 'template_required', 'failure_reason' => 'customer_service_window_closed'])->save();
+                $this->persistProcessingOutcome($reservation->id, ['status' => 'template_required', 'failure_reason' => 'customer_service_window_closed']);
                 return;
             }
 
@@ -156,19 +156,51 @@ class SendRestaurantReservationNotification implements ShouldQueue
 
             try {
                 $message = $messenger->sendText($conversation, $body, MessageActor::Automation);
-                $notification->forceFill(['status' => 'queued', 'message_id' => $message->id, 'failure_reason' => null])->save();
+                $this->persistProcessingOutcome($reservation->id, ['status' => 'queued', 'message_id' => $message->id, 'failure_reason' => null]);
             } catch (ValidationException $exception) {
                 $reason = str_contains(strtolower($exception->getMessage()), '24-hour') ? 'customer_service_window_closed' : 'whatsapp_send_not_available';
-                $notification->forceFill([
+                $this->persistProcessingOutcome($reservation->id, [
                     'status' => $reason === 'customer_service_window_closed' ? 'template_required' : 'needs_staff_action',
                     'failure_reason' => $reason,
-                ])->save();
+                ]);
             } catch (Throwable $exception) {
                 report($exception);
-                $notification->forceFill(['status' => 'needs_staff_action', 'failure_reason' => 'whatsapp_delivery_enqueue_failed'])->save();
+                $this->persistProcessingOutcome($reservation->id, ['status' => 'needs_staff_action', 'failure_reason' => 'whatsapp_delivery_enqueue_failed']);
             }
         });
     }
+    private function persistProcessingOutcome(string $reservationId, array $attributes): void
+    {
+        DB::transaction(function () use ($reservationId, $attributes): void {
+            // Recheck under the same customer-first lock order as deletion. A
+            // deletion may commit after this job claims the notification.
+            $reservation = RestaurantReservation::query()->find($reservationId);
+            $customer = $reservation
+                ? Customer::query()
+                    ->where('tenant_id', $this->tenantId)
+                    ->whereKey($reservation->customer_id)
+                    ->lockForUpdate()
+                    ->first()
+                : null;
+            $record = RestaurantReservationNotification::query()->lockForUpdate()->find($this->notificationId);
+            if (! $record || $record->status !== 'processing') {
+                return;
+            }
+
+            if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                $record->forceFill([
+                    'status' => 'not_applicable',
+                    'message_id' => null,
+                    'failure_reason' => 'customer_deleted',
+                ])->save();
+
+                return;
+            }
+
+            $record->forceFill($attributes)->save();
+        });
+    }
+
     public function failed(Throwable $exception): void
     {
         TenantContext::runForTenant($this->tenantId, function (): void {
