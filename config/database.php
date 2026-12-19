@@ -12,7 +12,9 @@ return [
             'prefix_indexes' => true, 'search_path' => 'public', 'sslmode' => env('DB_SSLMODE', 'require'),
         ],
         'neon' => [
-            'driver' => 'pgsql', 'url' => env('DB_URL'),
+            // Internal driver key selects the Neon connector; its connection
+            // class reports the PostgreSQL dialect to Laravel.
+            'driver' => 'neon', 'url' => env('DB_URL'),
             'host' => env('DB_HOST', '127.0.0.1'), 'port' => env('DB_PORT', '5432'),
             'database' => env('DB_DATABASE', 'whatsapp_business'), 'username' => env('DB_USERNAME', 'root'),
             'password' => env('DB_PASSWORD', ''), 'charset' => 'utf8', 'prefix' => '',
