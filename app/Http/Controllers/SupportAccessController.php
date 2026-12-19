@@ -71,6 +71,8 @@ class SupportAccessController extends Controller {
    abort_unless($activeGrant->status==='approved' && $activeGrant->isActive(),403,'This support approval is expired or revoked.');
    $tenant=Tenant::query()->whereKey($activeGrant->tenant_id)->lockForUpdate()->firstOrFail();
    abort_unless($tenant->status==='active',403,'The business workspace is not active.');
+   $requesterMembership=DB::table('tenant_user')->where('tenant_id',$activeGrant->tenant_id)->where('user_id',$activeGrant->requested_by_user_id)->first();
+   abort_unless($requesterMembership && $requesterMembership->status==='active' && $requesterMembership->role==='business_admin',403,'The business administrator who requested this support access no longer has active administrator access.');
    $summary=[];
    foreach($activeGrant->scopes as $scope) {
     abort_unless(in_array($scope,self::SCOPES,true),403,'The approval contains an unsupported scope.');
