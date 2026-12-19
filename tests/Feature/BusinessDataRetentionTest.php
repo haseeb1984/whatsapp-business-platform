@@ -909,6 +909,28 @@ class BusinessDataRetentionTest extends TestCase
                 'calendar_sync_status' => 'synced', 'external_event_id' => 'google-export-event',
             ]);
 
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id, 'status' => 'open', 'automation_state' => 'HUMAN_HANDOVER',
+                'handover_requested_at' => now(), 'handover_reason' => 'customer_requested_agent',
+                'labels' => ['priority', 'booking'],
+            ]);
+            \App\Models\ConversationBookingSession::query()->create([
+                'conversation_id' => $conversation->id, 'state' => 'hold_created',
+                'service_id' => $service->id, 'staff_id' => $staff->id, 'local_date' => $start->toDateString(),
+                'offered_services' => [['id' => $service->id, 'name' => 'Export consultation']],
+                'offered_staff' => [['id' => $staff->id, 'name' => 'Export staff']],
+                'offered_slots' => [['starts_at' => $start->toIso8601String()]],
+                'appointment_id' => $appointment->id, 'expires_at' => now()->addHour(),
+            ]);
+            $firstMessage = Message::query()->create([
+                'conversation_id' => $conversation->id, 'direction' => 'inbound',
+                'message_type' => 'text', 'body' => 'Initial booking request',
+            ]);
+            Message::query()->create([
+                'conversation_id' => $conversation->id, 'reply_to_message_id' => $firstMessage->id,
+                'direction' => 'outbound', 'message_type' => 'text', 'body' => 'Booking details shared',
+            ]);
+
             $order = \App\Models\Order::query()->create([
                 'customer_id' => $customer->id, 'order_number' => 'EXPORT-ORDER-001',
                 'status' => 'confirmed', 'subtotal_amount' => 100, 'shipping_amount' => 0,
@@ -967,6 +989,10 @@ class BusinessDataRetentionTest extends TestCase
             $this->assertStringContainsString('No sugar', $body);
             $this->assertStringContainsString('awaiting_delivery', $body);
             $this->assertStringContainsString('export-history-reservation', $body);
+            $this->assertStringContainsString('customer_requested_agent', $body);
+            $this->assertStringContainsString('HUMAN_HANDOVER', $body);
+            $this->assertStringContainsString('offered_slots', $body);
+            $this->assertStringContainsString('reply_to_message_id', $body);
         }
     }
 
