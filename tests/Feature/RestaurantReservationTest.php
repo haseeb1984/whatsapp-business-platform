@@ -515,6 +515,39 @@ class RestaurantReservationTest extends TestCase
         ]);
     }
 
+    public function test_failed_reservation_notification_callback_cannot_restore_staff_state_after_customer_deletion(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-failed-deleted');
+        $notification = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservationNotification {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)
+                ->requestReservation($customer->id, '2026-12-02 19:00', 2, 'reservation-failed-deleted');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            $notification = RestaurantReservationNotification::query()->create([
+                'restaurant_reservation_id' => $reservation->id,
+                'event' => 'confirmed',
+                'status' => 'processing',
+            ]);
+            $customer->forceFill([
+                'whatsapp_wa_id' => 'deleted-'.$customer->id,
+                'display_name' => 'Deleted customer',
+            ])->save();
+
+            return $notification;
+        });
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))
+            ->failed(new \\RuntimeException('Simulated worker failure'));
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', [
+            'id' => $notification->id,
+            'status' => 'not_applicable',
+            'message_id' => null,
+            'failure_reason' => 'customer_deleted',
+        ]);
+    }
+
     public function test_notification_outside_customer_service_window_requires_approved_template(): void
     {
         [$tenant, $customer] = $this->workspace('reservation-notification-template-required');
