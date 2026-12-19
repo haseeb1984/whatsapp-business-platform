@@ -21,6 +21,41 @@ class OrderManagementTest extends TestCase
 {
     use RefreshDatabase;
 
+
+    public function test_order_dashboard_sorts_legacy_orders_by_created_at_when_placed_at_is_null(): void
+    {
+        [$user, $tenant] = $this->workspace('orders-legacy-sort@example.test');
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            Order::query()->create([
+                'order_number' => 'ORD-OLDER-PLACED',
+                'status' => 'pending',
+                'subtotal_amount' => '100.00',
+                'total_amount' => '100.00',
+                'currency' => 'PKR',
+                'placed_at' => now()->subDay(),
+            ]);
+
+            Order::query()->create([
+                'order_number' => 'ORD-NEWER-LEGACY',
+                'status' => 'pending',
+                'subtotal_amount' => '200.00',
+                'total_amount' => '200.00',
+                'currency' => 'PKR',
+                'placed_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/business/orders')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('orders.0.order_number', 'ORD-NEWER-LEGACY')
+                ->where('orders.1.order_number', 'ORD-OLDER-PLACED'));
+    }
+
     public function test_business_admin_can_review_tenant_orders_and_update_fulfilment_status(): void
     {
         [$user, $tenant] = $this->workspace('orders-admin@example.test');
