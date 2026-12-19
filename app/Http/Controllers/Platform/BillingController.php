@@ -267,7 +267,11 @@ class BillingController extends Controller
 
     public function downloadReceipt(BillingPayment $payment): StreamedResponse
     {
-        abort_unless($payment->receipt_path && str_starts_with($payment->receipt_path, 'billing-receipts/'), 404);
+        abort_unless(
+            is_string($payment->receipt_path)
+                && preg_match('/\\Abilling-receipts\\/[A-Za-z0-9]{40}\\.(?:jpg|jpeg|png|pdf)\\z/i', $payment->receipt_path) === 1,
+            404
+        );
         abort_unless(Storage::disk('local')->exists($payment->receipt_path), 404);
         return Storage::disk('local')->download($payment->receipt_path, 'payment-receipt-'.$payment->id.'.'.pathinfo($payment->receipt_path, PATHINFO_EXTENSION));
     }
