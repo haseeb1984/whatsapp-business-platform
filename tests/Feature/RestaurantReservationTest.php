@@ -444,7 +444,7 @@ class RestaurantReservationTest extends TestCase
             return $notification;
         });
 
-        $messenger = \\Mockery::mock(\\App\\Services\\Messaging\\WhatsAppMessageService::class);
+        $messenger = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
         $messenger->shouldNotReceive('sendText');
 
         (new SendRestaurantReservationNotification($tenant->id, $notification->id))->handle($messenger);
