@@ -37,19 +37,22 @@ class AssistedOnboardingAdminController extends Controller
             $invoiceIds = collect();
             $invoices = collect();
             if ($validated['status'] === 'cancelled' && $onboardingRequest->tenant_id) {
-                $invoiceIds = BillingInvoice::query()
-                    ->where('tenant_id', $onboardingRequest->tenant_id)
-                    ->whereIn('status', ['unpaid', 'overdue'])
-                    ->whereJsonContains('line_items', ['onboarding_request_id' => $onboardingRequest->getKey()])
-                    ->orderBy('id')
-                    ->pluck('id');
-
                 $invoices = BillingInvoice::query()
                     ->where('tenant_id', $onboardingRequest->tenant_id)
-                    ->whereIn('id', $invoiceIds)
+                    ->whereIn('status', ['unpaid', 'overdue'])
                     ->orderBy('id')
                     ->lockForUpdate()
-                    ->get();
+                    ->get()
+                    ->filter(function (BillingInvoice $invoice) use ($onboardingRequest): bool {
+                        foreach ($invoice->line_items ?? [] as $item) {
+                            if ((string) ($item['onboarding_request_id'] ?? '') === (string) $onboardingRequest->getKey()) {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    })
+                    ->values();
 
                 $hasPendingPaymentProof = BillingPayment::query()
                     ->where('tenant_id', $onboardingRequest->tenant_id)
