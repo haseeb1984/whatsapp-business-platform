@@ -976,8 +976,8 @@ class CommerceConversationHandler
     {
         $order = Order::query()
             ->where('customer_id', $conversation->customer_id)
-            ->orderByDesc('placed_at')
-            ->orderByDesc('created_at')
+            ->orderByRaw('COALESCE(placed_at, created_at) DESC')
+            ->orderByDesc('id')
             ->first();
 
         if (! $order) {
@@ -1003,8 +1003,8 @@ class CommerceConversationHandler
         $order = Order::query()
             ->where('customer_id', $conversation->customer_id)
             ->whereIn('status', ['pending', 'confirmed', 'processing'])
-            ->orderByDesc('placed_at')
-            ->orderByDesc('created_at')
+            ->orderByRaw('COALESCE(placed_at, created_at) DESC')
+            ->orderByDesc('id')
             ->lockForUpdate()
             ->first();
 
