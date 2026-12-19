@@ -202,7 +202,7 @@ class ProcessCustomerDeletionRequests extends Command
                             ->where('tenant_id', $request->tenant_id)
                             ->whereIn('conversation_id', clone $conversationIds)
                             ->where('direction', 'outbound')
-                            ->where('delivery_status', 'pending')
+                            ->whereIn('delivery_status', ['pending', 'sending'])
                             ->update(['delivery_status' => 'failed', 'updated_at' => now()]);
                         DB::table('messages')
                             ->where('tenant_id', $request->tenant_id)
