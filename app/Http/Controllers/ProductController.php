@@ -81,45 +81,62 @@ class ProductController extends Controller
 
     public function update(Request $request, Product $product): RedirectResponse
     {
-        $validated = $this->validated($request, $product);
-        if ($product->track_inventory && (int) ($validated['stock_quantity'] ?? 0) !== (int) ($product->stock_quantity ?? 0)) {
-            throw ValidationException::withMessages(['stock_quantity' => 'Use the stock adjustment control so every inventory change is recorded.']);
-        }
-        $existingVariants = collect($product->variants ?? [])->keyBy('id');
-        $submittedVariantIds = collect($validated['variants'] ?? [])->pluck('id')->filter()->all();
-        $historicalVariantIds = OrderItem::query()->where('product_id', $product->id)->where('inventory_deducted', true)
-            ->get()->map(fn (OrderItem $item): ?string => $item->variant_snapshot['id'] ?? null)->filter()->unique();
-        foreach ($historicalVariantIds as $historicalVariantId) {
-            if (! in_array($historicalVariantId, $submittedVariantIds, true)) {
-                throw ValidationException::withMessages(['variants' => 'A variant referenced by tracked order history cannot be removed; archive the product instead.']);
+        DB::transaction(function () use ($request, $product): void {
+            // Checkout and inventory adjustments lock this same product row.
+            // Re-read and validate only after acquiring the lock so a stale form
+            // cannot overwrite stock deducted by a concurrent order.
+            $lockedProduct = Product::query()->lockForUpdate()->findOrFail($product->id);
+            $validated = $this->validated($request, $lockedProduct);
+
+            if ($lockedProduct->track_inventory
+                && (int) ($validated['stock_quantity'] ?? 0) !== (int) ($lockedProduct->stock_quantity ?? 0)) {
+                throw ValidationException::withMessages(['stock_quantity' => 'Use the stock adjustment control so every inventory change is recorded.']);
             }
-        }
-        foreach ($validated['variants'] ?? [] as $index => $variant) {
-            $existing = $existingVariants->get($variant['id'] ?? '');
-            if ($existing && (bool) ($existing['track_inventory'] ?? false)
-                && (int) ($variant['stock_quantity'] ?? 0) !== (int) ($existing['stock_quantity'] ?? 0)) {
-                throw ValidationException::withMessages(["variants.{$index}.stock_quantity" => 'Use the stock adjustment control so every inventory change is recorded.']);
+
+            $existingVariants = collect($lockedProduct->variants ?? [])->keyBy('id');
+            $submittedVariantIds = collect($validated['variants'] ?? [])->pluck('id')->filter()->all();
+            $historicalVariantIds = OrderItem::query()
+                ->where('product_id', $lockedProduct->id)
+                ->where('inventory_deducted', true)
+                ->get()
+                ->map(fn (OrderItem $item): ?string => $item->variant_snapshot['id'] ?? null)
+                ->filter()
+                ->unique();
+
+            foreach ($historicalVariantIds as $historicalVariantId) {
+                if (! in_array($historicalVariantId, $submittedVariantIds, true)) {
+                    throw ValidationException::withMessages(['variants' => 'A variant referenced by tracked order history cannot be removed; archive the product instead.']);
+                }
             }
-        }
-        $wasTrackingProduct = (bool) $product->track_inventory;
-        $previousVariants = collect($product->variants ?? [])->keyBy('id');
-        DB::transaction(function () use ($request, $product, $validated, $wasTrackingProduct, $previousVariants): void {
-            $product->fill($validated)->save();
-            if (! $wasTrackingProduct && $product->track_inventory && (int) $product->stock_quantity > 0) {
+
+            foreach ($validated['variants'] ?? [] as $index => $variant) {
+                $existing = $existingVariants->get($variant['id'] ?? '');
+                if ($existing && (bool) ($existing['track_inventory'] ?? false)
+                    && (int) ($variant['stock_quantity'] ?? 0) !== (int) ($existing['stock_quantity'] ?? 0)) {
+                    throw ValidationException::withMessages(["variants.{$index}.stock_quantity" => 'Use the stock adjustment control so every inventory change is recorded.']);
+                }
+            }
+
+            $wasTrackingProduct = (bool) $lockedProduct->track_inventory;
+            $previousVariants = collect($lockedProduct->variants ?? []);
+            $lockedProduct->fill($validated)->save();
+
+            if (! $wasTrackingProduct && $lockedProduct->track_inventory && (int) $lockedProduct->stock_quantity > 0) {
                 InventoryMovement::query()->create([
-                    'product_id' => $product->id, 'movement_type' => 'opening_balance',
-                    'quantity_delta' => (int) $product->stock_quantity, 'stock_before' => 0,
-                    'stock_after' => (int) $product->stock_quantity, 'reason' => 'Opening stock recorded when inventory tracking was enabled.',
+                    'product_id' => $lockedProduct->id, 'movement_type' => 'opening_balance',
+                    'quantity_delta' => (int) $lockedProduct->stock_quantity, 'stock_before' => 0,
+                    'stock_after' => (int) $lockedProduct->stock_quantity, 'reason' => 'Opening stock recorded when inventory tracking was enabled.',
                     'actor_user_id' => $request->user()?->getAuthIdentifier(),
                 ]);
             }
-            foreach ($product->variants ?? [] as $variant) {
-                $previous = $previousVariants->get($variant['id'] ?? '');
+
+            foreach ($lockedProduct->variants ?? [] as $variant) {
+                $previous = $previousVariants->firstWhere('id', $variant['id'] ?? null);
                 if ((bool) ($variant['track_inventory'] ?? false)
                     && ! (bool) ($previous['track_inventory'] ?? false)
                     && (int) ($variant['stock_quantity'] ?? 0) > 0) {
                     InventoryMovement::query()->create([
-                        'product_id' => $product->id, 'movement_type' => 'opening_balance',
+                        'product_id' => $lockedProduct->id, 'movement_type' => 'opening_balance',
                         'variant_id' => (string) $variant['id'],
                         'quantity_delta' => (int) $variant['stock_quantity'],
                         'stock_before' => 0, 'stock_after' => (int) $variant['stock_quantity'],
@@ -129,6 +146,7 @@ class ProductController extends Controller
                 }
             }
         });
+
         return back()->with('success', 'Product updated.');
     }
 
