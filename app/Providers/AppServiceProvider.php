@@ -5,7 +5,7 @@ namespace App\Providers;
 use App\Contracts\AiProviderInterface;
 use App\Services\AI\GroqProvider;
 use App\Database\Connectors\NeonPostgresConnector;
-use Illuminate\Database\PostgresConnection;
+use App\Database\Connections\NeonPostgresConnection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
         DB::extend('neon', function (array $config, string $name) {
             $connector = new NeonPostgresConnector();
 
-            return new PostgresConnection(
+            return new NeonPostgresConnection(
                 $connector->connect($config),
                 $config['database'],
                 $config['prefix'] ?? '',
