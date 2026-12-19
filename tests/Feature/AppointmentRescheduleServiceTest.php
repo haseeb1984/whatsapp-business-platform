@@ -9,6 +9,7 @@ use App\Models\AppointmentReminder;
 use App\Models\AppointmentReschedule;
 use App\Models\BusinessHour;
 use App\Models\Customer;
+use App\Models\CustomerDeletionRequest;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\StaffService;
@@ -21,6 +22,7 @@ use App\Services\Google\GoogleCalendarService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
 use RuntimeException;
@@ -349,6 +351,52 @@ class AppointmentRescheduleServiceTest extends TestCase
             'calendar_sync_status' => 'unknown',
         ]);
         $this->assertFalse(app()->bound(TenantContext::class));
+    }
+
+    public function test_customer_deletion_cancels_unknown_calendar_reschedules_and_blocks_late_reconciliation(): void
+    {
+        [$tenant, $appointment] = $this->confirmedAppointment('delete-unknown-reschedule');
+
+        [$request, $deletion] = TenantContext::runForTenant($tenant->id, function () use ($appointment): array {
+            $reschedule = AppointmentReschedule::query()->create([
+                'appointment_id' => $appointment->id,
+                'old_starts_at' => $appointment->starts_at,
+                'old_ends_at' => $appointment->ends_at,
+                'old_reserved_starts_at' => $appointment->reserved_starts_at,
+                'old_reserved_ends_at' => $appointment->reserved_ends_at,
+                'new_starts_at' => $appointment->starts_at->addDay(),
+                'new_ends_at' => $appointment->ends_at->addDay(),
+                'new_reserved_starts_at' => $appointment->reserved_starts_at->addDay(),
+                'new_reserved_ends_at' => $appointment->reserved_ends_at->addDay(),
+                'status' => 'unknown',
+                'idempotency_key' => 'delete-unknown-reschedule-key',
+            ]);
+            $deletion = CustomerDeletionRequest::query()->create([
+                'customer_id' => $appointment->customer_id,
+                'reason' => 'Customer requested erasure',
+                'status' => 'scheduled',
+                'requested_at' => now()->subDays(31),
+                'scheduled_for' => now()->subDay(),
+            ]);
+
+            return [$reschedule, $deletion];
+        });
+
+        Artisan::call('customer-deletions:process');
+
+        $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('appointment_reschedules', [
+            'id' => $request->id,
+            'status' => 'cancelled',
+            'last_error' => 'customer_deleted',
+        ]);
+
+        $calendar = Mockery::mock(GoogleCalendarService::class);
+        $calendar->shouldNotReceive('updateAppointmentEvent');
+        $this->app->instance(GoogleCalendarService::class, $calendar);
+
+        (new SyncAppointmentReschedule($tenant->id, $request->id))
+            ->handle(app(AppointmentRescheduleService::class));
     }
 
     private function confirmedAppointment(string $slug): array
