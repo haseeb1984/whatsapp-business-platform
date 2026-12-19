@@ -390,8 +390,8 @@ Artisan::command('appointments:reconcile-stale-reschedules {--tenant=}', functio
     $dispatched = 0;
 
     $dispatchForTenant = function (string $id) use (&$dispatched): void {
-        \\App\\Support\\Tenancy\\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
-            $candidates = \\App\\Models\\AppointmentReschedule::query()
+        \App\Support\Tenancy\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            $candidates = \App\Models\AppointmentReschedule::query()
                 ->whereIn('status', ['pending', 'unknown'])
                 ->where('updated_at', '<=', now()->subMinutes(10))
                 ->orderBy('updated_at')
@@ -399,15 +399,15 @@ Artisan::command('appointments:reconcile-stale-reschedules {--tenant=}', functio
                 ->get(['id']);
 
             foreach ($candidates as $candidate) {
-                $shouldDispatch = \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($candidate): bool {
-                    $snapshot = \\App\\Models\\AppointmentReschedule::query()->find($candidate->id);
+                $shouldDispatch = \Illuminate\Support\Facades\DB::transaction(function () use ($candidate): bool {
+                    $snapshot = \App\Models\AppointmentReschedule::query()->find($candidate->id);
                     if (! $snapshot) {
                         return false;
                     }
 
                     // Match the appointment-before-reschedule lock order used by the
                     // reconciliation service to avoid lock inversion with workers.
-                    $appointment = \\App\\Models\\Appointment::query()
+                    $appointment = \App\Models\Appointment::query()
                         ->lockForUpdate()
                         ->find($snapshot->appointment_id);
                     if (! $appointment
@@ -417,7 +417,7 @@ Artisan::command('appointments:reconcile-stale-reschedules {--tenant=}', functio
                         return false;
                     }
 
-                    $request = \\App\\Models\\AppointmentReschedule::query()->lockForUpdate()->find($candidate->id);
+                    $request = \App\Models\AppointmentReschedule::query()->lockForUpdate()->find($candidate->id);
                     if (! $request
                         || ! in_array($request->status, ['pending', 'unknown'], true)
                         || $request->updated_at?->greaterThan(now()->subMinutes(10))) {
@@ -431,7 +431,7 @@ Artisan::command('appointments:reconcile-stale-reschedules {--tenant=}', functio
                 });
 
                 if ($shouldDispatch) {
-                    \\App\\Jobs\\SyncAppointmentReschedule::dispatch($id, $candidate->id)->afterCommit();
+                    \App\Jobs\SyncAppointmentReschedule::dispatch($id, $candidate->id)->afterCommit();
                     $dispatched++;
                 }
             }
