@@ -717,6 +717,11 @@ Artisan::command('orders:dispatch-status-notifications {--tenant=}', function ()
 
     $dispatchForTenant = function (string $id) use (&$dispatched): void {
         \App\Support\Tenancy\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            if (! app(\App\Services\Billing\SubscriptionEntitlement::class)
+                ->hasPaidAccess(app(\App\Support\Tenancy\TenantContext::class)->tenant())) {
+                return;
+            }
+
             $candidates = \App\Models\OrderStatusNotification::query()
                 ->where('status', 'pending')
                 ->where('updated_at', '<=', now()->subMinutes(1))
