@@ -457,6 +457,64 @@ class RestaurantReservationTest extends TestCase
         ]);
     }
 
+    public function test_reservation_notification_does_not_restore_queued_state_if_customer_is_deleted_after_claim(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-delete-race');
+        [$notification, $outbound] = TenantContext::runForTenant($tenant->id, function () use ($customer): array {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)
+                ->requestReservation($customer->id, '2026-12-02 19:00', 2, 'reservation-delete-race');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now(),
+            ]);
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Please confirm my table',
+                'sent_at' => now()->subMinutes(5),
+            ]);
+            $outbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Reservation confirmed',
+                'delivery_status' => 'pending',
+            ]);
+            $notification = RestaurantReservationNotification::query()->create([
+                'restaurant_reservation_id' => $reservation->id,
+                'event' => 'confirmed',
+                'status' => 'pending',
+            ]);
+
+            return [$notification, $outbound];
+        });
+
+        $messenger = Mockery::mock(AppServicesMessagingWhatsAppMessageService::class);
+        $messenger->shouldReceive('sendText')->once()->andReturnUsing(function () use ($customer, $outbound): Message {
+            $customer->forceFill([
+                'whatsapp_wa_id' => 'deleted-'.$customer->id,
+                'display_name' => 'Deleted customer',
+            ])->save();
+
+            return $outbound;
+        });
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))->handle($messenger);
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', [
+            'id' => $notification->id,
+            'status' => 'not_applicable',
+            'message_id' => null,
+            'failure_reason' => 'customer_deleted',
+        ]);
+    }
+
     public function test_notification_outside_customer_service_window_requires_approved_template(): void
     {
         [$tenant, $customer] = $this->workspace('reservation-notification-template-required');
