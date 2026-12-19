@@ -142,6 +142,8 @@ class ProcessCustomerDeletionRequests extends Command
                         }
 
 
+                        $originalWhatsAppId = (string) $customer->whatsapp_wa_id;
+
                         WebhookEvent::query()
                             ->where('tenant_id', $request->tenant_id)
                             ->whereIn('event_type', ['message.received', 'message.status'])
