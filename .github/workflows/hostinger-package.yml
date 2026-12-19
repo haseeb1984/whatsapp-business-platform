@@ -96,7 +96,7 @@ jobs:
           DATABASE
           PostgreSQL via Neon: DB_CONNECTION=pgsql, DB_HOST=ep-silent-fire-bda4y7ca.c-8.us-east-2.aws.neon.tech,
           DB_PORT=5432, DB_DATABASE=neondb, DB_USERNAME=<enter privately>,
-          DB_PASSWORD=<enter privately>, DB_SSLMODE=require.
+          DB_PASSWORD=<enter privately>, DB_SSLMODE=require, DB_ENDPOINT=ep-silent-fire-bda4y7ca.
 
           This archive contains no live provider credentials. It builds an artifact only;
           it does not deploy, run migrations, connect to Neon, or send provider traffic.
