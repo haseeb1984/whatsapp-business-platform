@@ -408,7 +408,7 @@ class AppointmentRescheduleServiceTest extends TestCase
                 $request->idempotency_key,
             ));
             $this->fail('Deleted customer reschedule reconciliation must be rejected.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             $this->assertDatabaseHas('appointment_reschedules', [
                 'id' => $request->id,
                 'status' => 'cancelled',
