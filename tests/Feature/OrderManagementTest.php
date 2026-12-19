@@ -354,6 +354,40 @@ class OrderManagementTest extends TestCase
             ->where('orders.0.items.1.kitchen_status', 'ready'));
     }
 
+
+    public function test_retail_tenants_cannot_access_restaurant_kitchen_workflows(): void
+    {
+        [$user, $tenant] = $this->workspace('retail-kitchen-guard@example.test');
+        $order = TenantContext::runForTenant($tenant->id, function (): Order {
+            $order = Order::query()->create([
+                'order_number' => 'RETAIL-NO-KITCHEN-001',
+                'status' => 'confirmed',
+                'total_amount' => '100.00',
+                'currency' => 'PKR',
+            ]);
+
+            return $order->items()->create([
+                'product_name' => 'Retail product',
+                'quantity' => 1,
+                'unit_price' => '100.00',
+                'line_total' => '100.00',
+                'kitchen_status' => 'queued',
+            ])->order;
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/business/kitchen')
+            ->assertNotFound();
+
+        $item = TenantContext::runForTenant($tenant->id, fn () => $order->items()->firstOrFail());
+        $this->patch('/business/orders/'.$order->id.'/items/'.$item->id.'/kitchen-status', [
+            'kitchen_status' => 'preparing',
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('order_items', ['id' => $item->id, 'kitchen_status' => 'queued']);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'confirmed']);
+    }
+
     public function test_restaurant_kitchen_queue_shows_only_confirmed_and_processing_orders(): void
     {
         [$user, $tenant] = $this->workspace('restaurant-kitchen-queue@example.test');
