@@ -43,7 +43,7 @@ class BusinessDataExportController extends Controller
                 $writeCsv(['record_type', 'record_id', 'customer_id', 'conversation_id', 'created_at', 'direction', 'message_type', 'body', 'delivery_status', 'customer_name', 'whatsapp_wa_id', 'record_data']);
                 Customer::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($customers) use ($out, $writeCsv): void {
                     foreach ($customers as $customer) {
-                        $writeCsv(['customer', $customer->id, $customer->id, '', $customer->created_at?->toIso8601String(), '', '', '', '', $customer->display_name, $customer->whatsapp_wa_id]);
+                        $writeCsv(['customer', $customer->id, $customer->id, '', $customer->created_at?->toIso8601String(), '', '', '', '', $customer->display_name, $customer->whatsapp_wa_id, '']);
                     }
                 });
                 Conversation::query()->with(['customer', 'bookingSession' => fn ($query) => $query->where('tenant_id', $tenantId)])->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($conversations) use ($out, $writeCsv): void {
@@ -58,7 +58,7 @@ class BusinessDataExportController extends Controller
                 });
                 ConversationNote::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($notes) use ($out, $writeCsv): void {
                     foreach ($notes as $note) {
-                        $writeCsv(['conversation_note', $note->id, '', $note->conversation_id, $note->created_at?->toIso8601String(), '', '', $note->body, '', '', '']);
+                        $writeCsv(['conversation_note', $note->id, '', $note->conversation_id, $note->created_at?->toIso8601String(), '', '', $note->body, '', '', '', '']);
                     }
                 });
                 Order::query()->with(['items', 'statusNotifications' => fn ($query) => $query->where('tenant_id', $tenantId)])->where('tenant_id', $tenantId)->orderBy('id')->chunkById(300, function ($orders) use ($out, $writeCsv): void {
@@ -93,7 +93,7 @@ class BusinessDataExportController extends Controller
                 });
                 AuditEvent::query()->where('tenant_id', $tenantId)->orderBy('id')->chunkById(500, function ($events) use ($writeCsv): void {
                     foreach ($events as $event) {
-                        $writeCsv(['audit_event', $event->id, '', '', $event->created_at?->toIso8601String(), '', '', json_encode(['actor_user_id' => $event->actor_user_id, 'event' => $event->event, 'subject_type' => $event->subject_type, 'subject_id' => $event->subject_id, 'ip_address' => $event->ip_address, 'user_agent' => $event->user_agent, 'metadata' => $event->metadata], JSON_UNESCAPED_UNICODE), '', '', '']);
+                        $writeCsv(['audit_event', $event->id, '', '', $event->created_at?->toIso8601String(), '', '', json_encode(['actor_user_id' => $event->actor_user_id, 'event' => $event->event, 'subject_type' => $event->subject_type, 'subject_id' => $event->subject_id, 'ip_address' => $event->ip_address, 'user_agent' => $event->user_agent, 'metadata' => $event->metadata], JSON_UNESCAPED_UNICODE), '', '', '', '']);
                     }
                 });
                 fclose($out);
