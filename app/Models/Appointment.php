@@ -30,6 +30,7 @@ class Appointment extends Model
         'idempotency_key',
         'calendar_sync_status',
         'external_event_id',
+        'external_calendar_id',
         'hold_expires_at',
     ];
 
