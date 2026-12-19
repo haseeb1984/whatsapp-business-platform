@@ -2,6 +2,8 @@
 
 namespace App\Jobs;
 
+use App\Models\Customer;
+use App\Models\Order;
 use App\Models\OrderStatusNotification;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Commerce\OrderCustomerStatusNotificationService;
@@ -39,14 +41,49 @@ class SendOrderStatusNotification implements ShouldQueue
             }
 
             $notification = DB::transaction(function (): ?OrderStatusNotification {
+                // Customer deletion locks the customer before notification rows.
+                // Use the same order so a queued worker cannot recreate PII afterward.
+                $snapshot = OrderStatusNotification::query()->find($this->notificationId);
+                if (! $snapshot || $snapshot->status !== 'pending') {
+                    return null;
+                }
+
+                $orderSnapshot = Order::query()->find($snapshot->order_id);
+                $customer = $orderSnapshot?->customer_id
+                    ? Customer::query()
+                        ->where('tenant_id', $this->tenantId)
+                        ->whereKey($orderSnapshot->customer_id)
+                        ->lockForUpdate()
+                        ->first()
+                    : null;
+
                 $record = OrderStatusNotification::query()->lockForUpdate()->find($this->notificationId);
                 if (! $record || $record->status !== 'pending') {
                     return null;
                 }
 
+                if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                    $record->forceFill([
+                        'status' => 'not_applicable',
+                        'failure_reason' => 'customer_deleted',
+                    ])->save();
+
+                    return null;
+                }
+
+                $order = Order::query()->lockForUpdate()->find($record->order_id);
+                if (! $order || $order->customer_id !== $customer->id) {
+                    $record->forceFill([
+                        'status' => 'not_applicable',
+                        'failure_reason' => 'customer_unavailable',
+                    ])->save();
+
+                    return null;
+                }
+
                 $record->forceFill(['status' => 'processing'])->save();
 
-                return $record->load('order');
+                return $record->setRelation('order', $order);
             });
 
             if (! $notification || ! $notification->order) {
