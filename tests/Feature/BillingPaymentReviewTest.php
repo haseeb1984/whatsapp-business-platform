@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class BillingPaymentReviewTest extends TestCase
@@ -23,6 +24,40 @@ class BillingPaymentReviewTest extends TestCase
         parent::setUp();
 
         config(['platform.admin_emails' => ['billing-admin@example.test']]);
+    }
+
+    public function test_tenant_member_cannot_download_a_private_payment_receipt(): void
+    {
+        [$admin, , , $payment] = $this->pendingSubscriptionPayment();
+        Storage::fake('local');
+        Storage::disk('local')->put('billing-receipts/private-proof.pdf', 'private proof');
+        $payment->update(['receipt_path' => 'billing-receipts/private-proof.pdf']);
+
+        $tenantUser = User::query()->create([
+            'name' => 'Tenant Member',
+            'email' => 'receipt-tenant-'.Str::lower(Str::random(8)).'@example.test',
+            'password' => 'StrongPassword123',
+        ]);
+        $tenantUser->forceFill(['email_verified_at' => now()])->save();
+        $tenantUser->forceFill(['email_verified_at' => now()])->save();
+
+        $this->actingAs($tenantUser)
+            ->get(route('platform.billing.payments.receipt', $payment))
+            ->assertForbidden();
+    }
+
+    public function test_verified_platform_admin_with_mfa_can_download_private_payment_receipt(): void
+    {
+        [$admin, , , $payment] = $this->pendingSubscriptionPayment();
+        Storage::fake('local');
+        Storage::disk('local')->put('billing-receipts/platform-proof.pdf', 'private proof');
+        $payment->update(['receipt_path' => 'billing-receipts/platform-proof.pdf']);
+
+        $this->actingAs($admin)
+            ->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->get(route('platform.billing.payments.receipt', $payment))
+            ->assertOk()
+            ->assertHeader('content-disposition');
     }
 
     public function test_invoice_marks_its_own_tenant_onboarding_request_paid(): void
