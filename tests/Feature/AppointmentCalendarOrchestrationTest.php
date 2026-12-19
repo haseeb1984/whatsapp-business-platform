@@ -15,6 +15,7 @@ use App\Models\StaffWorkingHour;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Booking\AppointmentBookingService;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Google\GoogleCalendarService;
 use App\Support\Tenancy\TenantContext;
@@ -282,6 +283,32 @@ class AppointmentCalendarOrchestrationTest extends TestCase
         $cancelled = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentCalendarOrchestrator::class)->cancel($appointment->id));
         $this->assertSame('cancelled', $cancelled->status);
         $this->assertSame('synced', $cancelled->calendar_sync_status);
+    }
+
+    public function test_calendar_reconciliation_renews_lease_while_paid_access_is_inactive(): void
+    {
+        [$tenant, $appointment] = $this->booking('calendar-paid-access-paused');
+        $appointment->forceFill([
+            'status' => 'calendar_pending',
+            'calendar_sync_status' => 'unknown',
+            'updated_at' => now()->subMinutes(20),
+        ])->saveQuietly();
+        $previousUpdatedAt = $appointment->fresh()->updated_at;
+
+        $entitlement = \\Mockery::mock(SubscriptionEntitlement::class);
+        $entitlement->shouldReceive('hasPaidAccess')->once()->with(\\Mockery::type(Tenant::class))->andReturn(false);
+        $this->app->instance(SubscriptionEntitlement::class, $entitlement);
+
+        $calendar = new FakeAppointmentGoogleCalendarService();
+        $this->app->instance(GoogleCalendarService::class, $calendar);
+
+        (new SyncAppointmentCalendarEvent($tenant->id, $appointment->id))->handle(app(AppointmentCalendarOrchestrator::class));
+
+        $deferred = $appointment->fresh();
+        $this->assertSame('calendar_pending', $deferred->status);
+        $this->assertSame('unknown', $deferred->calendar_sync_status);
+        $this->assertTrue($deferred->updated_at->greaterThan($previousUpdatedAt));
+        $this->assertNull($deferred->google_event_id);
     }
 
     private function booking(string $slug): array
