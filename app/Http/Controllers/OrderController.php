@@ -95,7 +95,10 @@ class OrderController extends Controller
         ]);
 
         $updatedOrder = DB::transaction(function () use ($order, $validated, $request): Order {
-            $lockedOrder = Order::query()->with('items')->lockForUpdate()->findOrFail($order->id);
+            $lockedOrder = Order::query()
+                ->with(['items' => fn ($query) => $query->orderBy('product_id')->orderBy('id')])
+                ->lockForUpdate()
+                ->findOrFail($order->id);
             if (! in_array($lockedOrder->status, ['pending', 'confirmed'], true)) {
                 throw ValidationException::withMessages([
                     'items' => 'Order items can only be changed while the order is pending or confirmed and before preparation starts.',
