@@ -1040,7 +1040,7 @@ class OrderManagementTest extends TestCase
     {
         [, $tenant] = $this->workspace('orders-outbox-failed-deleted@example.test');
         $notification = TenantContext::runForTenant($tenant->id, function () {
-            $customer = \\App\\Models\\Customer::query()->create(['whatsapp_wa_id' => '923001112279']);
+            $customer = \App\Models\Customer::query()->create(['whatsapp_wa_id' => '923001112279']);
             $order = Order::query()->create([
                 'customer_id' => $customer->id,
                 'order_number' => 'ORD-OUTBOX-FAILED-DELETED',
@@ -1057,7 +1057,7 @@ class OrderManagementTest extends TestCase
         });
 
         (new SendOrderStatusNotification($tenant->id, $notification->id))
-            ->failed(new \\RuntimeException('Simulated worker failure'));
+            ->failed(new \RuntimeException('Simulated worker failure'));
 
         $this->assertDatabaseHas('order_status_notifications', [
             'id' => $notification->id,
