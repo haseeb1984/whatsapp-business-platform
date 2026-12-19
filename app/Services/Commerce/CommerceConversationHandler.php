@@ -760,7 +760,9 @@ class CommerceConversationHandler
             }
         }
         if($s->order_id && ($existing=Order::query()->find($s->order_id))) { $s->forceFill(['state'=>'completed'])->save(); return 'Your order is already recorded. Order number: '.$existing->order_number.'.'; }
-        $items=CommerceOrderSessionItem::query()->where('session_id',$s->id)->get();
+        // Acquire product row locks in a stable order across concurrent carts.
+        // Different carts can contain the same products in different insertion orders.
+        $items=CommerceOrderSessionItem::query()->where('session_id',$s->id)->orderBy('product_id')->orderBy('id')->get();
         if($items->isEmpty()) { $s->forceFill(['state'=>'awaiting_product'])->save(); return 'Your cart is empty. Please add a product before confirming.'; }
         $locked=[];
         foreach($items as $item) {
