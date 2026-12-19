@@ -69,6 +69,16 @@ jobs:
           DB_PASSWORD: postgres
           DB_SSLMODE: disable
         run: php artisan migrate:reset && php artisan migrate --force
+      - name: Verify Neon PDO connector configuration
+        env:
+          DB_CONNECTION: neon
+          DB_ENDPOINT: ep-test
+          DB_HOST: ep-test.us-east-2.aws.neon.tech
+          DB_DATABASE: whatsapp_test
+          DB_USERNAME: postgres
+          DB_PASSWORD: postgres
+          DB_SSLMODE: require
+        run: php artisan test --filter=NeonEndpointConfigurationTest
       - name: Set up Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
