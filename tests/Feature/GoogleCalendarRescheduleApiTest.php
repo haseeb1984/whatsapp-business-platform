@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\Appointment;
+use App\Models\Customer;
+use App\Models\Service;
 use App\Models\GoogleCalendarConnection;
 use App\Models\Staff;
 use App\Models\Tenant;
@@ -87,6 +89,16 @@ class GoogleCalendarRescheduleApiTest extends TestCase
 
         [$staff, $appointment] = TenantContext::runForTenant($tenant->id, function () use ($tenant): array {
             $staff = Staff::query()->create(['name' => 'Calendar Staff', 'active' => true]);
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923001112233']);
+            $service = Service::query()->create([
+                'name' => 'Consultation',
+                'price_amount' => '100.00',
+                'currency' => 'PKR',
+                'duration_minutes' => 30,
+                'buffer_before_minutes' => 0,
+                'buffer_after_minutes' => 0,
+                'active' => true,
+            ]);
             GoogleCalendarConnection::query()->create([
                 'access_token' => 'google-access-token',
                 'refresh_token' => 'google-refresh-token',
@@ -95,12 +107,23 @@ class GoogleCalendarRescheduleApiTest extends TestCase
                 'default_calendar_id' => 'primary',
             ]);
 
-            $appointment = new Appointment();
-            $appointment->forceFill([
+            $appointment = Appointment::query()->create([
                 'id' => 'appointment-reschedule-api-test',
-                'tenant_id' => $tenant->id,
+                'customer_id' => $customer->id,
+                'service_id' => $service->id,
                 'staff_id' => $staff->id,
                 'service_name' => 'Consultation',
+                'price_amount' => '100.00',
+                'currency' => 'PKR',
+                'duration_minutes' => 30,
+                'starts_at' => now()->addDay(),
+                'ends_at' => now()->addDay()->addMinutes(30),
+                'reserved_starts_at' => now()->addDay(),
+                'reserved_ends_at' => now()->addDay()->addMinutes(30),
+                'status' => 'confirmed',
+                'source' => 'whatsapp',
+                'idempotency_key' => 'reschedule-api-test',
+                'calendar_sync_status' => 'synced',
                 'external_event_id' => 'google-event-reschedule',
             ]);
 
