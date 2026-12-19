@@ -68,6 +68,7 @@ The actual Hostinger account has not been inspected through a connected account 
 - The current Neon project has connection pooling disabled; use its direct endpoint unless pooling is explicitly enabled later.
 - The Hostinger PDO_PGSQL client must be linked against libpq 14+ for Neon TLS SNI support. An older libpq client can fail with `Endpoint ID is not specified`.
 - Set `DB_CONNECTION=pgsql` and `DB_SSLMODE=require`. Use either a complete `DB_URL` URI or explicit `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, and `DB_PASSWORD` values; do not leave conflicting values in both forms.
+- For PDO_PGSQL/libpq builds that still return `Endpoint ID is not specified`, set `DB_ENDPOINT` to the endpoint ID at the start of `DB_HOST` (for this Neon host: `ep-silent-fire-bda4y7ca`). Laravel 13.47 passes it through the PostgreSQL startup `server_options` setting. Prefer SNI-capable libpq 14+; this option is a fallback for older Hostinger builds. Do not embed the endpoint in the password: Neon documents that workaround as downgrading authentication from SCRAM-SHA-256 to password authentication.
 - Keep the connection string only in server environment variables; never commit it.
 - Run migrations from a controlled deployment command.
 - Monitor compute hours, storage, network transfer, active connections, and branch usage.
