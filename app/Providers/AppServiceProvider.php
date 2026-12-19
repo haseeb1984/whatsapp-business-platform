@@ -21,7 +21,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        DB::extend('neon', function (array $config, string $name) {
+        $makeNeonConnection = function (array $config, string $name) {
+            $config['driver'] = 'pgsql';
             $connector = new NeonPostgresConnector();
 
             return new NeonPostgresConnection(
@@ -30,6 +31,20 @@ class AppServiceProvider extends ServiceProvider
                 $config['prefix'] ?? '',
                 $config,
             );
+        };
+
+        DB::extend('neon', $makeNeonConnection);
+
+        // Legacy tests/deployments may address the connection by the name
+        // "pgsql" while supplying a partial config without a driver. Handle
+        // that exact connection name without replacing Laravel's native
+        // PostgreSQL driver for other named connections.
+        DB::extend('pgsql', function (array $config, string $name) use ($makeNeonConnection) {
+            if ($name !== 'pgsql' || (isset($config['driver']) && $config['driver'] !== 'pgsql')) {
+                return $this->app['db.factory']->make($config, $name);
+            }
+
+            return $makeNeonConnection($config, $name);
         });
 
         RateLimiter::for('tenant-admin-write', function (Request $request): Limit {
