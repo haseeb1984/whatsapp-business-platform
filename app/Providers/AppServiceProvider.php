@@ -22,6 +22,14 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $makeNeonConnection = function (array $config, string $name) {
+            $driver = $config['driver'] ?? null;
+
+            // Tests and legacy aliases may intentionally map a connection
+            // named "pgsql" to SQLite. Keep those on Laravel's normal factory.
+            if ($driver !== null && ! in_array($driver, ['pgsql', 'neon'], true)) {
+                return $this->app['db.factory']->make($config, $name);
+            }
+
             $config['driver'] = 'pgsql';
             $connector = new NeonPostgresConnector();
 
@@ -33,6 +41,9 @@ class AppServiceProvider extends ServiceProvider
             );
         };
 
+        // Keep DB_CONNECTION=pgsql compatible while allowing an explicit
+        // DB_CONNECTION=neon alias for new deployments.
+        DB::extend('pgsql', $makeNeonConnection);
         DB::extend('neon', $makeNeonConnection);
 
 
