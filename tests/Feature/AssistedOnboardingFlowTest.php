@@ -1280,6 +1280,91 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertDatabaseHas('billing_payments', ['billing_invoice_id' => $invoice->id, 'status' => 'pending']);
     }
 
+    public function test_paid_assisted_onboarding_cannot_be_cancelled_without_a_refund_workflow(): void
+    {
+        $customer = $this->user('paid-onboarding-customer@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Paid Onboarding Workspace',
+            'slug' => 'paid-onboarding-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $package = $this->package('paid-onboarding');
+        $request = AssistedOnboardingRequest::query()->create([
+            'tenant_id' => $tenant->id,
+            'onboarding_package_id' => $package->id,
+            'package_name_snapshot' => $package->name,
+            'setup_fee_snapshot' => $package->price,
+            'currency_snapshot' => 'PKR',
+            'contact_name' => 'Paid Customer',
+            'business_name' => $tenant->name,
+            'email' => $customer->email,
+            'phone' => '+923001234567',
+            'business_type' => 'retail',
+            'consent_to_contact' => true,
+            'status' => 'reviewing',
+            'payment_status' => 'pending',
+        ]);
+        $invoice = BillingInvoice::query()->create([
+            'tenant_id' => $tenant->id,
+            'invoice_number' => 'JWA-'.now()->format('Ym').'-PAID01',
+            'status' => 'unpaid',
+            'currency' => 'PKR',
+            'subtotal' => 5000,
+            'discount_total' => 0,
+            'total' => 5000,
+            'line_items' => [[
+                'type' => 'onboarding',
+                'onboarding_request_id' => $request->id,
+                'description' => 'Assisted onboarding',
+                'quantity' => 1,
+                'unit_price' => 5000,
+                'total' => 5000,
+            ]],
+            'issued_at' => today(),
+            'due_at' => today()->addDays(7),
+        ]);
+        $method = BillingPaymentMethod::query()->create([
+            'name' => 'Paid Onboarding Bank',
+            'type' => 'bank_transfer',
+            'currency' => 'PKR',
+            'is_active' => true,
+            'is_public' => true,
+            'sort_order' => 1,
+        ]);
+        $payment = BillingPayment::query()->create([
+            'tenant_id' => $tenant->id,
+            'billing_invoice_id' => $invoice->id,
+            'billing_payment_method_id' => $method->id,
+            'submitted_by' => $customer->id,
+            'amount' => 5000,
+            'currency' => 'PKR',
+            'transaction_reference' => 'PAID-ONBOARDING-REF-001',
+            'status' => 'pending',
+        ]);
+
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->post('/platform/billing/payments/'.$payment->id.'/review', [
+                'decision' => 'approve',
+            ])->assertRedirect();
+
+        $this->assertSame('approved', $payment->fresh()->status);
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->assertSame('paid', $request->fresh()->payment_status);
+
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])
+            ->put('/platform/assisted-onboarding/'.$request->id, ['status' => 'cancelled'])
+            ->assertSessionHasErrors('status');
+
+        $this->assertSame('reviewing', $request->fresh()->status);
+        $this->assertSame('paid', $request->fresh()->payment_status);
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->assertSame('approved', $payment->fresh()->status);
+    }
+
     private function package(string $slug = 'standard'): OnboardingPackage
     {
         return OnboardingPackage::query()->create([
