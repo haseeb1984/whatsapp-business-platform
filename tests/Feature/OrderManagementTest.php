@@ -639,6 +639,42 @@ class OrderManagementTest extends TestCase
         ]);
     }
 
+    public function test_order_status_worker_does_not_restore_queued_state_if_customer_is_deleted_after_claim(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-delete-race@example.test');
+        [$customer, $notification] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = AppModelsCustomer::query()->create(['whatsapp_wa_id' => '923001112278']);
+            $order = Order::query()->create([
+                'customer_id' => $customer->id,
+                'order_number' => 'ORD-OUTBOX-DELETE-RACE',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+            app(OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+            return [$customer, OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail()];
+        });
+
+        $notifier = Mockery::mock(AppServicesCommerceOrderCustomerStatusNotificationService::class);
+        $notifier->shouldReceive('notify')->once()->andReturnUsing(function (Order $order) use ($customer): string {
+            $customer->forceFill([
+                'whatsapp_wa_id' => 'deleted-'.$customer->id,
+                'display_name' => 'Deleted customer',
+            ])->save();
+
+            return 'queued';
+        });
+        app()->instance(AppServicesCommerceOrderCustomerStatusNotificationService::class, $notifier);
+
+        SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
+
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'status' => 'not_applicable',
+            'failure_reason' => 'customer_deleted',
+        ]);
+    }
+
     public function test_order_records_are_isolated_and_staff_cannot_manage_orders(): void
     {
         [$userA, $tenantA] = $this->workspace('orders-a@example.test');
