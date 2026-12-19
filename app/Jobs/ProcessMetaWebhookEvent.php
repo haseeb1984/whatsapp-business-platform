@@ -112,7 +112,20 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                             )->afterCommit();
                         }
                     } elseif ($event->event_type === 'message.status') {
-                        $this->processMessageStatus($event->payload);
+                        $recipientId = $event->payload['recipient_id'] ?? null;
+                        if (is_string($recipientId) && ctype_digit($recipientId)
+                            && $this->hasCompletedDeletionTombstone($recipientId)) {
+                            $redactedPayload = ['redacted' => true];
+                            foreach (['id', 'status', 'timestamp'] as $field) {
+                                if (isset($event->payload[$field])
+                                    && (is_string($event->payload[$field]) || is_numeric($event->payload[$field]))) {
+                                    $redactedPayload[$field] = $event->payload[$field];
+                                }
+                            }
+                            $event->forceFill(['payload' => $redactedPayload])->save();
+                        } else {
+                            $this->processMessageStatus($event->payload);
+                        }
                     } elseif ($event->event_type === 'account_update') {
                         $this->processAccountUpdate($event->payload, $event->waba_id);
                     }
