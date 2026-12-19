@@ -121,7 +121,17 @@ class SendOrderStatusNotification implements ShouldQueue
                 return;
             }
 
-            if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+            if (! $order) {
+                $record->forceFill([
+                    'status' => 'not_applicable',
+                    'failure_reason' => 'customer_unavailable',
+                ])->save();
+
+                return;
+            }
+
+            if ($order->customer_id !== null
+                && (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-'))) {
                 $record->forceFill([
                     'status' => 'not_applicable',
                     'failure_reason' => 'customer_deleted',
