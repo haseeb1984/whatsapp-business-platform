@@ -43,7 +43,6 @@ class AppServiceProvider extends ServiceProvider
 
         // Keep DB_CONNECTION=pgsql compatible while allowing an explicit
         // DB_CONNECTION=neon alias for new deployments.
-        DB::extend('pgsql', $makeNeonConnection);
         DB::extend('neon', $makeNeonConnection);
 
         // Preserve the native pgsql connection unless an endpoint fallback
