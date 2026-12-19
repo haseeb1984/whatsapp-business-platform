@@ -48,8 +48,8 @@ class ProfessionalServiceLeadController extends Controller
         $latestInboundByConversation = Message::query()
             ->whereIn('conversation_id', $conversationIds)
             ->where('direction', 'inbound')
-            ->orderByDesc('sent_at')
-            ->orderByDesc('created_at')
+            ->orderByRaw('COALESCE(sent_at, created_at) DESC')
+            ->orderByDesc('id')
             ->get()
             ->groupBy('conversation_id')
             ->map(fn ($messages) => $messages->first());
