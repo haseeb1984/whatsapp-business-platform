@@ -35,9 +35,9 @@ class BusinessToolRegistry
                 ? $this->intents->route('products', $locale)
                 : $this->notHandled('unsupported_business_catalog'),
             'search_products' => $this->searchProducts($arguments, $locale),
-            'list_services' => $arguments === []
+            'list_services' => $arguments === [] && $this->supportsServiceBusiness()
                 ? $this->intents->route('services', $locale)
-                : $this->notHandled('invalid_tool_arguments'),
+                : $this->notHandled('unsupported_service_catalog'),
             'search_services' => $this->searchServices($arguments, $locale),
             'get_business_hours' => $this->businessHours($arguments, $locale),
             'get_business_contact' => $arguments === []
@@ -109,6 +109,10 @@ class BusinessToolRegistry
 
     private function searchServices(array $arguments, string $locale): BusinessIntentResult
     {
+        if (! $this->supportsServiceBusiness()) {
+            return $this->notHandled('unsupported_service_catalog');
+        }
+
         if (array_keys($arguments) !== ['query']
             || ! is_string($arguments['query'])
             || mb_strlen(trim($arguments['query'])) < 2
@@ -175,6 +179,10 @@ class BusinessToolRegistry
 
     private function bookingPolicy(string $locale): BusinessIntentResult
     {
+        if (! in_array(app(TenantContext::class)->tenant()->business_type, ['salon_beauty', 'professional_services', 'clinic', 'restaurant'], true)) {
+            return $this->notHandled('unsupported_booking_policy');
+        }
+
         $policy = BookingPolicy::query()->first();
         $minimumNotice = $policy?->minimum_notice_minutes ?? 60;
         $bookingHorizon = $policy?->booking_horizon_days ?? 60;
@@ -199,6 +207,10 @@ class BusinessToolRegistry
      */
     private function availableSlots(array $arguments, string $locale): BusinessIntentResult
     {
+        if (! $this->supportsServiceBusiness()) {
+            return $this->notHandled('unsupported_appointment_availability');
+        }
+
         $keys = array_keys($arguments);
         sort($keys);
         if (! in_array($keys, [['date', 'service_name'], ['date', 'service_name', 'staff_name']], true)
@@ -355,6 +367,12 @@ class BusinessToolRegistry
         };
 
         return new BusinessIntentResult('answered', implode("\n", $lines), 'table_availability');
+    }
+
+
+    private function supportsServiceBusiness(): bool
+    {
+        return in_array(app(TenantContext::class)->tenant()->business_type, ['salon_beauty', 'professional_services', 'clinic'], true);
     }
 
     private function notHandled(string $reason): BusinessIntentResult
