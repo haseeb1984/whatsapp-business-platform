@@ -93,12 +93,61 @@ class ApplyDataRetention extends Command
                     });
                 });
 
-            $totals['webhooks'] += DB::table('webhook_events')
+            \App\Models\WebhookEvent::query()
                 ->where('tenant_id', $tenant->id)
                 ->where('received_at', '<', $webhookCutoff)
                 ->whereIn('status', ['processed', 'failed'])
                 ->whereNotNull('payload')
-                ->update(['payload' => null, 'updated_at' => now()]);
+                ->orderBy('id')
+                ->chunkById(300, function ($events) use (&$totals, $tenant, $webhookCutoff): void {
+                    foreach ($events as $event) {
+                        $payload = $event->payload;
+                        $recipient = match ($event->event_type) {
+                            'message.received' => is_array($payload) ? ($payload['from'] ?? null) : null,
+                            'message.status' => is_array($payload) ? ($payload['recipient_id'] ?? null) : null,
+                            default => null,
+                        };
+
+                        $customerId = is_string($recipient)
+                            ? DB::table('customers')
+                                ->where('tenant_id', $tenant->id)
+                                ->where('whatsapp_wa_id', $recipient)
+                                ->value('id')
+                            : null;
+
+                        DB::transaction(function () use (&$totals, $tenant, $event, $customerId, $webhookCutoff): void {
+                            if ($customerId !== null) {
+                                $customer = DB::table('customers')
+                                    ->where('tenant_id', $tenant->id)
+                                    ->where('id', $customerId)
+                                    ->lockForUpdate()
+                                    ->first();
+
+                                if ($customer && ! str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                                    $hasCustomerHold = DB::table('data_retention_holds')
+                                        ->where('tenant_id', $tenant->id)
+                                        ->where('record_type', 'customer')
+                                        ->where('record_id', $customerId)
+                                        ->whereNull('released_at')
+                                        ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                                        ->exists();
+
+                                    if ($hasCustomerHold) {
+                                        return;
+                                    }
+                                }
+                            }
+
+                            $totals['webhooks'] += DB::table('webhook_events')
+                                ->where('tenant_id', $tenant->id)
+                                ->where('id', $event->id)
+                                ->where('received_at', '<', $webhookCutoff)
+                                ->whereIn('status', ['processed', 'failed'])
+                                ->whereNotNull('payload')
+                                ->update(['payload' => null, 'updated_at' => now()]);
+                        });
+                    }
+                });
 
             DB::table('audit_events')
                 ->where('tenant_id', $tenant->id)
