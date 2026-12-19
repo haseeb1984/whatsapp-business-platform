@@ -85,17 +85,22 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             }
 
             TenantContext::runForTenant($eventSnapshot->tenant_id, function () use ($eventSnapshot): void {
-                if ($eventSnapshot->event_type === 'message.received') {
-                    $senderWaId = $eventSnapshot->payload['from'] ?? null;
-                    if (is_string($senderWaId) && ctype_digit($senderWaId)) {
-                        Customer::query()
-                            ->where('whatsapp_wa_id', $senderWaId)
-                            ->lockForUpdate()
-                            ->first();
-                    }
-                }
-
                 DB::transaction(function () use ($eventSnapshot): void {
+                    // Hold the customer lock in this same transaction before the
+                    // webhook event lock. A SELECT FOR UPDATE outside a transaction
+                    // releases immediately and would leave deletion's lock order
+                    // inverted (event -> customer) inside processInboundMessage.
+                    if ($eventSnapshot->event_type === 'message.received') {
+                        $senderWaId = $eventSnapshot->payload['from'] ?? null;
+                        if (is_string($senderWaId) && ctype_digit($senderWaId)) {
+                            Customer::query()
+                                ->where('tenant_id', $eventSnapshot->tenant_id)
+                                ->where('whatsapp_wa_id', $senderWaId)
+                                ->lockForUpdate()
+                                ->first();
+                        }
+                    }
+
                     $event = WebhookEvent::query()->lockForUpdate()->find($this->eventId);
                     if (! $event || $event->status !== 'processing'
                         || $event->tenant_id !== $eventSnapshot->tenant_id) {
