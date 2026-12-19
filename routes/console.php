@@ -385,6 +385,67 @@ Artisan::command('appointments:reconcile-calendar-pending {--tenant=}', function
     return self::SUCCESS;
 })->purpose('Recover stale calendar-pending appointments through deterministic provider reconciliation');
 
+Artisan::command('appointments:reconcile-stale-reschedules {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $dispatched = 0;
+
+    $dispatchForTenant = function (string $id) use (&$dispatched): void {
+        \\App\\Support\\Tenancy\\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            $candidates = \\App\\Models\\AppointmentReschedule::query()
+                ->whereIn('status', ['pending', 'unknown'])
+                ->where('updated_at', '<=', now()->subMinutes(10))
+                ->orderBy('updated_at')
+                ->limit(100)
+                ->get(['id']);
+
+            foreach ($candidates as $candidate) {
+                $shouldDispatch = \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($candidate): bool {
+                    $request = \\App\\Models\\AppointmentReschedule::query()->lockForUpdate()->find($candidate->id);
+                    if (! $request
+                        || ! in_array($request->status, ['pending', 'unknown'], true)
+                        || $request->updated_at?->greaterThan(now()->subMinutes(10))) {
+                        return false;
+                    }
+
+                    $appointment = \\App\\Models\\Appointment::query()
+                        ->lockForUpdate()
+                        ->find($request->appointment_id);
+                    if (! $appointment
+                        || $appointment->status !== 'confirmed'
+                        || ! in_array($appointment->calendar_sync_status, ['pending', 'unknown'], true)
+                        || ! $appointment->external_event_id) {
+                        return false;
+                    }
+
+                    // Lease the durable request so scheduler ticks do not flood the queue.
+                    $request->touch();
+
+                    return true;
+                });
+
+                if ($shouldDispatch) {
+                    \\App\\Jobs\\SyncAppointmentReschedule::dispatch($id, $candidate->id)->afterCommit();
+                    $dispatched++;
+                }
+            }
+        });
+    };
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $dispatchForTenant($tenantId);
+    } else {
+        Tenant::query()->where('status', 'active')->orderBy('id')->chunkById(100, function ($tenants) use ($dispatchForTenant): void {
+            foreach ($tenants as $tenant) {
+                $dispatchForTenant($tenant->id);
+            }
+        });
+    }
+
+    $this->info("Dispatched {$dispatched} stale appointment reschedule reconciliation job(s).");
+
+    return self::SUCCESS;
+})->purpose('Recover stale Google Calendar appointment reschedules without duplicate scheduler dispatches');
+
 Artisan::command('ai-usage:prune {--days=}', function (): int {
     $configuredDays = (int) config('services.groq.usage_retention_days', 90);
     $requestedDays = $this->option('days');
@@ -501,6 +562,10 @@ Schedule::command('whatsapp:refresh-expiring-tokens')
     ->withoutOverlapping();
 
 Schedule::command('appointments:reconcile-calendar-pending')
+    ->everyMinute()
+    ->withoutOverlapping();
+
+Schedule::command('appointments:reconcile-stale-reschedules')
     ->everyMinute()
     ->withoutOverlapping();
 
