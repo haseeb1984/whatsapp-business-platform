@@ -5,6 +5,7 @@ namespace App\Services\Booking;
 use App\Models\Appointment;
 use App\Models\AppointmentEvent;
 use App\Models\AppointmentReschedule;
+use App\Models\Customer;
 use App\Models\Tenant;
 use App\Jobs\SyncAppointmentReschedule;
 use App\Services\Google\GoogleCalendarService;
@@ -146,7 +147,7 @@ class AppointmentRescheduleService
             return Appointment::query()->findOrFail($appointmentId);
         }
 
-        $result = DB::transaction(function () use ($appointmentId, $reschedule): array {
+        $result = DB::transaction(function () use ($tenantId, $appointmentId, $reschedule): array {
             // Serialize provider updates for the same request. Locks remain held
             // until either the successful sync or its failure state is committed.
             // Match the customer-first lock order used by customer deletion. This
