@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use Illuminate\Database\Connectors\PostgresConnector;
+use App\Database\Connectors\NeonPostgresConnector;
 use ReflectionMethod;
 use Tests\TestCase;
 
@@ -16,13 +16,13 @@ class NeonEndpointConfigurationTest extends TestCase
             'database' => 'neondb',
             'charset' => 'utf8',
             'sslmode' => 'require',
-            'server_options' => ['endpoint' => 'ep-test'],
+            'neon_endpoint' => 'ep-test',
         ];
 
-        $method = new ReflectionMethod(PostgresConnector::class, 'getDsn');
+        $method = new ReflectionMethod(NeonPostgresConnector::class, 'getDsn');
         $dsn = $method->invoke(new PostgresConnector(), $config);
 
-        $this->assertStringContainsString("options='-c endpoint=ep-test'", $dsn);
+        $this->assertStringContainsString("options='endpoint=ep-test'", $dsn);
     }
 
     public function test_postgres_dsn_omits_neon_endpoint_option_when_not_configured(): void
@@ -33,7 +33,7 @@ class NeonEndpointConfigurationTest extends TestCase
             'database' => 'whatsapp_business',
             'charset' => 'utf8',
             'sslmode' => 'require',
-            'server_options' => [],
+            'neon_endpoint' => null,
         ];
 
         $method = new ReflectionMethod(PostgresConnector::class, 'getDsn');
