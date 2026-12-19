@@ -42,14 +42,20 @@ class WhatsAppConnectionTest extends TestCase
     public function test_replacing_an_embedded_signup_token_clears_stale_expiry_and_refresh_failure(): void
     {
         [$user, $tenant] = $this->workspace('wa-token-replacement@example.test');
-        $connection = TenantContext::runForTenant($tenant->id, fn () => WhatsAppConnection::query()->create([
-            'phone_number_id' => '123456789012390',
-            'waba_id' => '987654321098790',
-            'access_token' => 'old-embedded-signup-token',
-            'status' => 'active',
-            'access_token_expires_at' => now()->addDays(2),
-            'token_refresh_failed_at' => now()->subHour(),
-        ]));
+        $connection = TenantContext::runForTenant($tenant->id, function () use ($tenant): WhatsAppConnection {
+            $connection = WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012390',
+                'waba_id' => '987654321098790',
+                'access_token' => 'old-embedded-signup-token',
+                'status' => 'active',
+            ]);
+            $connection->forceFill([
+                'access_token_expires_at' => now()->addDays(2),
+                'token_refresh_failed_at' => now()->subHour(),
+            ])->save();
+
+            return $connection;
+        });
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $this->put('/business/whatsapp/'.$connection->id, [
