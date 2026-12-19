@@ -132,7 +132,7 @@ class ApplyDataRetention extends Command
                 ->whereIn('status', ['processed', 'failed'])
                 ->whereNotNull('payload')
                 ->orderBy('id')
-                ->chunkById(300, function ($events) use (&$totals, $tenant, $webhookCutoff): void {
+                ->chunkById(300, function ($events) use (&$totals, $tenant, $webhookCutoff, $hasCustomerRelatedHold): void {
                     foreach ($events as $event) {
                         $payload = $event->payload;
                         $recipient = match ($event->event_type) {
