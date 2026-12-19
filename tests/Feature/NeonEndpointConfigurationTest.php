@@ -26,6 +26,12 @@ class NeonEndpointConfigurationTest extends TestCase
         $this->assertStringContainsString("options='endpoint=ep-test'", $dsn);
     }
 
+    public function test_neon_connection_selects_the_registered_neon_driver(): void
+    {
+        $this->assertSame('neon', config('database.connections.neon.driver'));
+        $this->assertSame('pgsql', config('database.connections.pgsql.driver'));
+    }
+
     public function test_neon_connection_exposes_the_postgres_driver_dialect(): void
     {
         $connection = new NeonPostgresConnection(null, 'neondb', '', ['driver' => 'neon']);
