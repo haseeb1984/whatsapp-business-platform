@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentReminder;
 use App\Models\AuditEvent;
 use App\Models\Conversation;
+use App\Models\Customer;
 use App\Models\Message;
 use App\Models\Tenant;
 use App\Services\Billing\SubscriptionEntitlement;
