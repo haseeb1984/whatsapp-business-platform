@@ -255,6 +255,26 @@ class AppointmentReminderJobTest extends TestCase
         $this->assertDatabaseHas('appointment_reminders', ['id' => $reminder->id, 'status' => 'queued']);
     }
 
+    public function test_scheduler_defers_due_reminders_while_paid_access_is_inactive(): void
+    {
+        [$tenant, $appointment, $reminder] = $this->confirmedReminder('reminder-scheduler-inactive', 'AUTO_ACTIVE', 1);
+        \\App\\Models\\TenantSubscription::query()
+            ->where('tenant_id', $tenant->id)
+            ->update(['ends_at' => now()->subMinute()]);
+
+        Queue::fake();
+
+        $this->artisan('appointments:dispatch-reminders', ['--tenant' => $tenant->id])
+            ->expectsOutput('Dispatched 0 appointment reminder job(s).')
+            ->assertExitCode(0);
+
+        Queue::assertNotPushed(ProcessAppointmentReminder::class);
+        $this->assertDatabaseHas('appointment_reminders', [
+            'id' => $reminder->id,
+            'status' => 'queued',
+        ]);
+    }
+
     private function confirmedReminder(string $slug, string $automationState, int $inboundAgeHours): array
     {
         $tenant = Tenant::query()->create([
