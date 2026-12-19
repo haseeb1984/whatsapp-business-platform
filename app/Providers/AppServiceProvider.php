@@ -18,6 +18,17 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        DB::extend('pgsql', function (array $config, string $name): PostgresConnection {
+            $connector = new NeonPostgresConnector();
+
+            return new PostgresConnection(
+                $connector->connect($config),
+                $config['database'],
+                $config['prefix'] ?? '',
+                $config,
+            );
+        });
+
         RateLimiter::for('tenant-admin-write', function (Request $request): Limit {
             $identity = $request->user()?->getAuthIdentifier() ?? $request->ip();
             $tenantId = $request->session()->get('current_tenant_id', 'no-tenant');
