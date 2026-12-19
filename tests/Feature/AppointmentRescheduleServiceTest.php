@@ -194,6 +194,48 @@ class AppointmentRescheduleServiceTest extends TestCase
         $this->assertDatabaseHas('appointment_reschedules', ['id' => $request->id, 'status' => 'synced']);
     }
 
+    public function test_scheduler_dispatches_stale_unknown_reschedule_for_reconciliation(): void
+    {
+        [$tenant, $appointment] = $this->confirmedAppointment('reschedule-scheduler-recovery');
+        Queue::fake();
+
+        $calendar = Mockery::mock(GoogleCalendarService::class);
+        $calendar->shouldReceive('updateAppointmentEvent')
+            ->once()
+            ->andThrow(new RuntimeException('Google Calendar API request failed with HTTP 500.'));
+        $this->app->instance(GoogleCalendarService::class, $calendar);
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(AppointmentRescheduleService::class)->reschedule(
+                $appointment->id,
+                CarbonImmutable::parse('2026-11-25 11:00:00', 'Asia/Karachi'),
+                'reschedule-scheduler-recovery-key',
+            ));
+        } catch (RuntimeException) {
+            // Keep the ambiguous provider outcome for the scheduler recovery test.
+        }
+
+        $request = TenantContext::runForTenant($tenant->id, function (): AppointmentReschedule {
+            $request = AppointmentReschedule::query()
+                ->where('idempotency_key', 'reschedule-scheduler-recovery-key')
+                ->firstOrFail();
+            $request->forceFill(['updated_at' => now()->subMinutes(11)])->save();
+
+            return $request;
+        });
+
+        $this->artisan('appointments:reconcile-stale-reschedules', ['--tenant' => $tenant->id])
+            ->assertExitCode(0);
+
+        Queue::assertPushed(SyncAppointmentReschedule::class, fn (SyncAppointmentReschedule $job): bool =>
+            $job->tenantId === $tenant->id && $job->rescheduleId === $request->id
+        );
+        $this->assertDatabaseHas('appointment_reschedules', [
+            'id' => $request->id,
+            'status' => 'unknown',
+        ]);
+    }
+
     public function test_late_reschedule_reconciliation_does_not_recreate_reminders_after_customer_deletion(): void
     {
         [$tenant, $appointment] = $this->confirmedAppointment('reschedule-after-customer-deletion');
