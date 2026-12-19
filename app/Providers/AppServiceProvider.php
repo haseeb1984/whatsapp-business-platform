@@ -46,6 +46,27 @@ class AppServiceProvider extends ServiceProvider
         DB::extend('pgsql', $makeNeonConnection);
         DB::extend('neon', $makeNeonConnection);
 
+        // Preserve the native pgsql connection unless an endpoint fallback
+        // was explicitly configured. This also normalizes partial legacy
+        // pgsql configs before Laravel's connection factory reads the driver.
+        DB::extend('pgsql', function (array $config, string $name) {
+            if (! isset($config['driver'])) {
+                $config['driver'] = 'pgsql';
+            }
+
+            if ($config['driver'] !== 'pgsql' || empty($config['neon_endpoint'])) {
+                return $this->app['db.factory']->make($config, $name);
+            }
+
+            $connector = new NeonPostgresConnector();
+
+            return new NeonPostgresConnection(
+                $connector->connect($config),
+                $config['database'],
+                $config['prefix'] ?? '',
+                $config,
+            );
+        });
 
         RateLimiter::for('tenant-admin-write', function (Request $request): Limit {
             $identity = $request->user()?->getAuthIdentifier() ?? $request->ip();
