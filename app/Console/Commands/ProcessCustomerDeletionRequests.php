@@ -340,7 +340,12 @@ class ProcessCustomerDeletionRequests extends Command
 
                         DB::table('customer_deletion_requests')
                             ->where('id', $request->id)
-                            ->update(['status' => 'completed', 'completed_at' => now(), 'updated_at' => now()]);
+                            ->update([
+                                'status' => 'completed',
+                                'customer_identifier_hash' => hash_hmac('sha256', $originalWhatsAppId, (string) config('app.key')),
+                                'completed_at' => now(),
+                                'updated_at' => now(),
+                            ]);
 
                         AuditEvent::query()->create([
                             'tenant_id' => $request->tenant_id,
