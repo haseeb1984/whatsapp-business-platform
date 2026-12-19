@@ -1,18 +1,18 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\BillingInvoice;
-use App\\Models\\BillingPayment;
-use App\\Models\\BillingPaymentMethod;
-use App\\Models\\Tenant;
-use App\\Models\\User;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Http\\UploadedFile;
-use Illuminate\\Support\\Facades\\DB;\nuse Illuminate\\Support\\Facades\\Storage;
+use App\Models\BillingInvoice;
+use App\Models\BillingPayment;
+use App\Models\BillingPaymentMethod;
+use App\Models\Tenant;
+use App\Models\User;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;\nuse Illuminate\Support\Facades\Storage;
 use Mockery;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class BillingPaymentSubmissionTest extends TestCase
 {
