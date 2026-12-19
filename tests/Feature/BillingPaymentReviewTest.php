@@ -274,6 +274,20 @@ class BillingPaymentReviewTest extends TestCase
         $this->assertSame('paid', $invoice->status);
     }
 
+    public function test_a_payment_proof_cannot_be_reviewed_twice(): void
+    {
+        [$admin, $subscription, $invoice, $payment] = $this->pendingSubscriptionPayment();
+
+        $this->review($admin, $payment, 'approve')->assertRedirect();
+        $this->review($admin, $payment, 'reject', 'Conflicting second decision.')
+            ->assertStatus(409);
+
+        $this->assertSame('approved', $payment->fresh()->status);
+        $this->assertSame('paid', $invoice->fresh()->status);
+        $this->assertSame('active', $subscription->fresh()->status);
+        $this->assertNull($payment->fresh()->review_note);
+    }
+
     public function test_rejecting_payment_proof_does_not_activate_subscription_or_mark_invoice_paid(): void
     {
         [$admin, $subscription, $invoice, $payment] = $this->pendingSubscriptionPayment();
