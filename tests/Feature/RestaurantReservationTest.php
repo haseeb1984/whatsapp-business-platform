@@ -549,6 +549,37 @@ class RestaurantReservationTest extends TestCase
         $this->assertDatabaseHas('restaurant_reservation_notifications', ['id' => $notification->id, 'status' => 'queued']);
     }
 
+
+    public function test_inactive_paid_access_flags_reservation_notification_for_staff_without_sending(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-paid-access-inactive');
+        $notification = TenantContext::runForTenant($tenant->id, function () use ($customer): RestaurantReservationNotification {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)
+                ->requestReservation($customer->id, '2026-12-02 19:00', 2, 'notification-paid-access-inactive');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+
+            return RestaurantReservationNotification::query()->create([
+                'restaurant_reservation_id' => $reservation->id,
+                'event' => 'confirmed',
+                'status' => 'pending',
+            ]);
+        });
+
+        $tenant->forceFill(['status' => 'suspended'])->save();
+        $messenger = \\Mockery::mock(\\App\\Services\\Messaging\\WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))->handle($messenger);
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', [
+            'id' => $notification->id,
+            'status' => 'needs_staff_action',
+            'failure_reason' => 'paid_access_inactive',
+        ]);
+    }
+
     public function test_stale_processing_reservation_notification_is_flagged_for_staff_without_resending(): void
     {
         CarbonImmutable::setTestNow('2026-12-01 08:00:00');
