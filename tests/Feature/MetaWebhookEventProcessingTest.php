@@ -8,6 +8,7 @@ use App\Jobs\ProcessBookingConversationReply;
 use App\Jobs\ProcessMetaWebhookEvent;
 use App\Models\Conversation;
 use App\Models\Customer;
+use App\Models\CustomerDeletionRequest;
 use App\Models\Message;
 use App\Models\Tenant;
 use App\Models\WebhookEvent;
@@ -339,6 +340,44 @@ class MetaWebhookEventProcessingTest extends TestCase
         TenantContext::runForTenant($tenant->id, function (): void {
             $this->assertDatabaseCount('messages', 1);
         });
+    }
+
+    public function test_late_inbound_webhook_does_not_recreate_a_completed_deleted_customer(): void
+    {
+        Queue::fake();
+        $tenant = $this->tenant('processor-deleted-customer-tombstone');
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $customer = Customer::query()->create([
+                'whatsapp_wa_id' => '923001112233',
+                'display_name' => 'Deleted customer',
+            ]);
+
+            CustomerDeletionRequest::query()->create([
+                'customer_id' => $customer->id,
+                'reason' => 'Customer requested deletion',
+                'status' => 'completed',
+                'requested_at' => now()->subDays(30),
+                'scheduled_for' => now()->subDays(1),
+                'completed_at' => now(),
+                'customer_identifier_hash' => hash_hmac('sha256', '923001112233', (string) config('app.key')),
+            ]);
+
+            $customer->forceFill(['whatsapp_wa_id' => 'deleted-'.$customer->id])->save();
+        });
+
+        $event = $this->inboundEvent($tenant->id, 'wamid.late-after-deletion');
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $this->assertDatabaseHas('webhook_events', ['id' => $event->id, 'status' => 'processed']);
+        $this->assertSame(['redacted' => true, 'id' => 'wamid.late-after-deletion'], $event->fresh()->payload);
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $this->assertDatabaseCount('customers', 1);
+            $this->assertDatabaseCount('conversations', 0);
+            $this->assertDatabaseCount('messages', 0);
+            $this->assertSame('deleted-'.Customer::query()->firstOrFail()->id, Customer::query()->firstOrFail()->whatsapp_wa_id);
+        });
+        Queue::assertNothingPushed();
     }
 
     private function inboundEvent(string $tenantId, string $providerMessageId): WebhookEvent
