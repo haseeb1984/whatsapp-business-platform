@@ -220,6 +220,33 @@ class ApplyDataRetention extends Command
             });
         }
 
+        // Unmatched webhook events have no tenant policy or legal-hold owner. Apply
+        // the platform's maximum supported webhook retention window (90 days) so
+        // unresolved provider payloads cannot remain stored indefinitely.
+        $unmatchedWebhookCutoff = now()->subDays(90);
+        DB::table('webhook_events')
+            ->whereNull('tenant_id')
+            ->where('status', 'unmatched')
+            ->where('received_at', '<', $unmatchedWebhookCutoff)
+            ->whereNotNull('payload')
+            ->orderBy('id')
+            ->chunkById(300, function ($events) use (&$totals, $unmatchedWebhookCutoff): void {
+                $ids = $events->pluck('id')->all();
+                if ($ids === []) {
+                    return;
+                }
+
+                DB::transaction(function () use (&$totals, $ids, $unmatchedWebhookCutoff): void {
+                    $totals['webhooks'] += DB::table('webhook_events')
+                        ->whereNull('tenant_id')
+                        ->whereIn('id', $ids)
+                        ->where('status', 'unmatched')
+                        ->where('received_at', '<', $unmatchedWebhookCutoff)
+                        ->whereNotNull('payload')
+                        ->update(['payload' => null, 'updated_at' => now()]);
+                });
+            });
+
         $this->info(sprintf(
             'Retention applied: %d message records redacted, %d webhook payloads purged, %d audit events removed.',
             $totals['messages'],
