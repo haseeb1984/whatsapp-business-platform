@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Customer;
+use App\Models\RestaurantReservation;
 use App\Models\RestaurantTable;
 use App\Models\Tenant;
 use App\Models\User;
@@ -71,6 +73,56 @@ class RestaurantTableTest extends TestCase
         ])->assertSessionHasErrors('name');
 
         $this->assertDatabaseCount('restaurant_tables', 1);
+    }
+
+
+    public function test_table_capacity_and_activation_cannot_invalidate_active_reservations(): void
+    {
+        [$user, $tenant] = $this->workspace('restaurant-tables-active-booking@example.test');
+        $table = TenantContext::runForTenant($tenant->id, function (): RestaurantTable {
+            $table = RestaurantTable::query()->create(['name' => 'Large Table', 'capacity' => 6, 'active' => true]);
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '15550001111', 'display_name' => 'Guest']);
+            RestaurantReservation::query()->create([
+                'customer_id' => $customer->id,
+                'restaurant_table_id' => $table->id,
+                'party_size' => 4,
+                'starts_at' => now()->addDay(),
+                'ends_at' => now()->addDay()->addMinutes(90),
+                'hold_expires_at' => now()->addMinutes(10),
+                'status' => 'pending_confirmation',
+                'source' => 'whatsapp',
+                'idempotency_key' => 'active-table-reservation',
+            ]);
+
+            return $table;
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+
+        $this->put('/business/restaurant-tables/'.$table->id, [
+            'name' => 'Large Table',
+            'capacity' => 3,
+            'active' => true,
+        ])->assertSessionHasErrors('capacity');
+
+        $this->put('/business/restaurant-tables/'.$table->id, [
+            'name' => 'Large Table',
+            'capacity' => 6,
+            'active' => false,
+        ])->assertSessionHasErrors('active');
+
+        $this->delete('/business/restaurant-tables/'.$table->id)
+            ->assertSessionHasErrors('table');
+
+        $this->assertDatabaseHas('restaurant_tables', [
+            'id' => $table->id,
+            'capacity' => 6,
+            'active' => 1,
+        ]);
+        $this->assertDatabaseHas('restaurant_reservations', [
+            'restaurant_table_id' => $table->id,
+            'status' => 'pending_confirmation',
+        ]);
     }
 
     public function test_restaurant_tables_are_isolated_between_tenants(): void
