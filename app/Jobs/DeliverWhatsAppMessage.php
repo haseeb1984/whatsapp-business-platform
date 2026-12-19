@@ -242,17 +242,69 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 return;
             }
 
+            $this->deliverWhileCustomerLocked($context, $graphApi);
+        });
+    }
+
+    /**
+     * Keep the customer row locked from the final deletion check until the
+     * provider request has a persisted outcome. Otherwise deletion can commit
+     * after the first claim transaction but before this worker uses its cached
+     * recipient/body to send to Meta.
+     */
+    private function deliverWhileCustomerLocked(array $context, MetaWhatsAppGraphApi $graphApi): void
+    {
+        DB::transaction(function () use ($context, $graphApi): void {
+            $conversation = Conversation::query()->find($context['conversation_id']);
+            $customer = $conversation
+                ? Customer::query()
+                    ->where('tenant_id', $this->tenantId)
+                    ->whereKey($conversation->customer_id)
+                    ->lockForUpdate()
+                    ->first()
+                : null;
+            $message = Message::query()->lockForUpdate()->find($context['message_id']);
+
+            if (! $message || $message->delivery_status !== 'sending') {
+                return;
+            }
+
+            if (! $conversation || ! $customer
+                || $conversation->customer_id !== $customer->id
+                || $conversation->status !== 'open'
+                || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                $this->failBeforeSend($message, 'customer_deleted_before_provider_request');
+
+                return;
+            }
+
+            $metadata = $message->metadata ?? [];
+            $connection = WhatsAppConnection::query()
+                ->whereKey($context['connection']->id)
+                ->where('status', 'active')
+                ->first();
+
+            if (! $connection) {
+                $this->failBeforeSend($message, 'active_whatsapp_connection_unavailable');
+                return;
+            }
+
             try {
-                if ($context['message_type'] === 'text') {
+                if ($message->message_type === 'text') {
+                    if (! is_string($message->body) || $message->body === '') {
+                        $this->failBeforeSend($message, 'outbound_message_body_unavailable');
+                        return;
+                    }
+
                     $providerMessageId = $graphApi->sendText(
-                        $context['connection'],
-                        $context['recipient'],
-                        $context['body'],
+                        $connection,
+                        $customer->whatsapp_wa_id,
+                        $message->body,
                     );
-                } else {
+                } elseif ($message->message_type === 'template') {
                     $template = WhatsAppTemplate::query()
-                        ->where('whatsapp_connection_id', $context['connection']->id)
-                        ->whereKey($context['metadata']['whatsapp_template_id'] ?? '')
+                        ->where('whatsapp_connection_id', $connection->id)
+                        ->whereKey($metadata['whatsapp_template_id'] ?? '')
                         ->where('status', 'APPROVED')
                         ->first();
 
@@ -261,7 +313,7 @@ class DeliverWhatsAppMessage implements ShouldQueue
                         return;
                     }
 
-                    $parameters = $context['metadata']['template_parameters'] ?? [];
+                    $parameters = $metadata['template_parameters'] ?? [];
                     $components = $parameters === [] ? [] : [[
                         'type' => 'body',
                         'parameters' => array_map(
@@ -271,12 +323,15 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     ]];
 
                     $providerMessageId = $graphApi->sendTemplate(
-                        $context['connection'],
-                        $context['recipient'],
+                        $connection,
+                        $customer->whatsapp_wa_id,
                         $template->name,
                         $template->language,
                         $components,
                     );
+                } else {
+                    $this->failBeforeSend($message, 'unsupported_outbound_message_type');
+                    return;
                 }
 
                 $this->complete('sent', $providerMessageId, now());
