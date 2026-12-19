@@ -255,6 +255,9 @@ class BusinessDataRetentionTest extends TestCase
         [$otherUser, $otherTenant] = $this->workspace('other-export@example.test');
         $this->createConversationData($tenant, '923001111111', 'Visible export message');
         $this->createConversationData($otherTenant, '923002222222', 'Other tenant secret');
+        $this->createConversationData($tenant, '923001234510', 'current.workspace.private.message');
+        $this->createConversationData($otherTenant, '923001234511', 'other.workspace.secret.message');
+
         TenantContext::runForTenant($tenant->id, function () use ($tenant, $user): void {
             AuditEvent::query()->create([
                 'tenant_id' => $tenant->id, 'actor_user_id' => $user->id, 'event' => 'export.audit.visible',
@@ -848,7 +851,7 @@ class BusinessDataRetentionTest extends TestCase
         });
     }
 
-    public function test_csv_export_includes_only_the_current_workspaces_audit_events(): void
+    public function test_json_and_csv_exports_include_only_the_current_workspaces_records(): void
     {
         [$user, $tenant] = $this->workspace('csv-audit-export@example.test');
         [$otherUser, $otherTenant] = $this->workspace('other-csv-audit-export@example.test');
@@ -877,12 +880,19 @@ class BusinessDataRetentionTest extends TestCase
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $csv = $this->get('/business/data-export?format=csv')->assertOk()->streamedContent();
+        $json = $this->get('/business/data-export?format=json')->assertOk()->streamedContent();
 
+        foreach ([$csv, $json] as $export) {
+            $this->assertStringContainsString('csv.audit.visible', $export);
+            $this->assertStringContainsString('current workspace', $export);
+            $this->assertStringContainsString('current.workspace.private.message', $export);
+            $this->assertStringNotContainsString('csv.audit.secret', $export);
+            $this->assertStringNotContainsString('other workspace', $export);
+            $this->assertStringNotContainsString('other.workspace.secret.message', $export);
+            $this->assertStringNotContainsString('923001234511', $export);
+        }
         $this->assertStringContainsString('audit_event', $csv);
-        $this->assertStringContainsString('csv.audit.visible', $csv);
-        $this->assertStringContainsString('current workspace', $csv);
-        $this->assertStringNotContainsString('csv.audit.secret', $csv);
-        $this->assertStringNotContainsString('other workspace', $csv);
+        $this->assertStringContainsString('audit_events', $json);
     }
 
     public function test_json_and_csv_exports_include_appointment_events_reminders_and_reschedules(): void
