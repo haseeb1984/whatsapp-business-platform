@@ -356,9 +356,6 @@ class BusinessDataRetentionTest extends TestCase
             ]);
         });
 
-        $this->createConversationData($tenant, '923001234511', 'current.workspace.private.message');
-        $this->createConversationData($otherTenant, '923001234512', 'other.workspace.secret.message');
-
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $csv = $this->get('/business/data-export?format=csv')->assertOk()->streamedContent();
 
@@ -880,6 +877,8 @@ class BusinessDataRetentionTest extends TestCase
                 'created_at' => now(),
             ]);
         });
+        $this->createConversationData($tenant, '923001234511', 'current.workspace.private.message');
+        $this->createConversationData($otherTenant, '923001234512', 'other.workspace.secret.message');
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
         $csv = $this->get('/business/data-export?format=csv')->assertOk()->streamedContent();
