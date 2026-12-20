@@ -75,6 +75,7 @@ class AuthController extends Controller
             $user->forceFill([
                 'password' => $password,
                 'remember_token' => Str::random(60),
+                'auth_session_version' => ((int) $user->auth_session_version) + 1,
             ])->save();
 
             event(new PasswordReset($user));
@@ -97,6 +98,7 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+        $request->session()->put('auth_session_version', (int) $request->user()->auth_session_version);
 
         $email = mb_strtolower((string) $request->user()->email);
         if (in_array($email, config('platform.admin_emails', []), true)) {
@@ -294,6 +296,7 @@ class AuthController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
+        $request->session()->put('auth_session_version', (int) $user->auth_session_version);
         $user->sendEmailVerificationNotification();
         $request->session()->put('current_tenant_id', (string) $tenant->getKey());
 
