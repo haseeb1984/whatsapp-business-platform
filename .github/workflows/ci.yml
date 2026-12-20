@@ -1,4 +1,5 @@
 name: CI
+# Run the same release acceptance suite for the integrated release candidate.
 on:
   push:
     branches: [main, release/core-checkout-integrated]
