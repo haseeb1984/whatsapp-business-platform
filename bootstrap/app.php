@@ -23,7 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
-        $middleware->web(append: [HandleInertiaRequests::class, EnforceSessionVersion::class]);
+        $middleware->web(append: [HandleInertiaRequests::class]);
         $middleware->alias(['tenant' => ResolveTenant::class, 'tenant.role' => RequireTenantRole::class, 'platform.admin' => EnsurePlatformAdmin::class, 'business.type' => EnsureBusinessType::class, 'subscription.access' => EnsureSubscriptionAccess::class, 'audit' => RecordAuditEvent::class]);
         $middleware->prependToPriorityList(\Illuminate\Routing\Middleware\SubstituteBindings::class, ResolveTenant::class);
         $middleware->prependToPriorityList(ResolveTenant::class, EnsurePlatformMfa::class);
