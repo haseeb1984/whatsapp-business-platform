@@ -16,7 +16,11 @@ class Customer extends Model
 
     protected function casts(): array
     {
-        return ['profile_metadata' => 'encrypted:array'];
+        return [
+            'profile_metadata' => 'encrypted:array',
+            'whatsapp_opted_out_at' => 'immutable_datetime',
+            'whatsapp_opted_in_at' => 'immutable_datetime',
+        ];
     }
 
     public function appointments(): HasMany

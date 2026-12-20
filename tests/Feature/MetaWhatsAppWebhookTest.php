@@ -108,6 +108,38 @@ class MetaWhatsAppWebhookTest extends TestCase
         Queue::assertPushed(ProcessMetaWebhookEvent::class);
     }
 
+    public function test_stop_keyword_persists_opt_out_and_prevents_automation_dispatch(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create(['name' => 'Opt Out Workspace', 'slug' => 'opt-out-workspace']);
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'opt-out-event'),
+            'phone_number_id' => '123456789012399',
+            'event_type' => 'message.received',
+            'payload' => [
+                'from' => '923001112299',
+                'id' => 'wamid.opt-out-1',
+                'timestamp' => (string) now()->timestamp,
+                'type' => 'text',
+                'text' => ['body' => '  stop  '],
+            ],
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]);
+
+        (new ProcessMetaWebhookEvent($event->id))->handle();
+
+        $customer = TenantContext::runForTenant($tenant->id, fn () => Customer::query()->where('whatsapp_wa_id', '923001112299')->firstOrFail());
+        $this->assertNotNull($customer->whatsapp_opted_out_at);
+        $this->assertSame('STOP', $customer->whatsapp_opt_out_keyword);
+        $this->assertDatabaseHas('audit_events', ['tenant_id' => $tenant->id, 'event' => 'customer.whatsapp_opted_out', 'subject_id' => $customer->id]);
+        $this->assertDatabaseHas('messages', ['tenant_id' => $tenant->id, 'provider_message_id' => 'wamid.opt-out-1', 'direction' => 'inbound']);
+        Queue::assertNotPushed(\\App\\Jobs\\ProcessBookingConversationReply::class);
+    }
+
     public function test_account_update_webhook_is_routed_by_waba_id(): void
     {
         Queue::fake();

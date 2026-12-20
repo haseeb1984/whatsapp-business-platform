@@ -7,6 +7,7 @@ use App\Jobs\DeliverWhatsAppMessage;
 use App\Models\Appointment;
 use App\Models\AppointmentReminder;
 use App\Models\Conversation;
+use App\Models\Customer;
 use App\Models\Message;
 use App\Models\WhatsAppTemplate;
 use App\Models\WhatsAppConnection;
@@ -78,6 +79,10 @@ class WhatsAppMessageService
                 throw ValidationException::withMessages([
                     'conversation' => 'The conversation handover state does not allow this sender to reply.',
                 ]);
+            }
+
+            if (Customer::query()->whereKey($lockedConversation->customer_id)->whereNotNull('whatsapp_opted_out_at')->exists()) {
+                throw ValidationException::withMessages(['message' => 'This customer has opted out of WhatsApp messages.']);
             }
 
             $lastInbound = Message::query()
@@ -224,6 +229,10 @@ class WhatsAppMessageService
             }
             if ($actor === MessageActor::Staff && $staffUserId !== null && $lockedConversation->assigned_user_id !== $staffUserId) {
                 throw ValidationException::withMessages(['conversation' => 'Only the assigned team member may send this template.']);
+            }
+
+            if (Customer::query()->whereKey($lockedConversation->customer_id)->whereNotNull('whatsapp_opted_out_at')->exists()) {
+                throw ValidationException::withMessages(['message' => 'This customer has opted out of WhatsApp messages.']);
             }
 
             $tenant = Tenant::query()->whereKey(app(TenantContext::class)->id())->lockForUpdate()->firstOrFail();

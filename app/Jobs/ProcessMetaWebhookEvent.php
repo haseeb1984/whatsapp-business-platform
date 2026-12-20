@@ -328,6 +328,40 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
         $conversation->forceFill(['last_message_at' => $sentAt])->save();
 
+        $keyword = is_string($body)
+            ? mb_strtoupper(trim((string) preg_replace('/\\s+/u', ' ', $body)))
+            : '';
+        if (in_array($keyword, ['STOP', 'STOP ALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT'], true)) {
+            $customer->forceFill(['whatsapp_opted_out_at' => now(), 'whatsapp_opt_out_keyword' => $keyword])->save();
+            AuditEvent::query()->create([
+                'tenant_id' => $customer->tenant_id,
+                'event' => 'customer.whatsapp_opted_out',
+                'subject_type' => Customer::class,
+                'subject_id' => $customer->id,
+                'metadata' => ['channel' => 'whatsapp', 'source' => 'inbound_keyword', 'keyword' => $keyword],
+                'created_at' => now(),
+            ]);
+            return null;
+        }
+
+        if (in_array($keyword, ['START', 'UNSTOP'], true) && $customer->whatsapp_opted_out_at !== null) {
+            $customer->forceFill(['whatsapp_opted_out_at' => null, 'whatsapp_opted_in_at' => now(), 'whatsapp_opt_in_keyword' => $keyword])->save();
+            AuditEvent::query()->create([
+                'tenant_id' => $customer->tenant_id,
+                'event' => 'customer.whatsapp_opted_in',
+                'subject_type' => Customer::class,
+                'subject_id' => $customer->id,
+                'metadata' => ['channel' => 'whatsapp', 'source' => 'inbound_keyword', 'keyword' => $keyword],
+                'created_at' => now(),
+            ]);
+            return null;
+        }
+
+        // Keep storing inbound history, but never automate while opted out.
+        if ($customer->whatsapp_opted_out_at !== null) {
+            return null;
+        }
+
         if ($message->wasRecentlyCreated && $messageType === 'text' && is_string($body) && trim($body) !== '') {
             return ['conversation_id' => $conversation->id, 'message_id' => $message->id];
         }

@@ -168,6 +168,14 @@ class DeliverWhatsAppMessage implements ShouldQueue
                     return null;
                 }
 
+                if ($customer?->whatsapp_opted_out_at !== null) {
+                    $this->failBeforeSend($message, 'customer_opted_out');
+                    if ($reminder && $reminder->status === 'processing') {
+                        $reminder->forceFill(['status' => 'failed', 'last_error' => 'customer_opted_out'])->save();
+                    }
+                    return null;
+                }
+
                 if ($message->message_type === 'text') {
                     $actor = $metadata['actor'] ?? 'automation';
 
@@ -275,6 +283,11 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
                 $this->failBeforeSend($message, 'customer_deleted_before_provider_request');
 
+                return;
+            }
+
+            if ($customer->whatsapp_opted_out_at !== null) {
+                $this->failBeforeSend($message, 'customer_opted_out_before_provider_request');
                 return;
             }
 
