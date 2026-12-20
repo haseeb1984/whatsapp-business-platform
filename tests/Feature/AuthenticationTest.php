@@ -53,6 +53,7 @@ class AuthenticationTest extends TestCase
         $tenant = Tenant::query()->where('slug', 'example-studio')->firstOrFail();
 
         $response->assertRedirect(route('verification.notice'));
+        $response->assertSessionHas('auth_session_version', 1);
         $this->assertAuthenticatedAs($user);
         $this->assertTrue($tenant->users()->whereKey($user->id)->wherePivot('role', 'business_admin')->exists());
         $this->assertSame('Asia/Karachi', $tenant->timezone);
