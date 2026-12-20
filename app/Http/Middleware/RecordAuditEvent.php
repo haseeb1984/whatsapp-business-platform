@@ -31,9 +31,10 @@ class RecordAuditEvent
         }
 
         $recorded = $this->record($request, $response->getStatusCode());
-        if (! $recorded && in_array($routeName, ['business.data-export', 'platform.support-access.diagnostics'], true)) {
+        if (! $recorded && $isSensitiveRead) {
             abort(503, 'The security audit record could not be written. Retry this sensitive read later.');
         }
+
         return $response;
     }
 
@@ -73,14 +74,15 @@ class RecordAuditEvent
                 ],
                 'created_at' => now(),
             ]);
+
             return true;
         } catch (Throwable $exception) {
             Log::warning('Admin audit event could not be recorded.', [
                 'route' => $request->route()?->getName(),
                 'exception' => $exception::class,
             ]);
+
             return false;
         }
     }
-
 }
