@@ -45,7 +45,10 @@ abstract class TestCase extends BaseTestCase
     {
         parent::actingAs($user, $guard);
         $guardName = $guard ?? config('auth.defaults.guard');
-        $this->withSession(['password_hash_'.$guardName => $user->getAuthPassword()]);
+        $this->withSession([
+            'password_hash_'.$guardName => $user->getAuthPassword(),
+            'auth_session_version' => (int) $user->auth_session_version,
+        ]);
         return $this;
     }
 
