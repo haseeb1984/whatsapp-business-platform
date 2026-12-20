@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Http\\Middleware;
+namespace App\Http\Middleware;
 
 use Closure;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
-use Symfony\\Component\\HttpFoundation\\Response;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class EnforceSessionVersion
 {
@@ -15,8 +15,8 @@ class EnforceSessionVersion
 
         if ($user) {
             // Read the authoritative version from the database. The authenticated
-            // model can be an in-memory instance created before the column default
-            // was hydrated (notably in tests), and may also be stale after revocation.
+            // model can be stale after revocation or created before the column
+            // default was hydrated.
             $currentVersion = DB::table('users')
                 ->where('id', $user->getAuthIdentifier())
                 ->value('auth_session_version');
