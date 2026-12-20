@@ -1,6 +1,6 @@
 name: CI
 # Run the same release acceptance suite for the integrated release candidate.
-# Re-check after Batch 1 tombstone and audit-route corrections.
+# Re-check after PostgreSQL savepoint-safe constraint regression tests.
 on:
   push:
     branches: [main, release/core-checkout-integrated]
