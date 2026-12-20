@@ -50,6 +50,7 @@ class TenantMembershipLifecycleTest extends TestCase
             ->post('/business/members/'.$member->id.'/suspend')->assertRedirect();
 
         $this->assertDatabaseHas('tenant_user', ['tenant_id' => $tenant->id, 'user_id' => $member->id, 'status' => 'suspended']);
+        $this->assertSame(2, (int) $member->fresh()->auth_session_version);
         $this->assertDatabaseHas('staff_members', ['id' => $profile->id, 'active' => false, 'user_id' => $member->id]);
         $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'assigned_user_id' => null, 'automation_state' => 'WAITING_FOR_STAFF']);
 
@@ -72,6 +73,7 @@ class TenantMembershipLifecycleTest extends TestCase
             ->delete('/business/members/'.$member->id)->assertRedirect();
 
         $this->assertDatabaseMissing('tenant_user', ['tenant_id' => $tenant->id, 'user_id' => $member->id]);
+        $this->assertSame(2, (int) $member->fresh()->auth_session_version);
         $this->assertDatabaseHas('staff_members', ['id' => $profile->id, 'user_id' => null, 'active' => false]);
         $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'assigned_user_id' => null, 'automation_state' => 'WAITING_FOR_STAFF']);
         $this->assertDatabaseHas('users', ['id' => $member->id, 'email' => $member->email]);
