@@ -33,6 +33,26 @@ class PasswordRecoveryTest extends TestCase
         Notification::assertSentTo($user, ResetPassword::class);
     }
 
+    public function test_auth_session_is_invalidated_after_password_hash_changes(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Session Revocation User',
+            'email' => 'session-revocation@example.test',
+            'password' => 'OldPassword123',
+        ]);
+        $oldPasswordHash = $user->getAuthPassword();
+
+        $this->actingAs($user)->withSession(['password_hash_web' => $oldPasswordHash]);
+
+        $user->forceFill([
+            'password' => 'NewPassword123',
+            'remember_token' => \\Illuminate\\Support\\Str::random(60),
+        ])->save();
+
+        $this->get('/workspaces')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
     public function test_reset_password_rejects_an_invalid_token(): void
     {
         User::query()->create([
