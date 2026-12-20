@@ -143,4 +143,25 @@ class AuthenticationTest extends TestCase
         $this->post('/logout')->assertRedirect(route('login'));
         $this->assertGuest();
     }
+
+    public function test_stale_authenticated_session_version_is_revoked(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Session Owner',
+            'email' => 'session-owner@example.test',
+            'password' => 'StrongPassword123',
+            'auth_session_version' => 3,
+        ]);
+        $tenant = Tenant::query()->create(['name' => 'Session Workspace', 'slug' => 'session-workspace']);
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
+
+        $this->actingAs($user)->withSession([
+            'current_tenant_id' => $tenant->id,
+            'auth_session_version' => 2,
+        ])->get('/dashboard')->assertRedirect(route('login'));
+
+        $this->assertGuest();
+    }
+
 }
