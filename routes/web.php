@@ -3,6 +3,7 @@
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PlatformMfaController;
 use App\Http\Middleware\EnsurePlatformMfa;
+use App\Http\Middleware\EnforceSessionVersion;
 use App\Http\Controllers\BusinessProfileController;
 use App\Http\Controllers\BusinessDataExportController;
 use App\Http\Controllers\BusinessDataGovernanceController;
@@ -95,7 +96,7 @@ Route::get('/', function (Request $request) {
     return redirect()->route('workspaces.index');
 })->middleware(EnsurePlatformMfa::class);
 
-Route::middleware(['auth', 'auth.session', EnsurePlatformMfa::class])->group(function (): void {
+Route::middleware(['auth', 'auth.session', EnforceSessionVersion::class, EnsurePlatformMfa::class])->group(function (): void {
     Route::get('/email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
     Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
         ->middleware(['signed', 'throttle:10,1'])
