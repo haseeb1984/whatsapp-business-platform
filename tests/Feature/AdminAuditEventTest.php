@@ -53,8 +53,7 @@ class AdminAuditEventTest extends TestCase
         $user = $this->user();
         $request = Request::create('/business/data-export?format=csv', 'GET');
         $request->setUserResolver(fn () => $user);
-        $route = new \Illuminate\Routing\Route('GET', '/business/data-export', ['uses' => fn () => null]);
-        $route->name('business.data-export');
+        $route = \Illuminate\Support\Facades\Route::getRoutes()->match($request);
         $request->setRouteResolver(fn () => $route);
         $request->attributes->set(TenantContext::class, new TenantContext($tenant, 'business_admin'));
         app(RecordAuditEvent::class)->handle($request, fn () => response('stream', 200));

@@ -6,6 +6,7 @@ use App\Models\AuditEvent;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Models\WebhookEvent;
+use App\Services\Privacy\CustomerIdentifierHasher;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Crypt;
