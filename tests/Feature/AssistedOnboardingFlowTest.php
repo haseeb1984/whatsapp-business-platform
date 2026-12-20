@@ -938,7 +938,7 @@ class AssistedOnboardingFlowTest extends TestCase
                 'due_at' => today()->addDays(7),
             ]);
             $this->fail('Database must reject an invoice linked to another tenant subscription.');
-        } catch (\\Illuminate\\Database\\QueryException) {
+        } catch (\Illuminate\Database\QueryException) {
             $this->assertDatabaseMissing('billing_invoices', ['invoice_number' => 'JWA-'.now()->format('Ym').'-TENANT1']);
         }
     }
