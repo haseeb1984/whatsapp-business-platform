@@ -14,9 +14,7 @@ class EnforceSessionVersion
 
         if ($user) {
             $sessionVersion = $request->session()->get('auth_session_version');
-            if ($sessionVersion === null) {
-                $request->session()->put('auth_session_version', (int) $user->auth_session_version);
-            } elseif (! is_numeric($sessionVersion) || (int) $sessionVersion !== (int) $user->auth_session_version) {
+            if (! is_numeric($sessionVersion) || (int) $sessionVersion !== (int) $user->auth_session_version) {
                 auth()->guard('web')->logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
