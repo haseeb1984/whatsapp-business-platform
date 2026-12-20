@@ -15,10 +15,11 @@ class RecordAuditEvent
     public function handle(Request $request, Closure $next): Response
     {
         $routeName = $request->route()?->getName();
+        $sensitiveReadRoutes = ['business.data-export', 'business.data-governance.index', 'conversations.show', 'platform.support-access.diagnostics', 'platform.tenants.export', 'platform.billing.payments.receipt'];
         $isMutation = in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
             || $routeName === 'business.calendar.callback';
-
-        if (! $isMutation) {
+        $isSensitiveRead = $request->isMethod('GET') && in_array($routeName, $sensitiveReadRoutes, true);
+        if (! $isMutation && ! $isSensitiveRead) {
             return $next($request);
         }
 
@@ -29,12 +30,14 @@ class RecordAuditEvent
             throw $exception;
         }
 
-        $this->record($request, $response->getStatusCode());
-
+        $recorded = $this->record($request, $response->getStatusCode());
+        if (! $recorded && in_array($routeName, ['business.data-export', 'platform.support-access.diagnostics'], true)) {
+            abort(503, 'The security audit record could not be written. Retry this sensitive read later.');
+        }
         return $response;
     }
 
-    private function record(Request $request, int $statusCode): void
+    private function record(Request $request, int $statusCode): bool
     {
         try {
             $route = $request->route();
@@ -70,11 +73,13 @@ class RecordAuditEvent
                 ],
                 'created_at' => now(),
             ]);
+            return true;
         } catch (Throwable $exception) {
             Log::warning('Admin audit event could not be recorded.', [
                 'route' => $request->route()?->getName(),
                 'exception' => $exception::class,
             ]);
+            return false;
         }
     }
 

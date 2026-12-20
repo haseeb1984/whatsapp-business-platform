@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\BusinessProfile;
 use App\Support\Tenancy\TenantContext;
+use App\Services\Tenancy\TenantSettingsUpdater;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,33 +67,28 @@ class BusinessProfileController extends Controller
                 BusinessProfile::query()->create(array_diff_key($validated, ['business_type' => true, 'delivery_zones' => true, 'retention_policy' => true]));
             }
 
-            $tenant = app(TenantContext::class)->tenant();
-            $settings = $tenant->settings ?? [];
-            $settings['retention_policy'] = array_merge(
-                ['messages_days' => 365, 'webhook_payload_days' => 30, 'audit_days' => 2555],
-                is_array($settings['retention_policy'] ?? null) ? $settings['retention_policy'] : [],
-                $validated['retention_policy'] ?? [],
-            );
-            foreach ($settings['retention_policy'] as $key => $value) {
-                $settings['retention_policy'][$key] = (int) $value;
-            }
-            if (in_array($validated['business_type'], ['retail', 'restaurant'], true)) {
-                $settings['delivery_zones'] = collect($validated['delivery_zones'] ?? [])
-                    ->map(fn (array $zone): array => [
-                        'name' => trim($zone['name']),
-                        'match_terms' => collect($zone['match_terms'])->map(fn (string $term): string => trim($term))->filter()->values()->all(),
-                        'fee_amount' => number_format((float) $zone['fee_amount'], 2, '.', ''),
-                        'minimum_order_amount' => number_format((float) $zone['minimum_order_amount'], 2, '.', ''),
-                        'active' => (bool) $zone['active'],
-                    ])->values()->all();
-            }
-
-            $tenant->forceFill([
-                'business_type' => $validated['business_type'],
-                'timezone' => $validated['timezone'],
-                'locale' => $validated['locale'],
-                'settings' => $settings,
-            ])->save();
+            app(TenantSettingsUpdater::class)->update(app(TenantContext::class)->id(), function (array $settings, $tenant) use ($validated): array {
+                $settings['retention_policy'] = array_merge(
+                    ['messages_days' => 365, 'webhook_payload_days' => 30, 'audit_days' => 2555],
+                    is_array($settings['retention_policy'] ?? null) ? $settings['retention_policy'] : [],
+                    $validated['retention_policy'] ?? [],
+                );
+                foreach ($settings['retention_policy'] as $key => $value) {
+                    $settings['retention_policy'][$key] = (int) $value;
+                }
+                if (in_array($validated['business_type'], ['retail', 'restaurant'], true)) {
+                    $settings['delivery_zones'] = collect($validated['delivery_zones'] ?? [])
+                        ->map(fn (array $zone): array => [
+                            'name' => trim($zone['name']),
+                            'match_terms' => collect($zone['match_terms'])->map(fn (string $term): string => trim($term))->filter()->values()->all(),
+                            'fee_amount' => number_format((float) $zone['fee_amount'], 2, '.', ''),
+                            'minimum_order_amount' => number_format((float) $zone['minimum_order_amount'], 2, '.', ''),
+                            'active' => (bool) $zone['active'],
+                        ])->values()->all();
+                }
+                $tenant->forceFill(['business_type' => $validated['business_type'], 'timezone' => $validated['timezone'], 'locale' => $validated['locale']]);
+                return $settings;
+            });
         });
 
         return back()->with('success', 'Business profile saved.');

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Services\Mail\SmtpEndpointResolver;
 use App\Support\Tenancy\TenantContext;
+use App\Services\Tenancy\TenantSettingsUpdater;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
@@ -53,28 +54,25 @@ class SmtpSettingsController extends Controller
             throw ValidationException::withMessages(['host' => $exception->getMessage()]);
         }
 
-        $tenant = app(TenantContext::class)->tenant();
-        $settings = $tenant->settings ?? [];
-        $settings = is_array($settings) ? $settings : [];
-        $previous = is_array($settings['smtp'] ?? null) ? $settings['smtp'] : [];
-        $password = filled($validated['password'] ?? null)
-            ? Crypt::encryptString($validated['password'])
-            : ($previous['password_encrypted'] ?? null);
-
-        if (! is_string($password) || $password === '') {
-            throw ValidationException::withMessages(['password' => 'SMTP password is required for the first configuration.']);
-        }
-
-        $settings['smtp'] = [
-            'host' => trim($validated['host']),
-            'port' => (int) $validated['port'],
-            'encryption' => $validated['encryption'],
-            'username' => trim($validated['username']),
-            'password_encrypted' => $password,
-            'from_address' => strtolower(trim($validated['from_address'])),
-            'from_name' => trim($validated['from_name']),
-        ];
-        $tenant->forceFill(['settings' => $settings])->save();
+        app(TenantSettingsUpdater::class)->update(app(TenantContext::class)->id(), function (array $settings) use ($validated): array {
+            $previous = is_array($settings['smtp'] ?? null) ? $settings['smtp'] : [];
+            $password = filled($validated['password'] ?? null)
+                ? Crypt::encryptString($validated['password'])
+                : ($previous['password_encrypted'] ?? null);
+            if (! is_string($password) || $password === '') {
+                throw ValidationException::withMessages(['password' => 'SMTP password is required for the first configuration.']);
+            }
+            $settings['smtp'] = [
+                'host' => trim($validated['host']),
+                'port' => (int) $validated['port'],
+                'encryption' => $validated['encryption'],
+                'username' => trim($validated['username']),
+                'password_encrypted' => $password,
+                'from_address' => strtolower(trim($validated['from_address'])),
+                'from_name' => trim($validated['from_name']),
+            ];
+            return $settings;
+        });
 
         return back()->with('success', 'SMTP settings saved encrypted. Send a test email to verify your own mail account.');
     }
@@ -132,11 +130,10 @@ class SmtpSettingsController extends Controller
 
     public function destroy(): RedirectResponse
     {
-        $tenant = app(TenantContext::class)->tenant();
-        $settings = $tenant->settings ?? [];
-        $settings = is_array($settings) ? $settings : [];
-        unset($settings['smtp']);
-        $tenant->forceFill(['settings' => $settings])->save();
+        app(TenantSettingsUpdater::class)->update(app(TenantContext::class)->id(), function (array $settings): array {
+            unset($settings['smtp']);
+            return $settings;
+        });
 
         return back()->with('success', 'SMTP credentials removed from this workspace.');
     }

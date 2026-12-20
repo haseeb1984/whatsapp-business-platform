@@ -95,7 +95,7 @@ Route::get('/', function (Request $request) {
     return redirect()->route('workspaces.index');
 })->middleware(EnsurePlatformMfa::class);
 
-Route::middleware(['auth', EnsurePlatformMfa::class])->group(function (): void {
+Route::middleware(['auth', 'auth.session', EnsurePlatformMfa::class])->group(function (): void {
     Route::get('/email/verify', [EmailVerificationController::class, 'notice'])->name('verification.notice');
     Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
         ->middleware(['signed', 'throttle:10,1'])
@@ -140,12 +140,12 @@ Route::middleware(['auth', EnsurePlatformMfa::class])->group(function (): void {
     });
 });
 
-Route::middleware(['auth', EnsurePlatformMfa::class, 'verified'])->group(function (): void {
+Route::middleware(['auth', 'auth.session', EnsurePlatformMfa::class, 'verified'])->group(function (): void {
     Route::get('/invitations/{token}', [TenantInvitationController::class, 'show'])->middleware('throttle:20,1')->name('invitations.show');
     Route::post('/invitations/{token}/accept', [TenantInvitationController::class, 'accept'])->middleware('throttle:10,1')->name('invitations.accept');
 });
 
-Route::middleware(['auth', EnsurePlatformMfa::class, 'verified', 'tenant', 'subscription.access'])->group(function (): void {
+Route::middleware(['auth', 'auth.session', EnsurePlatformMfa::class, 'verified', 'tenant', 'subscription.access'])->group(function (): void {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::middleware(['tenant.role:business_admin', 'audit'])->group(function (): void {
         Route::get('/business/billing', [AssistedOnboardingPurchaseController::class, 'index'])->name('business.billing.index');

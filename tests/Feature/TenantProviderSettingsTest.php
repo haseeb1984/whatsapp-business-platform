@@ -92,6 +92,26 @@ class TenantProviderSettingsTest extends TestCase
         $this->assertArrayNotHasKey('smtp', $this->settings($tenant));
     }
 
+    public function test_groq_and_smtp_updates_preserve_other_tenant_settings(): void
+    {
+        [$user, $tenant] = $this->workspace('settings-merge@example.test');
+        $tenant->forceFill(['settings' => ['custom_flag' => 'preserve-me']])->save();
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id]);
+        $this->put('/business/integrations/ai/groq', ['api_key' => 'test-groq-credential-value'])->assertRedirect();
+        $this->app->instance(SmtpEndpointResolver::class, new SmtpEndpointResolver(
+            static fn (string $host): array => [['ip' => '93.184.216.34', 'type' => 'A']],
+        ));
+        $this->put('/business/integrations/email/smtp', [
+            'host' => 'smtp.example.com', 'port' => 587, 'encryption' => 'tls',
+            'username' => 'mailbox@example.test', 'password' => 'test-smtp-credential-value',
+            'from_address' => 'mailbox@example.test', 'from_name' => 'Settings Merge Workspace',
+        ])->assertRedirect();
+        $settings = $this->settings($tenant->fresh());
+        $this->assertSame('preserve-me', $settings['custom_flag']);
+        $this->assertArrayHasKey('groq_api_key_encrypted', $settings);
+        $this->assertArrayHasKey('smtp', $settings);
+    }
+
     private function settings(Tenant $tenant): array
     {
         $raw = DB::table('tenants')->where('id', $tenant->id)->value('settings');

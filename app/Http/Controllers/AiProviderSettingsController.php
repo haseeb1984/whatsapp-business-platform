@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exceptions\AiProviderException;
 use App\Services\AI\GroqModelResolver;
 use App\Support\Tenancy\TenantContext;
+use App\Services\Tenancy\TenantSettingsUpdater;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -35,11 +36,10 @@ class AiProviderSettingsController extends Controller
         $validated = $request->validate([
             'api_key' => ['required', 'string', 'min:20', 'max:512'],
         ]);
-        $tenant = app(TenantContext::class)->tenant();
-        $settings = $tenant->settings ?? [];
-        $settings = is_array($settings) ? $settings : [];
-        $settings['groq_api_key_encrypted'] = Crypt::encryptString(trim($validated['api_key']));
-        $tenant->forceFill(['settings' => $settings])->save();
+        app(TenantSettingsUpdater::class)->update(app(TenantContext::class)->id(), function (array $settings) use ($validated): array {
+            $settings['groq_api_key_encrypted'] = Crypt::encryptString(trim($validated['api_key']));
+            return $settings;
+        });
 
         return back()->with('success', 'Groq API key saved securely. Test the connection before using AI automation.');
     }
@@ -83,11 +83,10 @@ class AiProviderSettingsController extends Controller
 
     public function destroy(): RedirectResponse
     {
-        $tenant = app(TenantContext::class)->tenant();
-        $settings = $tenant->settings ?? [];
-        $settings = is_array($settings) ? $settings : [];
-        unset($settings['groq_api_key_encrypted']);
-        $tenant->forceFill(['settings' => $settings])->save();
+        app(TenantSettingsUpdater::class)->update(app(TenantContext::class)->id(), function (array $settings): array {
+            unset($settings['groq_api_key_encrypted']);
+            return $settings;
+        });
 
         return back()->with('success', 'Groq API key removed from this workspace.');
     }
