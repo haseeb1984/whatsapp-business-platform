@@ -342,7 +342,7 @@ class ProcessCustomerDeletionRequests extends Command
                             ->where('id', $request->id)
                             ->update([
                                 'status' => 'completed',
-                                'customer_identifier_hash' => hash_hmac('sha256', $originalWhatsAppId, (string) config('app.key')),
+                                'customer_identifier_hash' => app(CustomerIdentifierHasher::class)->hash($originalWhatsAppId),
                                 'completed_at' => now(),
                                 'updated_at' => now(),
                             ]);

@@ -1,5 +1,11 @@
 <?php
 return [
+    'customer_deletion' => [
+        // Defaults to APP_KEY for backward compatibility. Set a dedicated stable secret to rotate,
+        // and retain the previous APP_KEY in CUSTOMER_DELETION_HMAC_PREVIOUS_KEYS until tombstones expire.
+        'identifier_hmac_key' => env('CUSTOMER_DELETION_HMAC_KEY', env('APP_KEY')),
+        'identifier_hmac_previous_keys' => array_values(array_filter(array_map('trim', explode(',', (string) env('CUSTOMER_DELETION_HMAC_PREVIOUS_KEYS', ''))))),
+    ],
     'meta' => ['app_id' => env('META_APP_ID'), 'app_secret' => env('META_APP_SECRET'), 'embedded_signup_config_id' => env('META_EMBEDDED_SIGNUP_CONFIG_ID'), 'embedded_signup_token_lifetime_days' => (int) env('META_EMBEDDED_SIGNUP_TOKEN_LIFETIME_DAYS', 60), 'webhook_verify_token' => env('META_WEBHOOK_VERIFY_TOKEN'), 'graph_api_version' => env('META_GRAPH_API_VERSION'), 'appointment_reminder_template' => env('META_APPOINTMENT_REMINDER_TEMPLATE', 'appointment_reminder'), 'appointment_reminder_language' => env('META_APPOINTMENT_REMINDER_LANGUAGE', 'en_US')],
     'groq' => [
         'model' => env('GROQ_MODEL'),

@@ -10,6 +10,7 @@ use App\Models\CustomerDeletionRequest;
 use App\Models\Message;
 use App\Models\RestaurantReservationNotification;
 use App\Models\WebhookEvent;
+use App\Services\Privacy\CustomerIdentifierHasher;
 use App\Jobs\ProcessBookingConversationReply;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -371,10 +372,10 @@ class ProcessMetaWebhookEvent implements ShouldQueue
 
     private function hasCompletedDeletionTombstone(string $waId): bool
     {
-        $identifierHash = hash_hmac('sha256', $waId, (string) config('app.key'));
+        $identifierHashes = app(CustomerIdentifierHasher::class)->hashes($waId);
 
         return CustomerDeletionRequest::query()
-            ->where('customer_identifier_hash', $identifierHash)
+            ->whereIn('customer_identifier_hash', $identifierHashes)
             ->where('status', 'completed')
             ->exists();
     }
