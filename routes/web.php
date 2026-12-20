@@ -141,12 +141,12 @@ Route::middleware(['auth', 'auth.session', EnforceSessionVersion::class, EnsureP
     });
 });
 
-Route::middleware(['auth', 'auth.session', EnsurePlatformMfa::class, 'verified'])->group(function (): void {
+Route::middleware(['auth', 'auth.session', EnforceSessionVersion::class, EnsurePlatformMfa::class, 'verified'])->group(function (): void {
     Route::get('/invitations/{token}', [TenantInvitationController::class, 'show'])->middleware('throttle:20,1')->name('invitations.show');
     Route::post('/invitations/{token}/accept', [TenantInvitationController::class, 'accept'])->middleware('throttle:10,1')->name('invitations.accept');
 });
 
-Route::middleware(['auth', 'auth.session', EnsurePlatformMfa::class, 'verified', 'tenant', 'subscription.access'])->group(function (): void {
+Route::middleware(['auth', 'auth.session', EnforceSessionVersion::class, EnsurePlatformMfa::class, 'verified', 'tenant', 'subscription.access'])->group(function (): void {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::middleware(['tenant.role:business_admin', 'audit'])->group(function (): void {
         Route::get('/business/billing', [AssistedOnboardingPurchaseController::class, 'index'])->name('business.billing.index');
