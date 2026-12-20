@@ -294,6 +294,9 @@ class AuthController extends Controller
             return [$user, $tenant];
         });
 
+        // Database defaults are not guaranteed to be hydrated on the newly inserted model.
+        // Refresh before seeding the session token so registration starts at the persisted version.
+        $user->refresh();
         Auth::login($user);
         $request->session()->regenerate();
         $request->session()->put('auth_session_version', (int) $user->auth_session_version);
