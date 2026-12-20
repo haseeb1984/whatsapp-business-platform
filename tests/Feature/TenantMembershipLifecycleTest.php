@@ -58,6 +58,13 @@ class TenantMembershipLifecycleTest extends TestCase
 
         $this->assertDatabaseHas('tenant_user', ['tenant_id' => $tenant->id, 'user_id' => $member->id, 'status' => 'active']);
         $this->assertDatabaseHas('staff_members', ['id' => $profile->id, 'active' => true, 'user_id' => $member->id]);
+
+        // Reactivation must not revive a session that suspension already revoked.
+        $this->actingAs($member)->withSession([
+            'current_tenant_id' => $tenant->id,
+            'auth_session_version' => 1,
+        ])->get('/dashboard')->assertRedirect(route('login'));
+        $this->assertGuest();
     }
 
     public function test_removal_detaches_membership_and_unlinks_deactivated_staff_profile(): void
