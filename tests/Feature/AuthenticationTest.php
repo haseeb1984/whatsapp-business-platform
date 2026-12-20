@@ -151,7 +151,7 @@ class AuthenticationTest extends TestCase
             'email' => 'session-owner@example.test',
             'password' => 'StrongPassword123',
         ]);
-        $user->forceFill(['auth_session_version' => 3])->save();
+        $user->forceFill(['auth_session_version' => 3, 'email_verified_at' => now()])->save();
         $tenant = Tenant::query()->create(['name' => 'Session Workspace', 'slug' => 'session-workspace']);
         $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
         $this->activatePaidWorkspace($tenant);
