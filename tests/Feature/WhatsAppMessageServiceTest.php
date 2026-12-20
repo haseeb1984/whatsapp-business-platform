@@ -28,6 +28,57 @@ class WhatsAppMessageServiceTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_new_outbound_text_is_rejected_after_customer_opts_out(): void
+    {
+        Queue::fake();
+        $tenant = $this->workspace('send-text-opted-out');
+        $conversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subHour());
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            Customer::query()->whereKey($conversation->customer_id)->update(['whatsapp_opted_out_at' => now()]);
+        });
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+                ->sendText($conversation, 'This must not be queued.'));
+            $this->fail('An opted-out customer must not receive a new outbound message.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('message', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('messages', 1);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_queued_outbound_message_is_suppressed_if_customer_opts_out_before_delivery(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Queue::fake();
+        Http::fake();
+
+        $tenant = $this->workspace('queued-send-opted-out');
+        $conversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subHour());
+        [$message, $connection] = TenantContext::runForTenant($tenant->id, function () use ($conversation): array {
+            $customer = Customer::query()->findOrFail($conversation->customer_id);
+            $customer->forceFill(['whatsapp_opted_out_at' => now()])->save();
+            $connection = WhatsAppConnection::query()->where('status', 'active')->firstOrFail();
+            $message = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Previously queued reply',
+                'delivery_status' => 'pending',
+                'metadata' => ['whatsapp_connection_id' => $connection->id, 'actor' => 'automation'],
+            ]);
+            return [$message, $connection];
+        });
+
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        $this->assertSame('failed', TenantContext::runForTenant($tenant->id, fn () => $message->fresh()->delivery_status));
+        Http::assertNothingSent();
+    }
+
     public function test_automation_can_send_text_inside_the_customer_service_window(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
