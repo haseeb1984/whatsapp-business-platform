@@ -46,7 +46,7 @@ class PasswordRecoveryTest extends TestCase
 
         $user->forceFill([
             'password' => 'NewPassword123',
-            'remember_token' => \\Illuminate\\Support\\Str::random(60),
+            'remember_token' => \Illuminate\Support\Str::random(60),
         ])->save();
 
         $this->get('/workspaces')->assertRedirect('/login');

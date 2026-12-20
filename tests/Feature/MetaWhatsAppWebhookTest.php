@@ -137,7 +137,7 @@ class MetaWhatsAppWebhookTest extends TestCase
         $this->assertSame('STOP', $customer->whatsapp_opt_out_keyword);
         $this->assertDatabaseHas('audit_events', ['tenant_id' => $tenant->id, 'event' => 'customer.whatsapp_opted_out', 'subject_id' => $customer->id]);
         $this->assertDatabaseHas('messages', ['tenant_id' => $tenant->id, 'provider_message_id' => 'wamid.opt-out-1', 'direction' => 'inbound']);
-        Queue::assertNotPushed(\\App\\Jobs\\ProcessBookingConversationReply::class);
+        Queue::assertNotPushed(\App\Jobs\ProcessBookingConversationReply::class);
     }
 
     public function test_account_update_webhook_is_routed_by_waba_id(): void
