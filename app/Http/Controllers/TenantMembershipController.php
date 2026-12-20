@@ -45,6 +45,7 @@ class TenantMembershipController extends Controller
             DB::table('tenant_user')->where('tenant_id', $tenantId)->where('user_id', $user)
                 ->update(['status' => 'suspended', 'updated_at' => now()]);
 
+            User::query()->whereKey($user)->increment('auth_session_version');
             Staff::query()->where('user_id', $user)->update(['active' => false]);
             $this->releaseAssignedConversations($user);
         });
@@ -82,6 +83,7 @@ class TenantMembershipController extends Controller
             $membership = $this->lockMembership($tenantId, $user);
             abort_unless(in_array($membership->role, ['staff', 'manager'], true), 403);
 
+            User::query()->whereKey($user)->increment('auth_session_version');
             Staff::query()->where('user_id', $user)->update(['user_id' => null, 'active' => false]);
             $this->releaseAssignedConversations($user);
             DB::table('tenant_user')->where('tenant_id', $tenantId)->where('user_id', $user)->delete();
