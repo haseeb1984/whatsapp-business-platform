@@ -50,7 +50,8 @@ class BillingTenantIntegrityTest extends TestCase
         ]);
 
         try {
-            DB::table('billing_invoices')->insert([
+            DB::transaction(function () use ($tenantA, $tenantB, $subscriptionId): void {
+                DB::table('billing_invoices')->insert([
                 'id' => (string) Str::uuid(),
                 'tenant_id' => $tenantB->id,
                 'tenant_subscription_id' => $subscriptionId,
@@ -64,8 +65,9 @@ class BillingTenantIntegrityTest extends TestCase
                 'issued_at' => today(),
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
-            $this->fail('A tenant invoice must not reference another tenant subscription.');
+                ]);
+                $this->fail('A tenant invoice must not reference another tenant subscription.');
+            });
         } catch (QueryException) {
             $this->assertDatabaseMissing('billing_invoices', ['invoice_number' => 'JWA-TEST-CROSS-TENANT']);
         }
@@ -99,7 +101,8 @@ class BillingTenantIntegrityTest extends TestCase
         ]);
 
         try {
-            DB::table('billing_payments')->insert([
+            DB::transaction(function () use ($tenantB, $invoiceId, $user): void {
+                DB::table('billing_payments')->insert([
                 'id' => (string) Str::uuid(),
                 'tenant_id' => $tenantB->id,
                 'billing_invoice_id' => $invoiceId,
@@ -113,8 +116,9 @@ class BillingTenantIntegrityTest extends TestCase
                 'status' => 'pending',
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
-            $this->fail('A payment must not reference another tenant invoice.');
+                ]);
+                $this->fail('A payment must not reference another tenant invoice.');
+            });
         } catch (QueryException) {
             $this->assertDatabaseMissing('billing_payments', ['transaction_reference' => 'CROSS-TENANT-REF-001']);
         }

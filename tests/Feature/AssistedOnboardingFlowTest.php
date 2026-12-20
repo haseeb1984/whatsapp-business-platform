@@ -9,6 +9,7 @@ use App\Models\BillingPayment;
 use App\Models\BillingPaymentMethod;
 use App\Models\Tenant;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\DB;
 use App\Models\OnboardingPackage;
 use App\Models\SubscriptionPlan;
 use App\Models\TenantSubscription;
@@ -924,7 +925,8 @@ class AssistedOnboardingFlowTest extends TestCase
         ]);
 
         try {
-            BillingInvoice::query()->create([
+            DB::transaction(function () use ($invoiceTenant, $subscription): void {
+                BillingInvoice::query()->create([
                 'tenant_id' => $invoiceTenant->id,
                 'tenant_subscription_id' => $subscription->id,
                 'invoice_number' => 'JWA-'.now()->format('Ym').'-TENANT1',
@@ -936,8 +938,9 @@ class AssistedOnboardingFlowTest extends TestCase
                 'line_items' => [['type' => 'subscription', 'billing_cycle' => 'monthly', 'total' => 2500]],
                 'issued_at' => today(),
                 'due_at' => today()->addDays(7),
-            ]);
-            $this->fail('Database must reject an invoice linked to another tenant subscription.');
+                ]);
+                $this->fail('Database must reject an invoice linked to another tenant subscription.');
+            });
         } catch (\Illuminate\Database\QueryException) {
             $this->assertDatabaseMissing('billing_invoices', ['invoice_number' => 'JWA-'.now()->format('Ym').'-TENANT1']);
         }
