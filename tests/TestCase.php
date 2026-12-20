@@ -47,7 +47,7 @@ abstract class TestCase extends BaseTestCase
         $guardName = $guard ?? config('auth.defaults.guard');
         $this->withSession([
             'password_hash_'.$guardName => $user->getAuthPassword(),
-            'auth_session_version' => (int) $user->auth_session_version,
+            'auth_session_version' => (int) \\Illuminate\\Support\\Facades\\DB::table('users')->where('id', $user->getKey())->value('auth_session_version'),
         ]);
         return $this;
     }
