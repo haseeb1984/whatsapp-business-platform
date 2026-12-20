@@ -1,6 +1,6 @@
 name: CI
 # Run the same release acceptance suite for the integrated release candidate.
-# Re-check after the Batch 1 regression-test and SQLite constraint corrections.
+# Re-check after Batch 1 tombstone and audit-route corrections.
 on:
   push:
     branches: [main, release/core-checkout-integrated]
