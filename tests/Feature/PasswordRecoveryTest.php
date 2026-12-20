@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 class PasswordRecoveryTest extends TestCase
@@ -53,6 +54,26 @@ class PasswordRecoveryTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_successful_password_reset_increments_auth_session_version(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Password Reset Owner',
+            'email' => 'password-reset-owner@example.test',
+            'password' => 'OldPassword123',
+        ]);
+        $token = Password::createToken($user);
+
+        $this->post('/reset-password', [
+            'token' => $token,
+            'email' => $user->email,
+            'password' => 'NewPassword123',
+            'password_confirmation' => 'NewPassword123',
+        ])->assertRedirect(route('login'));
+
+        $this->assertSame(2, (int) $user->fresh()->auth_session_version);
+        $this->assertTrue(password_verify('NewPassword123', $user->fresh()->getAuthPassword()));
+    }
+
     public function test_reset_password_rejects_an_invalid_token(): void
     {
         User::query()->create([
@@ -67,6 +88,5 @@ class PasswordRecoveryTest extends TestCase
             'password' => 'NewPassword123',
             'password_confirmation' => 'NewPassword123',
         ])->assertSessionHasErrors('email');
-
     }
 }
