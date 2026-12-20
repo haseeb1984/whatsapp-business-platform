@@ -41,6 +41,14 @@ abstract class TestCase extends BaseTestCase
         ]);
     }
 
+    public function actingAs($user, $guard = null)
+    {
+        parent::actingAs($user, $guard);
+        $guardName = $guard ?? config('auth.defaults.guard');
+        $this->withSession(['password_hash_'.$guardName => $user->getAuthPassword()]);
+        return $this;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

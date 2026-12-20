@@ -27,7 +27,7 @@ class CustomerIdentifierHasher
 
     private function currentKey(): string
     {
-        $key = config('services.customer_deletion.identifier_hmac_key');
+        $key = config('services.customer_deletion.identifier_hmac_key') ?: config('app.key');
         if (! is_string($key) || $key === '') {
             throw new RuntimeException('Customer deletion HMAC key is not configured.');
         }
