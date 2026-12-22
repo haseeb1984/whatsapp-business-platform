@@ -12,8 +12,8 @@ use Symfony\Component\HttpFoundation\Response;
 class WhatsAppMediaController extends Controller
 {
     private const ALLOWED_MIME_TYPES = [
-        'image/jpeg', 'image/png', 'image/webp',
-        'video/mp4', 'audio/aac', 'audio/amr', 'audio/mpeg', 'audio/ogg',
+        'image/jpeg', 'image/png', 'image/webp', 'image/gif',
+        'video/mp4', 'video/3gpp', 'audio/aac', 'audio/amr', 'audio/mpeg', 'audio/ogg', 'audio/3gpp',
         'application/pdf', 'text/plain',
         'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
