@@ -97,6 +97,73 @@ class SubscriptionCancellationTest extends TestCase
         $this->assertNull($invoice->voided_at);
     }
 
+    public function test_pending_subscription_can_be_cancelled_and_its_initial_invoice_is_voided(): void
+    {
+        [$user, $tenant, $subscription, $invoice] = $this->customerWithRenewalInvoice();
+        $subscription->update([
+            'status' => 'pending',
+            'starts_at' => null,
+            'ends_at' => null,
+            'next_billing_at' => null,
+        ]);
+        $invoice->update([
+            'line_items' => [[
+                'type' => 'subscription',
+                'description' => 'Growth subscription (monthly)',
+                'quantity' => 1,
+                'unit_price' => 2500,
+                'total' => 2500,
+            ]],
+        ]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/billing/subscriptions/cancel')
+            ->assertRedirect(route('business.billing.index'));
+
+        $this->assertSame('cancelled', $subscription->fresh()->status);
+        $this->assertNotNull($subscription->fresh()->cancelled_at);
+        $this->assertSame('voided', $invoice->fresh()->status);
+        $this->assertNotNull($invoice->fresh()->voided_at);
+    }
+
+    public function test_pending_subscription_cannot_be_cancelled_while_initial_payment_proof_is_under_review(): void
+    {
+        [$user, $tenant, $subscription, $invoice] = $this->customerWithRenewalInvoice();
+        $subscription->update([
+            'status' => 'pending',
+            'starts_at' => null,
+            'ends_at' => null,
+            'next_billing_at' => null,
+        ]);
+        $invoice->update([
+            'line_items' => [[
+                'type' => 'subscription',
+                'description' => 'Growth subscription (monthly)',
+                'quantity' => 1,
+                'unit_price' => 2500,
+                'total' => 2500,
+            ]],
+        ]);
+        BillingPayment::query()->create([
+            'tenant_id' => $tenant->id,
+            'billing_invoice_id' => $invoice->id,
+            'billing_payment_method_id' => null,
+            'submitted_by' => $user->id,
+            'amount' => $invoice->total,
+            'currency' => $invoice->currency,
+            'transaction_reference' => 'PENDING-CANCEL-'.Str::upper(Str::random(8)),
+            'receipt_path' => null,
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/billing/subscriptions/cancel')
+            ->assertStatus(409);
+
+        $this->assertSame('pending', $subscription->fresh()->status);
+        $this->assertSame('unpaid', $invoice->fresh()->status);
+    }
+
     private function customerWithRenewalInvoice(): array
     {
         $user = User::query()->create([
