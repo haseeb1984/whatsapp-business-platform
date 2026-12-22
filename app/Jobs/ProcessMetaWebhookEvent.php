@@ -30,7 +30,10 @@ class ProcessMetaWebhookEvent implements ShouldQueue
     use Queueable;
     use SerializesModels;
 
-    public int $tries = 5;
+    // Overlap-lock releases do not consume the durable processing-attempt budget.
+    public int $tries = 100;
+
+    private const MAX_PROCESSING_ATTEMPTS = 5;
 
     public function __construct(public readonly string $eventId)
     {
@@ -78,7 +81,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             // Queue-level tries reset when the stale-event reconciler dispatches
             // a replacement job. Enforce the durable event budget as well, so
             // repeated hard worker terminations cannot retry forever.
-            if ($event->attempts >= $this->tries) {
+            if ($event->attempts >= self::MAX_PROCESSING_ATTEMPTS) {
                 $event->forceFill([
                     'status' => 'failed',
                     'error_summary' => 'Webhook event exhausted its durable processing attempt budget.',
