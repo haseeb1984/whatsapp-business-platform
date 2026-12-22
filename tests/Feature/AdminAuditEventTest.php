@@ -47,6 +47,35 @@ class AdminAuditEventTest extends TestCase
         $this->assertDatabaseCount('audit_events', 0);
     }
 
+    public function test_privileged_platform_cross_tenant_reads_are_audited_without_payload_data(): void
+    {
+        $user = $this->user();
+        $routeNames = [
+            'platform.dashboard',
+            'platform.billing.index',
+            'platform.assisted-onboarding.index',
+            'platform.support-access.index',
+        ];
+
+        foreach ($routeNames as $routeName) {
+            $request = Request::create('/platform', 'GET');
+            $request->setUserResolver(fn () => $user);
+            $route = \\Illuminate\\Support\\Facades\\Route::getRoutes()->getByName($routeName);
+            $this->assertNotNull($route, 'Expected registered route '.$routeName);
+            $route->bind($request);
+            $request->setRouteResolver(fn () => $route);
+
+            $response = app(RecordAuditEvent::class)->handle($request, fn () => response('sensitive platform data', 200));
+
+            $this->assertSame(200, $response->getStatusCode());
+            $event = AuditEvent::query()->where('event', $routeName)->firstOrFail();
+            $this->assertNull($event->tenant_id, 'Platform-wide reads must remain platform-level audit events.');
+            $this->assertSame($user->id, $event->actor_user_id);
+            $this->assertSame(['method' => 'GET', 'status_code' => 200], $event->metadata);
+            $this->assertStringNotContainsString('sensitive platform data', json_encode($event->toArray()));
+        }
+    }
+
     public function test_sensitive_export_reads_are_audited_without_recording_query_values(): void
     {
         $tenant = Tenant::query()->create(['name' => 'Export Audit Workspace', 'slug' => 'export-audit-workspace']);
