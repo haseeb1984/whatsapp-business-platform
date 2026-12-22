@@ -15,6 +15,7 @@ use App\Models\WebhookEvent;
 use App\Models\WhatsAppConnection;
 use App\Jobs\ProcessMetaWebhookEvent;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
