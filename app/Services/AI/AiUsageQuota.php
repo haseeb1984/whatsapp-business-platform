@@ -10,7 +10,7 @@ use RuntimeException;
 class AiUsageQuota
 {
     /** Atomically reserve a provider request and its estimated token ceiling. */
-    public function reserveRequest(int $estimatedTokens = 0): bool
+    public function reserveRequest(int $estimatedTokens = 0, ?string $usageDate = null): bool
     {
         if (! app()->bound(TenantContext::class)) {
             return true;
@@ -27,7 +27,7 @@ class AiUsageQuota
             $planLimits['ai_tokens_per_day'] ?? 0,
         );
         $estimatedTokens = max(0, $estimatedTokens);
-        $date = now()->toDateString();
+        $date = $usageDate ?? now()->toDateString();
 
         return DB::transaction(function () use ($tenantId, $requestLimit, $tokenLimit, $estimatedTokens, $date): bool {
             DB::table('ai_usage_daily')->insertOrIgnore([
@@ -103,14 +103,14 @@ class AiUsageQuota
      * Release the estimate. When usage metadata is absent after a successful
      * completion, charge the estimate conservatively instead of failing open.
      */
-    public function finalizeTokenReservation(int $reservedTokens, ?int $actualTokens = 0): void
+    public function finalizeTokenReservation(int $reservedTokens, ?int $actualTokens = 0, ?string $usageDate = null): void
     {
         if (! app()->bound(TenantContext::class) || $reservedTokens <= 0) {
             return;
         }
 
         $tenantId = app(TenantContext::class)->id();
-        $date = now()->toDateString();
+        $date = $usageDate ?? now()->toDateString();
 
         DB::transaction(function () use ($tenantId, $date, $reservedTokens, $actualTokens): void {
             $usage = DB::table('ai_usage_daily')->where('tenant_id', $tenantId)
