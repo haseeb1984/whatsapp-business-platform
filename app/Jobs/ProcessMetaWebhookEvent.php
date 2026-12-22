@@ -339,9 +339,7 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         }
 
         $messageType = is_string($payload['type'] ?? null) ? mb_substr($payload['type'], 0, 32) : 'unknown';
-        $body = $messageType === 'text' && is_string(data_get($payload, 'text.body'))
-            ? data_get($payload, 'text.body')
-            : null;
+        $body = $this->extractInboundBody($messageType, $payload);
 
         $message = Message::query()->firstOrCreate(
             ['provider_message_id' => $providerMessageId],
@@ -428,6 +426,44 @@ class ProcessMetaWebhookEvent implements ShouldQueue
         }
 
         $event->forceFill(['payload' => $redactedPayload])->save();
+    }
+
+    /**
+     * Preserve useful text for text, interactive and captioned media messages.
+     * The full encrypted provider payload remains in metadata for media IDs,
+     * MIME types, hashes, interactive reply IDs and future media retrieval.
+     */
+    private function extractInboundBody(string $messageType, array $payload): ?string
+    {
+        $candidates = match ($messageType) {
+            'text' => [data_get($payload, 'text.body')],
+            'button' => [data_get($payload, 'button.text'), data_get($payload, 'button.payload')],
+            'interactive' => [
+                data_get($payload, 'interactive.button_reply.title'),
+                data_get($payload, 'interactive.list_reply.title'),
+                data_get($payload, 'interactive.nfm_reply.body'),
+            ],
+            'image', 'video', 'document' => [data_get($payload, $messageType.'.caption')],
+            'location' => array_filter([
+                data_get($payload, 'location.name'),
+                data_get($payload, 'location.address'),
+                is_numeric(data_get($payload, 'location.latitude')) && is_numeric(data_get($payload, 'location.longitude'))
+                    ? data_get($payload, 'location.latitude').', '.data_get($payload, 'location.longitude')
+                    : null,
+            ]),
+            'contacts' => [data_get($payload, 'contacts.0.name.formatted_name')],
+            'reaction' => [data_get($payload, 'reaction.emoji')],
+            'order' => [data_get($payload, 'order.product_items.0.product_retailer_id')],
+            default => [],
+        };
+
+        foreach ($candidates as $candidate) {
+            if (is_string($candidate) && trim($candidate) !== '') {
+                return mb_substr(trim($candidate), 0, 4000);
+            }
+        }
+
+        return null;
     }
 
     private function processMessageStatus(array $payload): void
