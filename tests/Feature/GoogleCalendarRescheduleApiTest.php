@@ -115,6 +115,34 @@ class GoogleCalendarRescheduleApiTest extends TestCase
         Http::assertNotSent(fn ($request) => $request->method() === 'PATCH');
     }
 
+    public function test_calendar_deletion_refuses_an_event_owned_by_another_appointment(): void
+    {
+        [$tenant, $appointment] = $this->calendarAppointment();
+        Http::fake(function ($request) use ($appointment) {
+            if ($request->method() === 'GET') {
+                return Http::response([
+                    'id' => 'google-event-reschedule',
+                    'extendedProperties' => ['private' => [
+                        'platformAppointmentId' => 'different-appointment',
+                        'platformTenantId' => $appointment->tenant_id,
+                    ]],
+                ], 200);
+            }
+
+            return Http::response([], 204);
+        });
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(GoogleCalendarService::class)
+                ->deleteAppointmentEvent($appointment));
+            $this->fail('An event not owned by this appointment must never be deleted.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('ownership could not be verified', $exception->getMessage());
+        }
+
+        Http::assertNotSent(fn ($request) => $request->method() === 'DELETE');
+    }
+
     private function calendarAppointment(): array
     {
         $tenant = Tenant::query()->create([
