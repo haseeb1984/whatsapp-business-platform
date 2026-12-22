@@ -250,6 +250,40 @@ class AiUsageMeteringTest extends TestCase
         $this->assertGreaterThan(40, (int) $usage->tokens);
     }
 
+    public function test_provider_completion_after_midnight_finalizes_the_original_daily_reservation(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 59, 30));
+        $tenant = $this->tenant('ai-meter-midnight-boundary');
+        $reservationDate = now()->toDateString();
+
+        Http::fake(function () {
+            $this->travel(2)->minutes();
+
+            return Http::response([
+                'choices' => [['message' => ['content' => 'Completed after midnight']]],
+                'usage' => ['prompt_tokens' => 30, 'completion_tokens' => 10],
+            ]);
+        });
+
+        TenantContext::runForTenant($tenant->id, fn () => app(GroqProvider::class)->generate(
+            [['role' => 'user', 'content' => 'crossing midnight']],
+            ['max_tokens' => 40],
+        ));
+
+        $this->assertSame('2027-01-01', now()->toDateString());
+        $this->assertDatabaseHas('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => $reservationDate,
+            'requests' => 1,
+            'tokens' => 40,
+            'reserved_tokens' => 0,
+        ]);
+        $this->assertDatabaseMissing('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => now()->toDateString(),
+        ]);
+    }
+
     private function tenant(string $slug): Tenant
     {
         return Tenant::query()->create([
