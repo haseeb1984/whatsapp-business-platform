@@ -72,7 +72,7 @@ Artisan::command('platform:preflight {--strict}', function (): int {
             && is_string(config('mail.mailers.smtp.host'))
             && trim((string) config('mail.mailers.smtp.host')) !== ''
             && filter_var(config('mail.from.address'), FILTER_VALIDATE_EMAIL) !== false,
-        'Groq API key configured' => is_string(config('services.groq.api_key')) && trim((string) config('services.groq.api_key')) !== '',
+        'Groq HTTPS endpoint configured for tenant-provided credentials' => str_starts_with((string) config('services.groq.base_url'), 'https://'),
         'Google Calendar OAuth configured' => collect([
             config('services.google.client_id'),
             config('services.google.client_secret'),
