@@ -109,7 +109,11 @@ class ProcessMetaWebhookEvent implements ShouldQueue
                     }
 
                     if ($event->event_type === 'message.received') {
-                        $replyContext = $this->processInboundMessage($event->payload, $event->received_at);
+                        $inboundPayload = $event->payload;
+                        if (is_string($event->phone_number_id) && $event->phone_number_id !== '') {
+                            $inboundPayload['_origin_phone_number_id'] = $event->phone_number_id;
+                        }
+                        $replyContext = $this->processInboundMessage($inboundPayload, $event->received_at);
                         if ($replyContext) {
                             ProcessBookingConversationReply::dispatch(
                                 $event->tenant_id,
