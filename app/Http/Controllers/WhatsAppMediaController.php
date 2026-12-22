@@ -1,13 +1,13 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\Conversation;
-use App\\Models\\Message;
-use App\\Models\\WhatsAppConnection;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Http;
-use Symfony\\Component\\HttpFoundation\\Response;
+use App\Models\Conversation;
+use App\Models\Message;
+use App\Models\WhatsAppConnection;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Symfony\Component\HttpFoundation\Response;
 
 class WhatsAppMediaController extends Controller
 {
@@ -44,7 +44,7 @@ class WhatsAppMediaController extends Controller
             ->firstOrFail();
 
         $version = config('services.meta.graph_api_version');
-        abort_unless(is_string($version) && preg_match('/^v\\d+\\.\\d+$/', $version) === 1, 503);
+        abort_unless(is_string($version) && preg_match('/^v\d+\.\d+$/', $version) === 1, 503);
 
         $metadataResponse = Http::withToken($connection->access_token)
             ->acceptJson()->timeout(10)->withoutRedirecting()
