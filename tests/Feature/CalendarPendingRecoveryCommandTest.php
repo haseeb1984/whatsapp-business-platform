@@ -111,6 +111,7 @@ class CalendarPendingRecoveryCommandTest extends TestCase
                 'calendar_sync_status' => 'unknown',
                 'updated_at' => now()->subMinutes(20),
             ])->save();
+            DB::table('appointments')->where('id', $ordinaryPending->id)->update(['updated_at' => now()->subMinutes(20)]);
         });
 
         $this->artisan('appointments:reconcile-calendar-pending --tenant='.$tenantA->id)
@@ -139,6 +140,7 @@ class CalendarPendingRecoveryCommandTest extends TestCase
                 'actor_type' => 'system',
                 'metadata' => ['reason_code' => 'calendar_delete_ambiguous'],
             ]);
+            DB::table('appointments')->where('id', $cancelPending->id)->update(['updated_at' => now()->subMinutes(11)]);
 
             $ordinaryPending->forceFill([
                 'status' => 'confirmed',
