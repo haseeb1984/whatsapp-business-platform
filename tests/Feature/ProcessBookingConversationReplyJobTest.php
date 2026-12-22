@@ -76,6 +76,68 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
     }
 
+    public function test_late_arriving_older_provider_message_does_not_trigger_a_reply(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Inbound Ordering Workspace',
+            'slug' => 'inbound-ordering-workspace',
+            'business_type' => 'retail',
+        ]);
+        $this->activatePaidWorkspace($tenant);
+
+        [$conversation, $olderInbound] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+
+            // The newer provider message is persisted first. A delayed webhook
+            // for an older message is inserted later and therefore has a later
+            // created_at, but it must not become the conversation's latest input.
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'What are your opening hours?',
+                'provider_message_id' => 'wamid.provider-newer',
+                'delivery_status' => 'received',
+                'sent_at' => now()->subMinute(),
+                'created_at' => now()->subMinutes(2),
+                'updated_at' => now()->subMinutes(2),
+            ]);
+
+            $olderInbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'Hello',
+                'provider_message_id' => 'wamid.provider-older-delayed',
+                'delivery_status' => 'received',
+                'sent_at' => now()->subMinutes(5),
+                'created_at' => now()->subMinute(),
+                'updated_at' => now()->subMinute(),
+            ]);
+
+            return [$conversation, $olderInbound];
+        });
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $olderInbound->id))
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
+    }
+
     public function test_salon_walk_in_request_is_handed_to_staff_without_confirming_availability(): void
     {
         $tenant = Tenant::query()->create([
