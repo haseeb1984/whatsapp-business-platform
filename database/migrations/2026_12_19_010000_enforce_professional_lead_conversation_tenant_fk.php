@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Database\\Schema\\Blueprint;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration {
     private const LEAD_CONVERSATION_CONSTRAINT = 'professional_service_leads_tenant_id_customer_id_conversation_id_foreign';
@@ -19,8 +19,7 @@ return new class extends Migration {
         });
 
         if (DB::getDriverName() === 'pgsql') {
-            // PostgreSQL supports a column list for SET NULL. Only the optional
-            // conversation reference is cleared; tenant_id/customer_id stay intact.
+            // PostgreSQL can null only the optional reference column in this composite FK.
             DB::statement('ALTER TABLE professional_service_leads ADD CONSTRAINT ' . self::LEAD_CONVERSATION_CONSTRAINT . ' FOREIGN KEY (tenant_id, customer_id, conversation_id) REFERENCES conversations (tenant_id, customer_id, id) ON DELETE SET NULL (conversation_id)');
         } else {
             Schema::table('professional_service_leads', function (Blueprint $table): void {
@@ -30,8 +29,7 @@ return new class extends Migration {
             });
 
             if (DB::getDriverName() === 'sqlite') {
-                // SQLite cannot target only one column in a composite SET NULL.
-                // Clear the nullable reference before the parent row is removed.
+                // SQLite cannot target one column in a composite SET NULL action.
                 DB::statement(<<<'SQL'
                     CREATE TRIGGER professional_service_leads_clear_conversation_before_delete
                     BEFORE DELETE ON conversations
