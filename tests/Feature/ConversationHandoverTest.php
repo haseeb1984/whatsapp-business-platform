@@ -312,6 +312,46 @@ class ConversationHandoverTest extends TestCase
         ]);
     }
 
+    public function test_inbound_whatsapp_image_is_streamed_through_authenticated_meta_media_proxy(): void
+    {
+        config(['services.meta.graph_api_version' => 'v24.0']);
+        Http::fake([
+            'https://graph.facebook.com/v24.0/meta-media-asset-1' => Http::response([
+                'url' => 'https://lookaside.fbsbx.com/whatsapp_business/attachments/test-image',
+            ], 200),
+            'https://lookaside.fbsbx.com/*' => Http::response('fake-jpeg-bytes', 200, [
+                'Content-Type' => 'image/jpeg',
+            ]),
+        ]);
+
+        [$user, $tenant] = $this->workspace('media-proxy-owner@example.test', 'business_admin');
+        $conversation = $this->conversation($tenant, 'WAITING_FOR_STAFF', '123456789012345');
+        $message = TenantContext::runForTenant($tenant->id, function () use ($conversation): Message {
+            return Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'image',
+                'body' => 'Attached photo',
+                'provider_message_id' => 'wamid.media-proxy-image',
+                'delivery_status' => 'received',
+                'metadata' => [
+                    'image' => ['id' => 'meta-media-asset-1', 'mime_type' => 'image/jpeg'],
+                    '_origin_phone_number_id' => '123456789012345',
+                ],
+                'sent_at' => now(),
+            ]);
+        });
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/conversations/'.$conversation->id.'/messages/'.$message->id.'/media')
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg')
+            ->assertHeader('Cache-Control', 'private, no-store, max-age=0')
+            ->assertSee('fake-jpeg-bytes');
+
+        Http::assertSentCount(2);
+    }
+
     private function conversation(Tenant $tenant, string $state, ?string $phoneNumberId = null): Conversation
     {
         return TenantContext::runForTenant($tenant->id, function () use ($state, $phoneNumberId): Conversation {
