@@ -19,19 +19,29 @@ class BookingConversationHandler
         private readonly AppointmentAvailabilityService $availability,
         private readonly AppointmentBookingService $booking,
         private readonly AppointmentLifecycleService $lifecycle,
+        private readonly AppointmentRescheduleService $reschedules,
+        private readonly AppointmentCalendarOrchestrator $calendar,
     ) {
     }
 
     public function handle(Conversation $conversation, string $message, string $inboundMessageId): ?string
     {
+        $businessType = app(TenantContext::class)->tenant()->business_type;
+        if (! in_array($businessType, ['salon_beauty', 'professional_services', 'clinic'], true)) return null;
         $message = trim($message);
-        if ($message === '') {
-            return null;
-        }
+        if ($message === '') return null;
 
         $session = $this->sessionFor($conversation, $message);
-        if (! $session) {
-            return null;
+        if (! $session) return null;
+
+        if ($session->expires_at->isPast() && in_array($session->state, ['awaiting_reschedule_date', 'awaiting_reschedule_slot'], true)) {
+            $session->forceFill([
+                'state' => 'hold_created',
+                'offered_slots' => null,
+                'expires_at' => now()->addDay(),
+            ])->save();
+
+            return 'The reschedule request expired. Your existing appointment remains unchanged. Send “reschedule my appointment” to try again.';
         }
 
         if ($session->expires_at->isPast() && $session->state !== 'hold_created') {
@@ -39,19 +49,23 @@ class BookingConversationHandler
             return $this->serviceOptions($session);
         }
 
-        if (preg_match('/^\s*(cancel|stop|nevermind|never mind)\s*$/i', $message) === 1) {
-            return $this->cancelSession($session);
+        if ($this->isPlainCancellationCommand($message)
+            && in_array($session->state, ['awaiting_reschedule_date', 'awaiting_reschedule_slot'], true)) {
+            $session->forceFill(['state' => 'hold_created', 'offered_slots' => null, 'expires_at' => now()->addDay()])->save();
+            return 'The reschedule request has been stopped. Your existing appointment remains unchanged.';
         }
 
-        if ($session->state === 'hold_created') {
-            return $this->holdStatus($session);
-        }
+        if ($this->isAppointmentCancellationIntent($message)) return $this->cancelSession($session, $conversation);
+        if ($session->state === 'hold_created' && $this->isRescheduleIntent($message)) return $this->beginReschedule($session, $conversation);
+        if ($session->state === 'hold_created') return $this->holdStatus($session);
 
         return match ($session->state) {
             'awaiting_service' => $this->selectService($session, $message),
             'awaiting_date' => $this->selectDate($session, $message),
             'awaiting_staff' => $this->selectStaff($session, $message),
             'awaiting_slot' => $this->selectSlot($conversation, $session, $message, $inboundMessageId),
+            'awaiting_reschedule_date' => $this->selectRescheduleDate($session, $message),
+            'awaiting_reschedule_slot' => $this->selectRescheduleSlot($session, $message, $inboundMessageId),
             default => 'I could not continue that booking. Send “book” to start again.',
         };
     }
@@ -68,9 +82,12 @@ class BookingConversationHandler
                 $canRestart = in_array($session->state, ['cancelled', 'expired'], true);
 
                 if ($session->state === 'hold_created' && $session->appointment_id) {
-                    $appointment = Appointment::query()->find($session->appointment_id);
+                    $appointment = Appointment::query()->whereKey($session->appointment_id)->where('customer_id', $conversation->customer_id)->first();
                     $canRestart = $appointment !== null
-                        && in_array($appointment->status, ['confirmed', 'failed', 'expired', 'cancelled'], true);
+                        && (
+                            in_array($appointment->status, ['failed', 'expired', 'cancelled'], true)
+                            || ($appointment->status === 'confirmed' && $appointment->calendar_sync_status === 'synced')
+                        );
                 }
 
                 if ($canRestart && $this->isBookingIntent($message)) {
@@ -81,7 +98,39 @@ class BookingConversationHandler
             }
 
             if (! $this->isBookingIntent($message)) {
-                return null;
+                if (! $this->isAppointmentManagementIntent($message)) {
+                    return null;
+                }
+
+                // Appointment-management commands without an existing session refer to
+                // the customer's next upcoming booking, not the furthest booking in
+                // their history. This avoids cancelling/rescheduling an older or later
+                // appointment simply because it sorts last.
+                $appointment = Appointment::query()
+                    ->where('customer_id', $conversation->customer_id)
+                    ->where('starts_at', '>', now())
+                    ->where(function ($query): void {
+                        $query->whereIn('status', ['calendar_pending', 'confirmed'])
+                            ->orWhere(function ($pendingHold): void {
+                                $pendingHold->where('status', 'pending_hold')
+                                    ->where('hold_expires_at', '>', now());
+                            });
+                    })
+                    ->orderBy('starts_at')
+                    ->first();
+
+                if (! $appointment) {
+                    return null;
+                }
+
+                return ConversationBookingSession::query()->create([
+                    'conversation_id' => $conversation->id,
+                    'state' => 'hold_created',
+                    'service_id' => $appointment->service_id,
+                    'staff_id' => $appointment->staff_id,
+                    'appointment_id' => $appointment->id,
+                    'expires_at' => now()->addDay(),
+                ]);
             }
 
             $services = Service::query()->where('active', true)->orderBy('name')->limit(10)->get();
@@ -96,8 +145,39 @@ class BookingConversationHandler
         });
     }
 
+    private function isPlainCancellationCommand(string $message): bool
+    {
+        return preg_match('/^\\s*(cancel|stop|nevermind|never mind)\\s*$/iu', $message) === 1;
+    }
+
+    private function isAppointmentManagementIntent(string $message): bool
+    {
+        return $this->isAppointmentCancellationIntent($message) || $this->isRescheduleIntent($message);
+    }
+
+    private function isAppointmentCancellationIntent(string $message): bool
+    {
+        return $this->isPlainCancellationCommand($message)
+            || preg_match('/\\b(cancel|cancell?ation)\\b.{0,35}\\b(appointment|booking|visit)\\b/iu', $message) === 1
+            || preg_match('/\\b(appointment|booking|visit)\\b.{0,35}\\b(cancel|cancell?ation)\\b/iu', $message) === 1
+            || preg_match('/\\b(meri|mera)\\s+(appointment|booking)\\b.{0,35}\\b(cancel|khatam|mansookh)\\b/iu', $message) === 1
+            || preg_match('/(اپائنٹمنٹ.*(منسوخ|کینسل)|بکنگ.*(منسوخ|کینسل))/u', $message) === 1;
+    }
+
+    private function isRescheduleIntent(string $message): bool
+    {
+        return preg_match('/\\b(reschedule|re[- ]?schedule|move|change)\\b.{0,35}\\b(appointment|booking|visit|time)\\b/iu', $message) === 1
+            || preg_match('/\\b(appointment|booking|visit)\\b.{0,35}\\b(reschedule|re[- ]?schedule|move|change)\\b/iu', $message) === 1
+            || preg_match('/\\b(meri|mera)\\s+(appointment|booking)\\b.{0,45}\\b(time|waqt|date|tareekh)\\b.{0,25}\\b(badal|change|tabdeel)\\b/iu', $message) === 1
+            || preg_match('/(اپائنٹمنٹ کا وقت تبدیل|بکنگ کا وقت بدل|وقت تبدیل کرنا)/u', $message) === 1;
+    }
+
     private function isBookingIntent(string $message): bool
     {
+        if ($this->isAppointmentManagementIntent($message)) {
+            return false;
+        }
+
         if (preg_match('/^\s*(book|booking|appointment|schedule|reserve)\s*$/i', $message) === 1
             || preg_match('/\b(book|reserve|schedule)\s+(an?\s+)?(appointment|slot|visit)\b/i', $message) === 1
             || preg_match('/\b(i want|i need|i would like|i\'d like|can i|could i|please)\b.{0,40}\b(book|booking|appointment|schedule|reserve)\b/i', $message) === 1
@@ -302,42 +382,135 @@ class BookingConversationHandler
         return 'I have placed a temporary hold for '.$appointment->service_name.' on '.$displayTime.' with '.$slot['staff_name'].'. This is not confirmed yet; the calendar check is in progress. I will share the booking status once the business calendar confirms it.';
     }
 
-    private function holdStatus(ConversationBookingSession $session): string
+    private function beginReschedule(ConversationBookingSession $session, Conversation $conversation): string
     {
-        $appointment = Appointment::query()->find($session->appointment_id);
-        if (! $appointment) {
-            return 'I could not find that booking request. Send “book” to start again.';
+        $appointment = Appointment::query()->whereKey($session->appointment_id)
+            ->where('customer_id', $conversation->customer_id)->first();
+        if (! $appointment || $appointment->status !== 'confirmed') return 'I could not find a confirmed appointment to reschedule. Please ask a team member to help.';
+        if ($appointment->calendar_sync_status !== 'synced') return 'Your appointment has an unresolved calendar update. Please wait for the team to finish checking it before requesting another change.';
+
+        $session->forceFill([
+            'state' => 'awaiting_reschedule_date',
+            'service_id' => $appointment->service_id,
+            'staff_id' => $appointment->staff_id,
+            'offered_slots' => null,
+            'expires_at' => now()->addMinutes(30),
+        ])->save();
+
+        return 'What new date would you prefer? Please reply in YYYY-MM-DD format. I will check availability with your current team member.';
+    }
+
+    private function selectRescheduleDate(ConversationBookingSession $session, string $message): string
+    {
+        $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
+        $message = trim($message);
+        $date = CarbonImmutable::createFromFormat('!Y-m-d', $message, $timezone);
+        if (! $date || $date->format('Y-m-d') !== $message) return 'Please send the new date in YYYY-MM-DD format, for example 2026-12-25.';
+
+        try {
+            $slots = $this->availability->availableSlots($session->service_id, $date->toDateString(), $session->staff_id);
+        } catch (ValidationException) {
+            return 'I could not verify availability just now. Please try another date in YYYY-MM-DD format.';
         }
 
-        if ($appointment->status === 'confirmed') {
+        $slots = array_slice($slots, 0, 8);
+        if ($slots === []) return 'There are no available times with your current team member on that date. Please send another date in YYYY-MM-DD format.';
+
+        $session->forceFill([
+            'state' => 'awaiting_reschedule_slot',
+            'local_date' => $date->toDateString(),
+            'offered_slots' => $slots,
+            'expires_at' => now()->addMinutes(30),
+        ])->save();
+
+        $lines = ['These new times are available with your current team member:'];
+        foreach ($slots as $index => $slot) $lines[] = ($index + 1).'. '.$slot['local_start'].'–'.$slot['local_end'].' '.$slot['utc_offset'];
+        $lines[] = 'Reply with the time number to request the change. Your existing appointment stays in place until Calendar confirms the new time.';
+        return implode("\n", $lines);
+    }
+
+    private function selectRescheduleSlot(ConversationBookingSession $session, string $message, string $inboundMessageId): string
+    {
+        $slots = $session->offered_slots ?? [];
+        $index = $this->choiceIndex($message, count($slots));
+        if ($index === null || ! isset($slots[$index])) return 'Please reply with one of the listed new time numbers, or send “cancel” to stop.';
+
+        $slot = $slots[$index];
+        $appointment = Appointment::query()
+            ->whereKey($session->appointment_id)
+            ->where('customer_id', $session->conversation->customer_id)
+            ->where('status', 'confirmed')
+            ->where('calendar_sync_status', 'synced')
+            ->first();
+
+        if (! $appointment) {
+            $session->forceFill(['state' => 'hold_created', 'offered_slots' => null, 'expires_at' => now()->addDay()])->save();
+            return 'The appointment changed while you were choosing a new time. Please check its current status with the team before trying again.';
+        }
+
+        $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
+        $requestedStart = CarbonImmutable::parse($slot['starts_at'])->setTimezone($timezone);
+        $idempotencyKey = 'whatsapp-reschedule:'.substr(hash('sha256', $inboundMessageId), 0, 48);
+
+        try {
+            $appointment = $this->reschedules->reschedule($session->appointment_id, $requestedStart, $idempotencyKey);
+        } catch (\Throwable) {
+            $session->forceFill(['state' => 'hold_created', 'offered_slots' => null, 'expires_at' => now()->addDay()])->save();
+            return $this->holdStatus($session);
+        }
+
+        $session->forceFill(['state' => 'hold_created', 'offered_slots' => null, 'expires_at' => now()->addDay()])->save();
+        $displayTime = $appointment->starts_at->setTimezone($timezone)->format('D, d M Y H:i');
+        return 'Your appointment has been rescheduled to '.$displayTime.'. The calendar update is confirmed.';
+    }
+
+    private function holdStatus(ConversationBookingSession $session): string
+    {
+        $appointment = Appointment::query()->whereKey($session->appointment_id)->where('customer_id', $session->conversation->customer_id)->first();
+        if (! $appointment) return 'I could not find that booking request. Send “book” to start again.';
+        if ($appointment->status === 'cancelled') {
+            $session->forceFill(['state' => 'cancelled'])->save();
+            return 'Your appointment has been cancelled.';
+        }
+        if ($appointment->status === 'confirmed' && $appointment->calendar_sync_status === 'synced') {
             $timezone = app(TenantContext::class)->tenant()->timezone ?: 'UTC';
             return 'Your appointment is confirmed for '.$appointment->starts_at->setTimezone($timezone)->format('D, d M Y H:i').'.';
         }
-
-        if (in_array($appointment->status, ['failed', 'expired', 'cancelled'], true)) {
+        if ($appointment->status === 'confirmed' && in_array($appointment->calendar_sync_status, ['pending', 'unknown'], true)) {
+            return 'Your appointment change is still being reconciled with the business calendar. Your last confirmed time remains on record.';
+        }
+        if ($appointment->status === 'confirmed' && $appointment->calendar_sync_status === 'failed') {
+            return 'The calendar could not confirm the requested change. Your previously confirmed appointment remains in place. Please ask a team member to help.';
+        }
+        if (in_array($appointment->status, ['failed', 'expired'], true)) {
             $session->forceFill(['state' => 'cancelled'])->save();
             return 'That booking request was not confirmed. Send “book” if you would like to choose another time.';
         }
-
         return 'Your appointment request is still being checked against the business calendar. It is not confirmed yet.';
     }
 
-    private function cancelSession(ConversationBookingSession $session): string
+    private function cancelSession(ConversationBookingSession $session, Conversation $conversation): string
     {
-        if ($session->appointment_id) {
-            $appointment = Appointment::query()->find($session->appointment_id);
-            if ($appointment && $appointment->status === 'pending_hold') {
-                $this->lifecycle->cancelPendingHold($appointment->id);
-            } elseif ($appointment && $appointment->status === 'calendar_pending') {
-                return 'The calendar check is already in progress. I cannot safely cancel it automatically; please ask a team member to help.';
-            } elseif ($appointment && $appointment->status === 'confirmed') {
-                return 'Your appointment is confirmed. Please ask a team member to cancel it so the calendar event can be removed safely.';
+        $appointment = $session->appointment_id
+            ? Appointment::query()->whereKey($session->appointment_id)->where('customer_id', $conversation->customer_id)->first()
+            : null;
+
+        if ($appointment && $appointment->status === 'pending_hold') {
+            $this->lifecycle->cancelPendingHold($appointment->id, 'cancelled_by_customer');
+        } elseif ($appointment && $appointment->status === 'calendar_pending') {
+            return 'The calendar check is already in progress. I cannot safely cancel it automatically; please ask a team member to help.';
+        } elseif ($appointment && $appointment->status === 'confirmed') {
+            try {
+                $this->calendar->cancel($appointment->id);
+            } catch (\Throwable) {
+                return 'I could not confirm the cancellation with the business calendar. Your appointment has not been marked as cancelled; a team member will need to review it.';
             }
         }
 
         $session->forceFill(['state' => 'cancelled', 'expires_at' => now()])->save();
-
-        return 'Your booking request has been cancelled.';
+        return $appointment && in_array($appointment->status, ['confirmed', 'cancelled'], true)
+            ? 'Your confirmed appointment has been cancelled and removed from the business calendar.'
+            : 'Your booking request has been cancelled.';
     }
 
     private function resetToServiceSelection(Conversation $conversation, ConversationBookingSession $session): ConversationBookingSession

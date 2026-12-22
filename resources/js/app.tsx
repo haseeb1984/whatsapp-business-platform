@@ -2,7 +2,7 @@ import '../css/app.css';
 import { createRoot } from 'react-dom/client';
 import { createInertiaApp } from '@inertiajs/react';
 
-const appName = import.meta.env.VITE_APP_NAME || 'WhatsApp Business Platform';
+const appName = import.meta.env.VITE_APP_NAME || 'Junction WA';
 const pages = import.meta.glob('./Pages/**/*.tsx');
 
 createInertiaApp({
@@ -17,5 +17,5 @@ createInertiaApp({
     setup({ el, App, props }) {
         createRoot(el).render(<App {...props} />);
     },
-    progress: { color: '#2563eb' },
+    progress: { color: '#07964c' },
 });

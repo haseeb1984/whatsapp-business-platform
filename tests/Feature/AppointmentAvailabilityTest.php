@@ -85,6 +85,19 @@ class AppointmentAvailabilityTest extends TestCase
         $this->assertSame('12:15', $special[0]['local_start']);
     }
 
+
+    public function test_closed_holiday_entry_overrides_other_same_day_special_hours(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-multiple-holidays');
+        TenantContext::runForTenant($tenant->id, function (): void {
+            BusinessHoliday::query()->create(['date' => '2026-11-23', 'name' => 'Special opening', 'is_closed' => false, 'opens_at' => '12:00', 'closes_at' => '16:00']);
+            BusinessHoliday::query()->create(['date' => '2026-11-23', 'name' => 'Public closure', 'is_closed' => true]);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $this->assertSame([], $slots);
+    }
+
     public function test_active_holds_block_overlapping_slots_but_expired_holds_do_not(): void
     {
         [$tenant, $service, $staff, $customer] = $this->schedule('availability-holds');
@@ -108,6 +121,16 @@ class AppointmentAvailabilityTest extends TestCase
 
         $afterExpiry = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
         $this->assertContains('10:15', array_column($afterExpiry, 'local_start'));
+
+        // A legacy/malformed hold with no expiry is not safe to treat as free.
+        TenantContext::runForTenant($tenant->id, fn () => $appointment->forceFill(['hold_expires_at' => null])->save());
+        $withoutExpiry = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $this->assertNotContains('10:15', array_column($withoutExpiry, 'local_start'));
+
+        TenantContext::runForTenant($tenant->id, fn () => app(\App\Services\Booking\AppointmentLifecycleService::class)->expireHoldsForTenant($tenant->id));
+        $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'status' => 'expired']);
+        $afterReconciliation = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $this->assertContains('10:15', array_column($afterReconciliation, 'local_start'));
     }
 
     public function test_booking_hold_is_idempotent_and_never_marked_confirmed_without_calendar_sync(): void
@@ -251,6 +274,93 @@ class AppointmentAvailabilityTest extends TestCase
 
         $this->expectException(ValidationException::class);
         TenantContext::runForTenant($tenantA->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($serviceB->id, '2026-11-23'));
+    }
+
+
+    public function test_split_business_hours_keep_lunch_closure_out_of_available_slots(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-split-hours');
+        TenantContext::runForTenant($tenant->id, function (): void {
+            BusinessHour::query()->where('weekday', 0)->firstOrFail()->update(['opens_at' => '09:00', 'closes_at' => '12:00']);
+            BusinessHour::query()->create(['weekday' => 0, 'interval_index' => 1, 'is_closed' => false, 'opens_at' => '13:00', 'closes_at' => '17:00']);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $times = array_column($slots, 'local_start');
+        $this->assertContains('10:15', $times);
+        $this->assertNotContains('12:15', $times);
+        $this->assertContains('13:15', $times);
+    }
+
+
+    public function test_split_staff_working_hours_exclude_breaks_from_available_appointment_slots(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-staff-split-hours');
+        TenantContext::runForTenant($tenant->id, function () use ($staff): void {
+            StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', 0)->firstOrFail()
+                ->update(['opens_at' => '10:00', 'closes_at' => '12:00']);
+            StaffWorkingHour::query()->create([
+                'staff_id' => $staff->id, 'weekday' => 0, 'interval_index' => 1,
+                'is_closed' => false, 'opens_at' => '13:00', 'closes_at' => '16:00',
+            ]);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $times = array_column($slots, 'local_start');
+        $this->assertContains('10:15', $times);
+        $this->assertNotContains('12:15', $times);
+        $this->assertContains('13:15', $times);
+    }
+
+    public function test_overnight_business_and_staff_hours_offer_after_midnight_slots_on_following_date(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-overnight-hours');
+        TenantContext::runForTenant($tenant->id, function () use ($staff): void {
+            BusinessHour::query()->where('weekday', 0)->firstOrFail()->update(['opens_at' => '22:00', 'closes_at' => '02:00']);
+            StaffWorkingHour::query()->where('staff_id', $staff->id)->where('weekday', 0)->firstOrFail()->update(['opens_at' => '22:00', 'closes_at' => '02:00']);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-24', $staff->id));
+        $this->assertNotEmpty($slots);
+        $this->assertSame('00:15', $slots[0]['local_start']);
+        $this->assertSame('01:15', $slots[0]['local_end']);
+    }
+
+    public function test_multiple_staff_date_exception_intervals_are_intersected_with_business_hours(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-date-split-exceptions');
+        TenantContext::runForTenant($tenant->id, function () use ($staff): void {
+            StaffAvailabilityException::query()->create([
+                'staff_id' => $staff->id, 'date' => '2026-11-23', 'interval_index' => 0,
+                'is_closed' => false, 'opens_at' => '10:00', 'closes_at' => '12:00',
+            ]);
+            StaffAvailabilityException::query()->create([
+                'staff_id' => $staff->id, 'date' => '2026-11-23', 'interval_index' => 1,
+                'is_closed' => false, 'opens_at' => '13:00', 'closes_at' => '16:00',
+            ]);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $times = array_column($slots, 'local_start');
+        $this->assertContains('10:15', $times);
+        $this->assertNotContains('12:15', $times);
+        $this->assertContains('13:15', $times);
+    }
+
+    public function test_overnight_staff_date_exception_carries_into_following_date(): void
+    {
+        [$tenant, $service, $staff] = $this->schedule('availability-date-overnight-exception');
+        TenantContext::runForTenant($tenant->id, function () use ($staff): void {
+            BusinessHour::query()->where('weekday', 0)->firstOrFail()->update(['opens_at' => '22:00', 'closes_at' => '02:00']);
+            StaffAvailabilityException::query()->create([
+                'staff_id' => $staff->id, 'date' => '2026-11-23', 'interval_index' => 0,
+                'is_closed' => false, 'opens_at' => '22:00', 'closes_at' => '02:00',
+            ]);
+        });
+
+        $slots = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-24', $staff->id));
+        $this->assertNotEmpty($slots);
+        $this->assertSame('00:15', $slots[0]['local_start']);
     }
 
     private function schedule(string $slug): array

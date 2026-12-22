@@ -9,6 +9,7 @@ use App\Services\AI\BusinessIntentRouter;
 use App\Services\AI\BusinessToolAssistant;
 use App\Services\AI\FaqAssistantResult;
 use App\Services\AI\GroundedFaqAssistant;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
@@ -43,6 +44,10 @@ class GenerateAutomatedFaqReply implements ShouldQueue
     public function handle(GroundedFaqAssistant $assistant, BusinessIntentRouter $intents, WhatsAppMessageService $messenger, ?BusinessToolAssistant $tools = null): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($assistant, $intents, $messenger, $tools): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                return;
+            }
+
             $context = DB::transaction(function (): ?array {
                 $conversation = Conversation::query()->lockForUpdate()->find($this->conversationId);
                 if (! $conversation || $conversation->status !== 'open' || $conversation->automation_state !== 'AUTO_ACTIVE') {

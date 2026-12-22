@@ -168,8 +168,7 @@ class GoogleCalendarService
     {
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $eventId = substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32);
         $existing = $this->getEvent($connection, $token, $calendarId, $eventId);
 
@@ -184,8 +183,7 @@ class GoogleCalendarService
     public function assertAppointmentCalendarAvailable(Appointment $appointment): void
     {
         $connection = $this->connectedConnection();
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $busy = $this->freeBusy(
             [$calendarId],
             $appointment->reserved_starts_at->utc()->toIso8601String(),
@@ -196,14 +194,19 @@ class GoogleCalendarService
         }
 
         foreach (($busy[$calendarId]['busy'] ?? []) as $period) {
-            if (! is_string($period['start'] ?? null) || ! is_string($period['end'] ?? null)) {
-                continue;
+            if (! is_array($period)
+                || ! is_string($period['start'] ?? null)
+                || ! is_string($period['end'] ?? null)) {
+                throw new RuntimeException('Google Calendar FreeBusy returned an invalid busy interval.');
             }
 
             $busyStart = strtotime($period['start']);
             $busyEnd = strtotime($period['end']);
-            if ($busyStart !== false && $busyEnd !== false
-                && $busyStart < $appointment->reserved_ends_at->getTimestamp()
+            if ($busyStart === false || $busyEnd === false || $busyEnd <= $busyStart) {
+                throw new RuntimeException('Google Calendar FreeBusy returned an invalid busy interval.');
+            }
+
+            if ($busyStart < $appointment->reserved_ends_at->getTimestamp()
                 && $busyEnd > $appointment->reserved_starts_at->getTimestamp()) {
                 throw new GoogleCalendarBusyException('The selected staff calendar is busy during this appointment.');
             }
@@ -214,8 +217,7 @@ class GoogleCalendarService
     {
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $eventId = substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32);
 
         $payload = [
@@ -257,9 +259,13 @@ class GoogleCalendarService
 
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $eventId = $appointment->external_event_id;
+        $existing = $this->getEvent($connection, $token, $calendarId, $eventId);
+        if ($existing === null) {
+            throw new RuntimeException('Google Calendar API request failed with HTTP 404.');
+        }
+        $this->assertAppointmentEventOwnership($existing, $appointment, $eventId);
         $payload = [
             'summary' => $appointment->service_name,
             'description' => 'WhatsApp Business appointment '.$appointment->id,
@@ -294,6 +300,9 @@ class GoogleCalendarService
 
                 // The stored external_event_id is already bound to this tenant's appointment.
                 // Confirm both the event identity and exact UTC interval before treating the PATCH as successful.
+                if ($existing !== null) {
+                    $this->assertAppointmentEventOwnership($existing, $appointment, $eventId);
+                }
                 if (($existing['id'] ?? null) === $eventId
                     && $actualStart?->getTimestamp() === $startsAt->utc()->getTimestamp()
                     && $actualEnd?->getTimestamp() === $endsAt->utc()->getTimestamp()) {
@@ -315,8 +324,12 @@ class GoogleCalendarService
 
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
-        $staff = Staff::query()->findOrFail($appointment->staff_id);
-        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        $calendarId = $this->calendarIdForAppointment($appointment, $connection);
+        $existing = $this->getEvent($connection, $token, $calendarId, $appointment->external_event_id);
+        if ($existing === null) {
+            return; // Already deleted by a previous ambiguous attempt.
+        }
+        $this->assertAppointmentEventOwnership($existing, $appointment, $appointment->external_event_id);
 
         try {
             $this->apiRequest($connection, $token, 'delete', '/calendars/'.rawurlencode($calendarId).'/events/'.rawurlencode($appointment->external_event_id));
@@ -324,6 +337,16 @@ class GoogleCalendarService
             if (! str_contains($exception->getMessage(), 'HTTP 404')) {
                 throw $exception;
             }
+        }
+    }
+
+    private function assertAppointmentEventOwnership(array $event, Appointment $appointment, string $eventId): void
+    {
+        $private = $event['extendedProperties']['private'] ?? [];
+        if (($event['id'] ?? null) !== $eventId
+            || ($private['platformAppointmentId'] ?? null) !== $appointment->id
+            || ($private['platformTenantId'] ?? null) !== $appointment->tenant_id) {
+            throw new RuntimeException('Google Calendar event ownership could not be verified (HTTP 403).');
         }
     }
 
@@ -338,6 +361,27 @@ class GoogleCalendarService
 
             throw $exception;
         }
+    }
+
+    private function calendarIdForAppointment(Appointment $appointment, GoogleCalendarConnection $connection): string
+    {
+        $storedCalendarId = $appointment->external_calendar_id;
+        if (is_string($storedCalendarId) && trim($storedCalendarId) !== '') {
+            return $storedCalendarId;
+        }
+
+        // Freeze the selected calendar before the first provider operation. Retries,
+        // reschedules and cancellation must keep targeting the same external event
+        // even if an administrator later changes staff/default calendar mappings.
+        $staff = Staff::query()->findOrFail($appointment->staff_id);
+        $calendarId = $staff->google_calendar_id ?: $connection->default_calendar_id;
+        if (! is_string($calendarId) || trim($calendarId) === '') {
+            throw new RuntimeException('Choose a default or staff Google Calendar before booking appointments.');
+        }
+
+        $appointment->forceFill(['external_calendar_id' => $calendarId])->save();
+
+        return $calendarId;
     }
 
     private function connectedConnection(): GoogleCalendarConnection

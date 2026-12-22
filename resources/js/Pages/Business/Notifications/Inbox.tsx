@@ -6,6 +6,9 @@ type NotificationItem = {
     title: string;
     message: string;
     conversation_id: string | null;
+    order_id: string | null;
+    status: string | null;
+    url: string | null;
     created_at: string | null;
     read_at: string | null;
 };
@@ -74,10 +77,12 @@ export default function NotificationInbox() {
                                                 {!item.read_at && <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">New</span>}
                                             </div>
                                             <p className="mt-1 text-sm text-slate-600">{item.message}</p>
+                                            {item.order_id && item.status && <p className="mt-1 text-xs font-medium text-slate-500">Order status: {item.status}</p>}
                                             <p className="mt-2 text-xs text-slate-400">{item.created_at ? new Date(item.created_at).toLocaleString() : 'Recently'}</p>
                                         </div>
                                         <div className="flex shrink-0 flex-wrap gap-3 text-sm">
                                             {item.conversation_id && <a href={'/conversations/' + item.conversation_id} className="font-semibold text-blue-700 hover:underline">Open conversation</a>}
+                                            {item.order_id && item.url && <a href={item.url} className="font-semibold text-blue-700 hover:underline">View order</a>}
                                             {!item.read_at && <button type="button" onClick={() => router.post('/business/notifications/' + item.id + '/read', {}, { preserveScroll: true })} className="text-slate-600 underline">Mark read</button>}
                                         </div>
                                     </div>

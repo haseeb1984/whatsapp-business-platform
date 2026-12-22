@@ -21,6 +21,7 @@ class Conversation extends Model
         'handover_requested_at',
         'handover_reason',
         'last_message_at',
+        'labels',
     ];
 
     protected function casts(): array
@@ -28,6 +29,7 @@ class Conversation extends Model
         return [
             'last_message_at' => 'immutable_datetime',
             'handover_requested_at' => 'immutable_datetime',
+            'labels' => 'array',
         ];
     }
 

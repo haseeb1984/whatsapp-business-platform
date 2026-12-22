@@ -6,12 +6,15 @@ use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Notifications\Channels\TenantMailChannel;
 use App\Notifications\ConversationAssignedNotification;
 use App\Notifications\ConversationHandoverNotification;
+use App\Notifications\OrderActivityNotification;
 use App\Services\Messaging\ConversationNotificationService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -31,11 +34,13 @@ class NotificationPreferencesTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->component('Business/Notifications/Index')
                 ->where('preferences.email_conversation_assignments', true)
-                ->where('preferences.email_handover_requests', true));
+                ->where('preferences.email_handover_requests', true)
+                ->where('preferences.email_order_activity', true));
 
         $this->put('/business/notifications', [
             'email_conversation_assignments' => false,
             'email_handover_requests' => true,
+            'email_order_activity' => false,
         ])->assertRedirect()->assertSessionHas('success');
 
         $tenantAPreferences = json_decode(
@@ -49,6 +54,7 @@ class NotificationPreferencesTest extends TestCase
         $expectedPreferences = [
             'email_conversation_assignments' => false,
             'email_handover_requests' => true,
+            'email_order_activity' => false,
         ];
         ksort($tenantAPreferences);
         ksort($expectedPreferences);
@@ -64,6 +70,7 @@ class NotificationPreferencesTest extends TestCase
         $this->put('/business/notifications', [
             'email_conversation_assignments' => 'sometimes',
             'email_handover_requests' => true,
+            'email_order_activity' => true,
         ])->assertSessionHasErrors('email_conversation_assignments');
 
         $this->assertNull(DB::table('tenant_user')
@@ -75,23 +82,60 @@ class NotificationPreferencesTest extends TestCase
     public function test_queued_notification_channels_respect_preferences_and_active_membership(): void
     {
         [$user, $tenant] = $this->workspace('notification-channel-preferences');
+        $tenant->settings = ['smtp' => [
+            'host' => 'smtp.notification.example.test',
+            'username' => 'notifications@example.test',
+            'password_encrypted' => Crypt::encryptString('test-smtp-password'),
+            'from_address' => 'notifications@example.test',
+            'from_name' => 'Notification Workspace',
+        ]];
+        $tenant->save();
         $notification = new ConversationAssignedNotification($tenant->id, $tenant->name, 'conversation-id');
 
-        $this->assertSame(['database', 'mail'], $notification->via($user));
+        $this->assertSame(['database', TenantMailChannel::class], $notification->via($user));
 
         DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
             ->update(['notification_preferences' => json_encode([
                 'email_conversation_assignments' => false,
                 'email_handover_requests' => true,
+                'email_order_activity' => true,
             ], JSON_THROW_ON_ERROR)]);
 
         $this->assertSame(['database'], $notification->via($user));
         $handover = new ConversationHandoverNotification($tenant->id, $tenant->name, 'conversation-id');
-        $this->assertSame(['database', 'mail'], $handover->via($user));
+        $this->assertSame(['database', TenantMailChannel::class], $handover->via($user));
 
         DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
             ->update(['status' => 'suspended']);
         $this->assertSame([], $handover->via($user));
+    }
+
+    public function test_order_activity_email_uses_only_the_active_tenant_smtp_and_member_preference(): void
+    {
+        [$user, $tenant] = $this->workspace('order-email-preferences');
+        $tenant->settings = ['smtp' => [
+            'host' => 'smtp.order.example.test',
+            'username' => 'orders@example.test',
+            'password_encrypted' => Crypt::encryptString('tenant-order-password'),
+            'from_address' => 'orders@example.test',
+            'from_name' => 'Order Workspace',
+        ]];
+        $tenant->save();
+
+        $notification = new OrderActivityNotification($tenant->id, 'order-id', 'JWA-ORDER-1', 'placed', 'pending');
+        $this->assertSame(['database', TenantMailChannel::class], $notification->via($user));
+
+        DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
+            ->update(['notification_preferences' => json_encode([
+                'email_order_activity' => false,
+            ], JSON_THROW_ON_ERROR)]);
+        $this->assertSame(['database'], $notification->via($user));
+
+        DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
+            ->update(['notification_preferences' => null]);
+        DB::table('tenant_user')->where('tenant_id', $tenant->id)->where('user_id', $user->id)
+            ->update(['status' => 'suspended']);
+        $this->assertSame([], $notification->via($user));
     }
 
     public function test_assignment_notification_is_sent_only_to_the_active_assignee(): void
@@ -101,6 +145,7 @@ class NotificationPreferencesTest extends TestCase
         $assignee = $this->user('assignee-notification-assignment@example.test');
         $observer = $this->user('observer-notification-assignment@example.test');
         $tenant->users()->attach($assignee->id, ['role' => 'staff', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
         $tenant->users()->attach($observer->id, ['role' => 'manager', 'status' => 'active']);
 
         $conversation = TenantContext::runForTenant($tenant->id, function (): Conversation {
@@ -164,6 +209,7 @@ class NotificationPreferencesTest extends TestCase
         $tenant = Tenant::query()->create(['name' => 'Notification Workspace', 'slug' => $slug]);
         $user = $this->user($slug.'@example.test');
         $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$user, $tenant];
     }

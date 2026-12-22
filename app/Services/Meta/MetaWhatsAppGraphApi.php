@@ -23,7 +23,7 @@ class MetaWhatsAppGraphApi
             ->acceptJson()
             ->timeout(10)
             ->get("https://graph.facebook.com/{$version}/{$connection->phone_number_id}", [
-                'fields' => 'id,display_phone_number,verified_name',
+                'fields' => 'id,display_phone_number,verified_name,status',
             ]);
 
         if (! $response->successful()) {
@@ -64,7 +64,44 @@ class MetaWhatsAppGraphApi
             ]);
         }
 
+        // Subscribe the Junction Systems Meta app to this tenant's WABA so
+        // inbound messages and delivery-status webhooks are actually delivered.
+        $subscriptionResponse = Http::withToken($connection->access_token)
+            ->acceptJson()
+            ->timeout(10)
+            ->post("https://graph.facebook.com/{$version}/{$connection->waba_id}/subscribed_apps");
+
+        if (! $subscriptionResponse->successful() || $subscriptionResponse->json('success') !== true) {
+            throw ValidationException::withMessages([
+                'connection' => 'Meta verified the phone number but could not subscribe the Junction Systems app to this WhatsApp Business Account. Check whatsapp_business_management permissions and try again.',
+            ]);
+        }
+
         return $data;
+    }
+
+    public function registerPhoneNumber(WhatsAppConnection $connection, string $pin): void
+    {
+        $version = $this->configuredVersion();
+        if ($version === null) {
+            throw ValidationException::withMessages([
+                'embedded_signup' => 'Configure a valid META_GRAPH_API_VERSION before registering this phone number.',
+            ]);
+        }
+
+        $response = Http::withToken($connection->access_token)
+            ->acceptJson()
+            ->timeout(15)
+            ->post("https://graph.facebook.com/{$version}/{$connection->phone_number_id}/register", [
+                'messaging_product' => 'whatsapp',
+                'pin' => $pin,
+            ]);
+
+        if (! $response->successful() || $response->json('success') !== true) {
+            throw ValidationException::withMessages([
+                'embedded_signup' => 'Meta could not register this phone number for Cloud API. Check the six-digit PIN and complete the setup in WhatsApp Manager if needed.',
+            ]);
+        }
     }
 
     public function listMessageTemplates(WhatsAppConnection $connection): array

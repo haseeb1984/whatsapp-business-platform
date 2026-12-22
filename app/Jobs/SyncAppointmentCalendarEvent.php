@@ -3,6 +3,8 @@
 namespace App\Jobs;
 
 use App\Models\Appointment;
+use App\Services\Billing\SubscriptionEntitlement;
+use Illuminate\Support\Facades\DB;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Bus\Queueable;
@@ -43,6 +45,22 @@ class SyncAppointmentCalendarEvent implements ShouldQueue, ShouldBeUnique
     public function handle(AppointmentCalendarOrchestrator $calendar): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($calendar): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                // Preserve the pending appointment and its reserved slot, but renew
+                // the reconciliation lease so the scheduler does not enqueue this
+                // same blocked job on every tick. It becomes eligible again later.
+                DB::transaction(function (): void {
+                    $appointment = Appointment::query()->lockForUpdate()->find($this->appointmentId);
+                    if ($appointment
+                        && $appointment->status === 'calendar_pending'
+                        && in_array($appointment->calendar_sync_status, ['pending', 'unknown'], true)) {
+                        $appointment->touch();
+                    }
+                });
+
+                return;
+            }
+
             try {
                 $calendar->confirm($this->appointmentId);
             } catch (ValidationException $exception) {

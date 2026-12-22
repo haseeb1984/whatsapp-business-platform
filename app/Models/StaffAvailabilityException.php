@@ -12,7 +12,7 @@ class StaffAvailabilityException extends Model
     use HasUuids;
     use BelongsToTenant;
 
-    protected $fillable = ['staff_id', 'date', 'is_closed', 'opens_at', 'closes_at', 'reason'];
+    protected $fillable = ['staff_id', 'date', 'interval_index', 'is_closed', 'opens_at', 'closes_at', 'reason'];
 
     protected function casts(): array
     {

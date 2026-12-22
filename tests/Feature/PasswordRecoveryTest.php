@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 class PasswordRecoveryTest extends TestCase
@@ -33,6 +34,46 @@ class PasswordRecoveryTest extends TestCase
         Notification::assertSentTo($user, ResetPassword::class);
     }
 
+    public function test_auth_session_is_invalidated_after_password_hash_changes(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Session Revocation User',
+            'email' => 'session-revocation@example.test',
+            'password' => 'OldPassword123',
+        ]);
+        $oldPasswordHash = $user->getAuthPassword();
+
+        $this->actingAs($user)->withSession(['password_hash_web' => $oldPasswordHash]);
+
+        $user->forceFill([
+            'password' => 'NewPassword123',
+            'remember_token' => \Illuminate\Support\Str::random(60),
+        ])->save();
+
+        $this->get('/workspaces')->assertRedirect('/login');
+        $this->assertGuest();
+    }
+
+    public function test_successful_password_reset_increments_auth_session_version(): void
+    {
+        $user = User::query()->create([
+            'name' => 'Password Reset Owner',
+            'email' => 'password-reset-owner@example.test',
+            'password' => 'OldPassword123',
+        ]);
+        $token = Password::createToken($user);
+
+        $this->post('/reset-password', [
+            'token' => $token,
+            'email' => $user->email,
+            'password' => 'NewPassword123',
+            'password_confirmation' => 'NewPassword123',
+        ])->assertRedirect(route('login'));
+
+        $this->assertSame(2, (int) $user->fresh()->auth_session_version);
+        $this->assertTrue(password_verify('NewPassword123', $user->fresh()->getAuthPassword()));
+    }
+
     public function test_reset_password_rejects_an_invalid_token(): void
     {
         User::query()->create([
@@ -47,6 +88,5 @@ class PasswordRecoveryTest extends TestCase
             'password' => 'NewPassword123',
             'password_confirmation' => 'NewPassword123',
         ])->assertSessionHasErrors('email');
-
     }
 }

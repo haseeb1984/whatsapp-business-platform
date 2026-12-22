@@ -12,13 +12,17 @@ use App\Models\Service;
 use App\Models\Staff;
 use App\Models\Tenant;
 use App\Support\Tenancy\TenantContext;
+use App\Services\Billing\AppointmentQuota;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class AppointmentBookingService
 {
-    public function __construct(private readonly AppointmentAvailabilityService $availability)
+    public function __construct(
+        private readonly AppointmentAvailabilityService $availability,
+        private readonly AppointmentQuota $appointmentQuota,
+    )
     {
     }
 
@@ -54,7 +58,7 @@ class AppointmentBookingService
         $this->availability->assertSlotAvailable($serviceId, $staffId, $requestedStart->setTimezone($timezone), true);
 
         $appointment = DB::transaction(function () use ($tenantId, $timezone, $requestedStart, $customerId, $serviceId, $staffId, $idempotencyKey, $source): Appointment {
-            Tenant::query()->lockForUpdate()->findOrFail($tenantId);
+            $tenant = Tenant::query()->lockForUpdate()->findOrFail($tenantId);
 
             $existing = Appointment::query()->where('idempotency_key', $idempotencyKey)->first();
             if ($existing) {
@@ -77,6 +81,7 @@ class AppointmentBookingService
 
             // Recheck local holds under the tenant lock; do not perform external HTTP inside this transaction.
             $this->availability->assertSlotAvailable($service->id, $staff->id, $start, false);
+            $this->appointmentQuota->assertCapacity($tenant);
 
             $end = $start->addMinutes((int) $service->duration_minutes);
             $reservedStart = $start->subMinutes((int) $service->buffer_before_minutes);

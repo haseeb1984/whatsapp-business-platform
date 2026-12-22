@@ -62,6 +62,18 @@ class TenantRoleAuthorizationTest extends TestCase
             'access_token' => 'not-a-real-token',
         ])->assertForbidden();
 
+        $this->get('/business/data-export')->assertForbidden();
+        $this->get('/business/data-governance')->assertForbidden();
+        $this->post('/business/data-governance/holds', [
+            'record_type' => 'customer',
+            'record_id' => '00000000-0000-4000-8000-000000000001',
+            'reason' => 'Staff must not place legal holds',
+        ])->assertForbidden();
+        $this->post('/business/data-governance/deletion-requests', [
+            'customer_id' => '00000000-0000-4000-8000-000000000001',
+            'reason' => 'Staff must not schedule deletion',
+        ])->assertForbidden();
+
         $this->assertDatabaseMissing('faqs', ['question' => 'Can I book?']);
         $this->assertDatabaseCount('whatsapp_connections', 0);
     }
@@ -219,6 +231,7 @@ class TenantRoleAuthorizationTest extends TestCase
             'slug' => 'test-'.($emailPrefix ?? $role),
         ]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$user, $tenant];
     }

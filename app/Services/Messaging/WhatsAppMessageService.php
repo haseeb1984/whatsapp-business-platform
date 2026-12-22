@@ -7,9 +7,12 @@ use App\Jobs\DeliverWhatsAppMessage;
 use App\Models\Appointment;
 use App\Models\AppointmentReminder;
 use App\Models\Conversation;
+use App\Models\Customer;
 use App\Models\Message;
 use App\Models\WhatsAppTemplate;
 use App\Models\WhatsAppConnection;
+use App\Models\Tenant;
+use App\Services\Billing\WhatsAppMessageQuota;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -78,12 +81,19 @@ class WhatsAppMessageService
                 ]);
             }
 
+            if (Customer::query()->whereKey($lockedConversation->customer_id)->whereNotNull('whatsapp_opted_out_at')->exists()) {
+                throw ValidationException::withMessages(['message' => 'This customer has opted out of WhatsApp messages.']);
+            }
+
             $lastInbound = Message::query()
                 ->where('conversation_id', $lockedConversation->id)
                 ->where('direction', 'inbound')
-                ->orderByDesc('sent_at')
-                ->orderByDesc('created_at')
+                ->orderByRaw('COALESCE(sent_at, created_at) DESC')
                 ->first();
+
+            // Older inbound records may predate provider sent_at persistence.
+            // created_at is the fallback timestamp for enforcing the 24-hour window.
+            $lastInboundAt = $lastInbound?->sent_at ?? $lastInbound?->created_at;
 
             if ($replyToMessageId !== null) {
                 $latestInbound = Message::query()
@@ -102,15 +112,24 @@ class WhatsAppMessageService
                 }
             }
 
-            if (! $lastInbound?->sent_at || $lastInbound->sent_at->lt(now()->subHours(24))) {
+            if (! $lastInboundAt || $lastInboundAt->lt(now()->subHours(24))) {
                 throw ValidationException::withMessages([
                     'message' => 'The 24-hour customer service window is closed. An approved WhatsApp template is required.',
                 ]);
             }
 
-            $connection = WhatsAppConnection::query()
-                ->where('status', 'active')
-                ->first();
+            $tenant = Tenant::query()->whereKey(app(TenantContext::class)->id())->lockForUpdate()->firstOrFail();
+            app(WhatsAppMessageQuota::class)->assertCapacity($tenant);
+
+            $originPhoneNumberId = data_get($lastInbound?->metadata, '_origin_phone_number_id');
+            $connectionQuery = WhatsAppConnection::query()->where('status', 'active');
+            if (is_string($originPhoneNumberId) && $originPhoneNumberId !== '') {
+                // Replies must leave through the same business number that
+                // received the customer message. Never silently fall back to a
+                // different number when that originating connection is offline.
+                $connectionQuery->where('phone_number_id', $originPhoneNumberId);
+            }
+            $connection = $connectionQuery->first();
 
             if (! $connection) {
                 throw ValidationException::withMessages([
@@ -140,7 +159,7 @@ class WhatsAppMessageService
         });
     }
 
-    public function sendTemplate(Conversation $conversation, WhatsAppTemplate $template, array $parameters, ?string $reminderId = null): Message
+    public function sendTemplate(Conversation $conversation, WhatsAppTemplate $template, array $parameters, ?string $reminderId = null, MessageActor $actor = MessageActor::Automation, ?int $staffUserId = null): Message
     {
         if ($template->status !== 'APPROVED') {
             throw ValidationException::withMessages(['template' => 'Only Meta-approved WhatsApp templates can be sent.']);
@@ -185,7 +204,7 @@ class WhatsAppMessageService
             $normalizedParameters[] = trim((string) $parameter);
         }
 
-        return DB::transaction(function () use ($conversation, $template, $normalizedParameters, $reminderId): Message {
+        return DB::transaction(function () use ($conversation, $template, $normalizedParameters, $reminderId, $actor, $staffUserId): Message {
             if ($reminderId !== null) {
                 $existing = Message::query()->where('reminder_id', $reminderId)->first();
                 if ($existing) {
@@ -208,9 +227,22 @@ class WhatsAppMessageService
             }
 
             $lockedConversation = Conversation::query()->lockForUpdate()->findOrFail($conversation->id);
-            if ($lockedConversation->status !== 'open' || $lockedConversation->automation_state !== 'AUTO_ACTIVE') {
-                throw ValidationException::withMessages(['conversation' => 'The conversation is closed or under human control.']);
+            $allowedStates = $actor === MessageActor::Automation
+                ? ['AUTO_ACTIVE']
+                : ['HUMAN_ACTIVE', 'WAITING_FOR_STAFF'];
+            if ($lockedConversation->status !== 'open' || ! in_array($lockedConversation->automation_state, $allowedStates, true)) {
+                throw ValidationException::withMessages(['conversation' => 'The conversation is closed or not available to this sender.']);
             }
+            if ($actor === MessageActor::Staff && $staffUserId !== null && $lockedConversation->assigned_user_id !== $staffUserId) {
+                throw ValidationException::withMessages(['conversation' => 'Only the assigned team member may send this template.']);
+            }
+
+            if (Customer::query()->whereKey($lockedConversation->customer_id)->whereNotNull('whatsapp_opted_out_at')->exists()) {
+                throw ValidationException::withMessages(['message' => 'This customer has opted out of WhatsApp messages.']);
+            }
+
+            $tenant = Tenant::query()->whereKey(app(TenantContext::class)->id())->lockForUpdate()->firstOrFail();
+            app(WhatsAppMessageQuota::class)->assertCapacity($tenant);
 
             $connection = $template->connection()->where('status', 'active')->first();
             if (! $connection) {
@@ -230,6 +262,8 @@ class WhatsAppMessageService
                     'template_parameters' => $normalizedParameters,
                     'template_name' => $template->name,
                     'template_language' => $template->language,
+                    'actor' => $actor->value,
+                    'staff_user_id' => $staffUserId,
                 ],
             ]);
 

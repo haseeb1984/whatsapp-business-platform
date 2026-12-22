@@ -6,6 +6,8 @@ use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Staff;
 use App\Models\Tenant;
+use App\Models\TenantInvitation;
+use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -48,6 +50,7 @@ class TenantMembershipLifecycleTest extends TestCase
             ->post('/business/members/'.$member->id.'/suspend')->assertRedirect();
 
         $this->assertDatabaseHas('tenant_user', ['tenant_id' => $tenant->id, 'user_id' => $member->id, 'status' => 'suspended']);
+        $this->assertSame(2, (int) $member->fresh()->auth_session_version);
         $this->assertDatabaseHas('staff_members', ['id' => $profile->id, 'active' => false, 'user_id' => $member->id]);
         $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'assigned_user_id' => null, 'automation_state' => 'WAITING_FOR_STAFF']);
 
@@ -55,6 +58,13 @@ class TenantMembershipLifecycleTest extends TestCase
 
         $this->assertDatabaseHas('tenant_user', ['tenant_id' => $tenant->id, 'user_id' => $member->id, 'status' => 'active']);
         $this->assertDatabaseHas('staff_members', ['id' => $profile->id, 'active' => true, 'user_id' => $member->id]);
+
+        // Reactivation must not revive a session that suspension already revoked.
+        $this->actingAs($member)->withSession([
+            'current_tenant_id' => $tenant->id,
+            'auth_session_version' => 1,
+        ])->get('/dashboard')->assertRedirect(route('login'));
+        $this->assertGuest();
     }
 
     public function test_removal_detaches_membership_and_unlinks_deactivated_staff_profile(): void
@@ -70,6 +80,7 @@ class TenantMembershipLifecycleTest extends TestCase
             ->delete('/business/members/'.$member->id)->assertRedirect();
 
         $this->assertDatabaseMissing('tenant_user', ['tenant_id' => $tenant->id, 'user_id' => $member->id]);
+        $this->assertSame(2, (int) $member->fresh()->auth_session_version);
         $this->assertDatabaseHas('staff_members', ['id' => $profile->id, 'user_id' => null, 'active' => false]);
         $this->assertDatabaseHas('conversations', ['id' => $conversation->id, 'assigned_user_id' => null, 'automation_state' => 'WAITING_FOR_STAFF']);
         $this->assertDatabaseHas('users', ['id' => $member->id, 'email' => $member->email]);
@@ -122,6 +133,39 @@ class TenantMembershipLifecycleTest extends TestCase
         $this->assertDatabaseHas('tenant_user', ['tenant_id' => $tenantB->id, 'user_id' => $foreign->id, 'role' => 'staff', 'status' => 'active']);
     }
 
+    public function test_reactivation_cannot_overrun_team_seats_reserved_by_pending_invitations(): void
+    {
+        [$admin, $tenant] = $this->workspace('membership-seat-owner@example.test');
+        $member = $this->member($tenant, 'membership-seat-member@example.test', 'staff');
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $subscription->forceFill(['plan_snapshot' => array_merge($subscription->plan_snapshot ?? [], [
+            'limits' => ['team_members' => 2],
+        ])])->save();
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/business/members/'.$member->id.'/suspend')->assertRedirect();
+
+        $invitation = TenantInvitation::query()->create([
+            'tenant_id' => $tenant->id,
+            'invited_by' => $admin->id,
+            'email' => 'pending-seat-reservation@example.test',
+            'role' => 'staff',
+            'token_hash' => hash('sha256', 'pending-seat-reservation'),
+            'expires_at' => now()->addDay(),
+        ]);
+
+        $this->post('/business/members/'.$member->id.'/reactivate')->assertSessionHasErrors('email');
+
+        $invitation->forceFill(['revoked_at' => now()])->save();
+        $this->post('/business/members/'.$member->id.'/reactivate')->assertRedirect();
+
+        $this->assertDatabaseHas('tenant_user', [
+            'tenant_id' => $tenant->id,
+            'user_id' => $member->id,
+            'status' => 'active',
+        ]);
+    }
+
     private function conversation(Tenant $tenant, int $assignedUserId): Conversation
     {
         return TenantContext::runForTenant($tenant->id, function () use ($assignedUserId): Conversation {
@@ -141,6 +185,7 @@ class TenantMembershipLifecycleTest extends TestCase
         $admin->forceFill(['email_verified_at' => now()])->save();
         $tenant = Tenant::query()->create(['name' => 'Membership Workspace', 'slug' => str_replace(['@', '.'], '-', $email)]);
         $tenant->users()->attach($admin->id, ['role' => 'business_admin', 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$admin, $tenant];
     }

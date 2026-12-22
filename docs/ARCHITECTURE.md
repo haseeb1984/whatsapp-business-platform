@@ -127,3 +127,17 @@ Cron-based processing trades infrastructure simplicity for latency and throughpu
 ## 8. Future portability
 
 Keep queue execution behind Laravel's queue contracts and integration adapters behind application interfaces. A future VPS can run a persistent worker and Redis if justified, without changing tenant/domain logic. This is a future option, not part of the current approved stack.
+
+
+## 9. First-party Junction Systems workspace
+
+Junction Systems uses the same product as a first-party business tenant. It is not a separate application, demo-only mode or cross-tenant admin bypass.
+
+- Add an explicit `tenants.is_internal` marker (default false). Only controlled Platform Owner provisioning may set it; public signup and tenant self-service must never accept this field.
+- Provision one dedicated Junction Systems workspace and explicit business-admin memberships for approved internal users. Do not silently infer internal membership from platform-admin role.
+- Route its business operations through the ordinary tenant context, policies, `BelongsToTenant` models, queues and provider adapters. All existing tenant-isolation protections continue to apply.
+- Keep platform operations screens separate from the internal business dashboard. A workspace switch must validate an active membership and re-establish tenant context server-side.
+- Exempt the internal workspace from customer subscriptions, assisted onboarding fees, ordinary suspension and customer billing. Keep its provider usage visible as internal operating cost, not customer revenue.
+- Protect the workspace against accidental deletion or suspension; exceptional lifecycle operations require explicit audited authorization.
+- The internal workspace owns its Groq, SMTP, Google Calendar and WABA connections under the same BYOP rules as external businesses.
+- Never use internal access as a reason to inspect external customer conversations or secrets. Support access to any tenant remains separately permissioned and audited.

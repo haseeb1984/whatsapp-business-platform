@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Jobs\SyncAppointmentCalendarEvent;
+use App\Jobs\ReconcileAppointmentCalendarDeletion;
+use App\Models\AppointmentEvent;
 use App\Models\Appointment;
 use App\Models\BusinessHour;
 use App\Models\Customer;
@@ -116,6 +118,52 @@ class CalendarPendingRecoveryCommandTest extends TestCase
             ->assertExitCode(0);
 
         Queue::assertNothingPushed();
+    }
+
+    public function test_command_recovers_only_stale_ambiguous_calendar_cancellations(): void
+    {
+        Queue::fake();
+        [$tenant, $cancelPending] = $this->appointment('calendar-delete-recovery');
+        [, $ordinaryPending] = $this->appointment('calendar-delete-not-cancel', $tenant);
+
+        TenantContext::runForTenant($tenant->id, function () use ($cancelPending, $ordinaryPending): void {
+            $cancelPending->forceFill([
+                'status' => 'confirmed',
+                'calendar_sync_status' => 'unknown',
+                'external_event_id' => 'google-event-cancel-pending',
+                'updated_at' => now()->subMinutes(11),
+            ])->save();
+            AppointmentEvent::query()->create([
+                'appointment_id' => $cancelPending->id,
+                'event_type' => 'calendar_deletion_unknown',
+                'actor_type' => 'system',
+                'metadata' => ['reason_code' => 'calendar_delete_ambiguous'],
+            ]);
+            DB::table('appointments')->where('id', $cancelPending->id)->update(['updated_at' => now()->subMinutes(11)]);
+
+            $ordinaryPending->forceFill([
+                'status' => 'confirmed',
+                'calendar_sync_status' => 'unknown',
+                'external_event_id' => 'google-event-not-cancelled',
+                'updated_at' => now()->subMinutes(20),
+            ])->save();
+            DB::table('appointments')->where('id', $ordinaryPending->id)->update(['updated_at' => now()->subMinutes(20)]);
+        });
+
+        $this->artisan('appointments:reconcile-calendar-deletions --tenant='.$tenant->id)
+            ->expectsOutput('Dispatched 1 stale Calendar cancellation job(s).')
+            ->assertExitCode(0);
+
+        Queue::assertPushed(ReconcileAppointmentCalendarDeletion::class, 1);
+        Queue::assertPushed(ReconcileAppointmentCalendarDeletion::class, fn (ReconcileAppointmentCalendarDeletion $job): bool =>
+            $job->tenantId === $tenant->id && $job->appointmentId === $cancelPending->id);
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $cancelPending->id,
+            'status' => 'confirmed',
+            'calendar_sync_status' => 'unknown',
+            'updated_at' => now()->toDateTimeString(),
+        ]);
     }
 
     private function appointment(string $slug, ?Tenant $existingTenant = null): array

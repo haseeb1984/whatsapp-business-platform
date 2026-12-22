@@ -2,6 +2,8 @@
 
 namespace App\Notifications;
 
+use App\Models\Tenant;
+use App\Notifications\Channels\TenantMailChannel;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
@@ -55,7 +57,18 @@ abstract class TenantConversationNotification extends Notification implements Sh
 
         $channels = ['database'];
         if (filter_var($preferences[$this->preferenceKey()] ?? true, FILTER_VALIDATE_BOOLEAN)) {
-            $channels[] = 'mail';
+            $tenant = Tenant::query()->find($this->tenantId);
+            $settings = is_array($tenant?->settings) ? $tenant->settings : [];
+            $smtp = is_array($settings['smtp'] ?? null) ? $settings['smtp'] : [];
+            $smtpReady = is_string($smtp['host'] ?? null) && $smtp['host'] !== ''
+                && is_string($smtp['username'] ?? null) && $smtp['username'] !== ''
+                && is_string($smtp['from_address'] ?? null) && $smtp['from_address'] !== ''
+                && is_string($smtp['from_name'] ?? null) && $smtp['from_name'] !== ''
+                && is_string($smtp['password_encrypted'] ?? null) && $smtp['password_encrypted'] !== '';
+
+            if ($smtpReady) {
+                $channels[] = TenantMailChannel::class;
+            }
         }
 
         return $channels;

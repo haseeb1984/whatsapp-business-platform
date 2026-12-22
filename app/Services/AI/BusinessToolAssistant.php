@@ -9,6 +9,16 @@ class BusinessToolAssistant
 {
     private const TOOLS = [
         [
+            'name' => 'list_products',
+            'description' => 'List active products or menu items from the current retail or restaurant workspace catalogue, including only configured price and tracked stock.',
+            'arguments' => [],
+        ],
+        [
+            'name' => 'search_products',
+            'description' => 'Search the current retail or restaurant workspace product catalogue by product name, SKU or category. Return only active catalogue records and tracked stock values.',
+            'arguments' => ['query' => ['type' => 'string', 'min_length' => 2, 'max_length' => 100]],
+        ],
+        [
             'name' => 'list_services',
             'description' => 'List the active services and their configured prices and durations.',
             'arguments' => [],
@@ -32,6 +42,14 @@ class BusinessToolAssistant
             'name' => 'get_booking_policy',
             'description' => 'Read the configured minimum booking notice, booking horizon and appointment slot interval.',
             'arguments' => [],
+        ],
+        [
+            'name' => 'list_available_tables',
+            'description' => 'Read-only restaurant table availability lookup for an exact local date/time and party size. Never create or confirm a reservation with this tool.',
+            'arguments' => [
+                'local_datetime' => ['type' => 'string', 'format' => 'YYYY-MM-DD HH:MM'],
+                'party_size' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 50],
+            ],
         ],
         [
             'name' => 'list_available_slots',

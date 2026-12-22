@@ -520,6 +520,7 @@ class GoogleCalendarConnectionTest extends TestCase
             'slug' => str_replace(['@', '.'], '-', $email),
         ]);
         $tenant->users()->attach($user->id, ['role' => $role, 'status' => 'active']);
+        $this->activatePaidWorkspace($tenant);
 
         return [$user, $tenant];
     }

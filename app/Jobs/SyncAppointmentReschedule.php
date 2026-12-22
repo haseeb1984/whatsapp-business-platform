@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\AppointmentReschedule;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Booking\AppointmentRescheduleService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
@@ -13,6 +14,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class SyncAppointmentReschedule implements ShouldQueue, ShouldBeUnique
@@ -42,16 +44,29 @@ class SyncAppointmentReschedule implements ShouldQueue, ShouldBeUnique
     public function handle(AppointmentRescheduleService $reschedules): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($reschedules): void {
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+                return;
+            }
+
             $request = AppointmentReschedule::query()->find($this->rescheduleId);
             if (! $request || ! in_array($request->status, ['pending', 'unknown'], true)) {
                 return;
             }
 
-            $reschedules->reschedule(
-                $request->appointment_id,
-                CarbonImmutable::instance($request->new_starts_at),
-                $request->idempotency_key,
-            );
+            try {
+                $reschedules->reschedule(
+                    $request->appointment_id,
+                    CarbonImmutable::instance($request->new_starts_at),
+                    $request->idempotency_key,
+                );
+            } catch (ValidationException $exception) {
+                $request->refresh();
+                if ($request->status === 'cancelled' && $request->last_error === 'customer_deleted') {
+                    return;
+                }
+
+                throw $exception;
+            }
         });
     }
 

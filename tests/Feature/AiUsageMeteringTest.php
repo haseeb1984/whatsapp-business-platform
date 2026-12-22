@@ -4,10 +4,13 @@ namespace Tests\Feature;
 
 use App\Exceptions\AiProviderException;
 use App\Models\Tenant;
+use App\Models\SubscriptionPlan;
+use App\Models\TenantSubscription;
 use App\Services\AI\GroqProvider;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -249,8 +252,88 @@ class AiUsageMeteringTest extends TestCase
         $this->assertGreaterThan(40, (int) $usage->tokens);
     }
 
+    public function test_provider_completion_after_midnight_finalizes_the_original_daily_reservation(): void
+    {
+        $this->travelTo(now()->setDate(2026, 12, 31)->setTime(23, 59, 30));
+        $tenant = $this->tenant('ai-meter-midnight-boundary');
+        $reservationDate = now()->toDateString();
+
+        Http::fake(function () {
+            $this->travel(2)->minutes();
+
+            return Http::response([
+                'choices' => [['message' => ['content' => 'Completed after midnight']]],
+                'usage' => ['prompt_tokens' => 30, 'completion_tokens' => 10],
+            ]);
+        });
+
+        TenantContext::runForTenant($tenant->id, fn () => app(GroqProvider::class)->generate(
+            [['role' => 'user', 'content' => 'crossing midnight']],
+            ['max_tokens' => 40],
+        ));
+
+        $this->assertSame('2027-01-01', now()->toDateString());
+        $this->assertDatabaseHas('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => $reservationDate,
+            'requests' => 1,
+            'tokens' => 40,
+            'reserved_tokens' => 0,
+        ]);
+        $this->assertDatabaseMissing('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => now()->toDateString(),
+        ]);
+    }
+
+    public function test_cancelled_subscription_without_paid_through_date_does_not_supply_ai_plan_limits(): void
+    {
+        $tenant = $this->tenant('ai-meter-cancelled-plan');
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Cancelled AI Plan',
+            'slug' => 'cancelled-ai-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'features' => [],
+            'limits' => ['ai_requests_per_day' => 1],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'cancelled',
+            'currency' => 'PKR',
+            'unit_price' => 1000,
+            'starts_at' => now()->subMonth(),
+            'ends_at' => null,
+            'plan_snapshot' => ['name' => 'Cancelled AI Plan', 'limits' => ['ai_requests_per_day' => 1]],
+        ]);
+
+        $reserved = TenantContext::runForTenant($tenant->id, function (): array {
+            $quota = app(\App\Services\AI\AiUsageQuota::class);
+
+            return [$quota->reserveRequest(10), $quota->reserveRequest(10)];
+        });
+
+        $this->assertSame([true, true], $reserved);
+        $this->assertDatabaseHas('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => now()->toDateString(),
+            'requests' => 2,
+        ]);
+    }
+
     private function tenant(string $slug): Tenant
     {
-        return Tenant::query()->create(['name' => 'AI Usage Workspace', 'slug' => $slug]);
+        return Tenant::query()->create([
+            'name' => 'AI Usage Workspace',
+            'slug' => $slug,
+            'settings' => ['groq_api_key_encrypted' => Crypt::encryptString('test-groq-secret')],
+        ]);
     }
 }

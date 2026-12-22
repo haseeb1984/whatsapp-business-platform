@@ -9,20 +9,33 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Carbon\CarbonImmutable;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Facades\Crypt;
 
 class GroqProvider implements AiProviderInterface
 {
     public function generate(array $messages, array $options = []): string
     {
-        $apiKey = config('services.groq.api_key');
-        $model = config('services.groq.model');
+        $apiKey = null;
+        if (app()->bound(TenantContext::class)) {
+            $tenantSettings = app(TenantContext::class)->tenant()->settings ?? [];
+            $encryptedKey = is_array($tenantSettings) ? ($tenantSettings['groq_api_key_encrypted'] ?? null) : null;
+            if (is_string($encryptedKey) && $encryptedKey !== '') {
+                try { $apiKey = Crypt::decryptString($encryptedKey); } catch (\Throwable) { $apiKey = null; }
+            }
+        }
         $baseUrl = rtrim((string) config('services.groq.base_url'), '/');
 
-        if (! is_string($apiKey) || $apiKey === '' || ! is_string($model) || $model === '' || $baseUrl === '') {
+        if (! is_string($apiKey) || $apiKey === '' || $baseUrl === '') {
             throw new AiProviderException('Groq is not configured.', false);
         }
 
-        if (Cache::get('groq:rate_limit_cooldown', false) === true) {
+        $model = app(GroqModelResolver::class)->resolve($apiKey);
+
+        $tenantId = app(TenantContext::class)->id();
+        $cooldownKey = 'groq:rate_limit_cooldown:tenant:'.$tenantId.':'.hash('sha256', $apiKey);
+
+        if (Cache::get($cooldownKey, false) === true) {
             app(AiUsageRecorder::class)->record('groq', $model, 'rate_limited_cooldown');
             Log::warning('Groq request skipped during rate-limit cooldown.', [
                 'provider' => 'groq', 'model' => $model,
@@ -33,7 +46,8 @@ class GroqProvider implements AiProviderInterface
 
         $maxTokens = max(1, min(8192, (int) ($options['max_tokens'] ?? 256)));
         $reservedTokens = $this->estimateTokenBudget($messages, $maxTokens);
-        if (! app(AiUsageQuota::class)->reserveRequest($reservedTokens)) {
+        $usageDate = now()->toDateString();
+        if (! app(AiUsageQuota::class)->reserveRequest($reservedTokens, $usageDate)) {
             app(AiUsageRecorder::class)->record('groq', $model, 'quota_exceeded');
             Log::warning('Groq request blocked by tenant daily quota.', [
                 'provider' => 'groq', 'model' => $model, 'failure' => 'tenant_daily_quota',
@@ -67,7 +81,7 @@ class GroqProvider implements AiProviderInterface
                 if ($status === 429) {
                     $cooldownSeconds = $this->rateLimitCooldownSeconds($response);
                     if ($cooldownSeconds > 0) {
-                        Cache::put('groq:rate_limit_cooldown', true, now()->addSeconds($cooldownSeconds));
+                        Cache::put($cooldownKey, true, now()->addSeconds($cooldownSeconds));
                     }
                 }
                 app(AiUsageRecorder::class)->record(
@@ -107,6 +121,7 @@ class GroqProvider implements AiProviderInterface
             app(AiUsageQuota::class)->finalizeTokenReservation(
                 $reservedTokens,
                 $usageReported ? max(0, ($promptTokens ?? 0) + ($completionTokens ?? 0)) : null,
+                $usageDate,
             );
             $reservationFinalized = true;
 
@@ -120,7 +135,7 @@ class GroqProvider implements AiProviderInterface
             return trim($content);
         } finally {
             if (! $reservationFinalized) {
-                app(AiUsageQuota::class)->finalizeTokenReservation($reservedTokens);
+                app(AiUsageQuota::class)->finalizeTokenReservation($reservedTokens, 0, $usageDate);
             }
         }
     }

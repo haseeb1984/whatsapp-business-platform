@@ -11,12 +11,13 @@ class StaffWorkingHour extends Model
     use HasUuids;
     use BelongsToTenant;
 
-    protected $fillable = ['staff_id', 'weekday', 'is_closed', 'opens_at', 'closes_at'];
+    protected $fillable = ['staff_id', 'weekday', 'interval_index', 'is_closed', 'opens_at', 'closes_at'];
 
     protected function casts(): array
     {
         return [
             'weekday' => 'integer',
+            'interval_index' => 'integer',
             'is_closed' => 'boolean',
         ];
     }

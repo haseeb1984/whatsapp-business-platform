@@ -237,6 +237,52 @@ class AppointmentReminderJobTest extends TestCase
         ]);
     }
 
+    public function test_scheduler_recovers_queue_exhausted_reminders_only_when_no_outbox_message_exists(): void
+    {
+        [$tenant, $appointment, $retryable, $conversation] = $this->confirmedReminder('reminder-safe-recovery', 'AUTO_ACTIVE', 1);
+        $outboxOwned = TenantContext::runForTenant($tenant->id, fn () =>
+            AppointmentReminder::query()->where('appointment_id', $appointment->id)
+                ->where('reminder_type', '24_hours')->firstOrFail());
+
+        TenantContext::runForTenant($tenant->id, function () use ($retryable, $outboxOwned, $conversation): void {
+            $retryable->forceFill([
+                'status' => 'failed',
+                'last_error' => 'queue_attempts_exhausted',
+                'attempts' => 3,
+                'scheduled_at' => now()->subMinute(),
+            ])->save();
+            $outboxOwned->forceFill([
+                'status' => 'failed',
+                'last_error' => 'queue_attempts_exhausted',
+                'attempts' => 3,
+                'scheduled_at' => now()->subMinute(),
+            ])->save();
+
+            Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'reminder_id' => $outboxOwned->id,
+                'direction' => 'outbound',
+                'message_type' => 'template',
+                'body' => 'Appointment reminder',
+                'delivery_status' => 'unknown',
+                'metadata' => ['actor' => 'automation'],
+            ]);
+        });
+
+        Queue::fake();
+
+        $this->artisan('appointments:dispatch-reminders', ['--tenant' => $tenant->id])
+            ->expectsOutput('Dispatched 1 appointment reminder job(s).')
+            ->assertExitCode(0);
+
+        Queue::assertPushed(ProcessAppointmentReminder::class, 1);
+        Queue::assertPushed(ProcessAppointmentReminder::class, fn (ProcessAppointmentReminder $job): bool =>
+            $job->tenantId === $tenant->id && $job->reminderId === $retryable->id);
+
+        $this->assertDatabaseHas('appointment_reminders', ['id' => $retryable->id, 'status' => 'queued']);
+        $this->assertDatabaseHas('appointment_reminders', ['id' => $outboxOwned->id, 'status' => 'failed']);
+    }
+
     public function test_scheduler_dispatches_due_reminders_in_a_tenant_scoped_batch(): void
     {
         [$tenant, $appointment, $reminder] = $this->confirmedReminder('reminder-scheduler', 'AUTO_ACTIVE', 1);
@@ -255,6 +301,88 @@ class AppointmentReminderJobTest extends TestCase
         $this->assertDatabaseHas('appointment_reminders', ['id' => $reminder->id, 'status' => 'queued']);
     }
 
+    public function test_scheduler_defers_due_reminders_while_paid_access_is_inactive(): void
+    {
+        [$tenant, $appointment, $reminder] = $this->confirmedReminder('reminder-scheduler-inactive', 'AUTO_ACTIVE', 1);
+        \App\Models\TenantSubscription::query()
+            ->where('tenant_id', $tenant->id)
+            ->update(['ends_at' => now()->subMinute()]);
+
+        Queue::fake();
+
+        $this->artisan('appointments:dispatch-reminders', ['--tenant' => $tenant->id])
+            ->expectsOutput('Dispatched 0 appointment reminder job(s).')
+            ->assertExitCode(0);
+
+        Queue::assertNotPushed(ProcessAppointmentReminder::class);
+        $this->assertDatabaseHas('appointment_reminders', [
+            'id' => $reminder->id,
+            'status' => 'queued',
+        ]);
+    }
+
+    public function test_outbox_worker_does_not_send_a_queued_reminder_after_customer_anonymization(): void
+    {
+        [$tenant, $appointment, $reminder, $conversation] = $this->confirmedReminder('reminder-customer-deleted-before-delivery', 'AUTO_ACTIVE', 1);
+
+        $message = TenantContext::runForTenant($tenant->id, function () use ($appointment, $reminder, $conversation): Message {
+            $reminder->forceFill(['status' => 'processing'])->save();
+            $appointment->customer()->update(['whatsapp_wa_id' => 'deleted-'.str()->uuid()]);
+
+            return Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'reminder_id' => $reminder->id,
+                'direction' => 'outbound',
+                'message_type' => 'template',
+                'body' => 'Appointment reminder',
+                'delivery_status' => 'pending',
+                'metadata' => ['actor' => 'automation'],
+            ]);
+        });
+
+        Http::fake();
+
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        $this->assertDatabaseHas('messages', [
+            'id' => $message->id,
+            'delivery_status' => 'failed',
+        ]);
+        $this->assertDatabaseHas('appointment_reminders', [
+            'id' => $reminder->id,
+            'status' => 'cancelled',
+        ]);
+        Http::assertNothingSent();
+    }
+
+    public function test_outbox_worker_does_not_send_a_queued_text_reply_after_customer_anonymization(): void
+    {
+        [$tenant, $appointment, $reminder, $conversation] = $this->confirmedReminder('text-customer-deleted-before-delivery', 'AUTO_ACTIVE', 1);
+
+        $message = TenantContext::runForTenant($tenant->id, function () use ($appointment, $conversation): Message {
+            $appointment->customer()->update(['whatsapp_wa_id' => 'deleted-'.str()->uuid()]);
+
+            return Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Private reply',
+                'delivery_status' => 'pending',
+                'metadata' => ['actor' => 'automation'],
+            ]);
+        });
+
+        Http::fake();
+
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        $this->assertDatabaseHas('messages', [
+            'id' => $message->id,
+            'delivery_status' => 'failed',
+        ]);
+        Http::assertNothingSent();
+    }
+
     private function confirmedReminder(string $slug, string $automationState, int $inboundAgeHours): array
     {
         $tenant = Tenant::query()->create([
@@ -262,6 +390,7 @@ class AppointmentReminderJobTest extends TestCase
             'slug' => $slug,
             'timezone' => 'Asia/Karachi',
         ]);
+        $this->activatePaidWorkspace($tenant);
 
         [$service, $staff, $customer, $conversation] = TenantContext::runForTenant($tenant->id, function () use ($automationState, $inboundAgeHours): array {
             WhatsAppConnection::query()->create([

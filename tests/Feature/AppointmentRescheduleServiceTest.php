@@ -9,6 +9,7 @@ use App\Models\AppointmentReminder;
 use App\Models\AppointmentReschedule;
 use App\Models\BusinessHour;
 use App\Models\Customer;
+use App\Models\CustomerDeletionRequest;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\StaffService;
@@ -21,6 +22,7 @@ use App\Services\Google\GoogleCalendarService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Queue;
 use Mockery;
 use RuntimeException;
@@ -192,6 +194,108 @@ class AppointmentRescheduleServiceTest extends TestCase
         $this->assertDatabaseHas('appointment_reschedules', ['id' => $request->id, 'status' => 'synced']);
     }
 
+    public function test_scheduler_dispatches_stale_unknown_reschedule_for_reconciliation(): void
+    {
+        [$tenant, $appointment] = $this->confirmedAppointment('reschedule-scheduler-recovery');
+        Queue::fake();
+
+        $calendar = Mockery::mock(GoogleCalendarService::class);
+        $calendar->shouldReceive('updateAppointmentEvent')
+            ->once()
+            ->andThrow(new RuntimeException('Google Calendar API request failed with HTTP 500.'));
+        $this->app->instance(GoogleCalendarService::class, $calendar);
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(AppointmentRescheduleService::class)->reschedule(
+                $appointment->id,
+                CarbonImmutable::parse('2026-11-25 11:00:00', 'Asia/Karachi'),
+                'reschedule-scheduler-recovery-key',
+            ));
+        } catch (RuntimeException) {
+            // Keep the ambiguous provider outcome for the scheduler recovery test.
+        }
+
+        $request = TenantContext::runForTenant($tenant->id, function (): AppointmentReschedule {
+            $request = AppointmentReschedule::query()
+                ->where('idempotency_key', 'reschedule-scheduler-recovery-key')
+                ->firstOrFail();
+            $request->forceFill(['updated_at' => now()->subMinutes(11)])->save();
+
+            return $request;
+        });
+
+        $this->artisan('appointments:reconcile-stale-reschedules', ['--tenant' => $tenant->id])
+            ->assertExitCode(0);
+
+        Queue::assertPushed(SyncAppointmentReschedule::class, fn (SyncAppointmentReschedule $job): bool =>
+            $job->tenantId === $tenant->id && $job->rescheduleId === $request->id
+        );
+        $this->assertDatabaseHas('appointment_reschedules', [
+            'id' => $request->id,
+            'status' => 'unknown',
+        ]);
+    }
+
+    public function test_late_reschedule_reconciliation_does_not_recreate_reminders_after_customer_deletion(): void
+    {
+        [$tenant, $appointment] = $this->confirmedAppointment('reschedule-after-customer-deletion');
+        Queue::fake();
+
+        $firstCalendar = Mockery::mock(GoogleCalendarService::class);
+        $firstCalendar->shouldReceive('updateAppointmentEvent')
+            ->once()
+            ->andThrow(new RuntimeException('Google Calendar API request failed with HTTP 500.'));
+        $this->app->instance(GoogleCalendarService::class, $firstCalendar);
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(AppointmentRescheduleService::class)->reschedule(
+                $appointment->id,
+                CarbonImmutable::parse('2026-11-25 11:00:00', 'Asia/Karachi'),
+                'reschedule-after-customer-deletion-key',
+            ));
+        } catch (RuntimeException) {
+            // The provider outcome remains ambiguous and must be reconciled.
+        }
+
+        $request = TenantContext::runForTenant($tenant->id, fn () => AppointmentReschedule::query()
+            ->where('idempotency_key', 'reschedule-after-customer-deletion-key')
+            ->firstOrFail());
+
+        TenantContext::runForTenant($tenant->id, function () use ($appointment): void {
+            $customer = Customer::query()->findOrFail($appointment->customer_id);
+            $customer->forceFill([
+                'display_name' => 'Deleted customer',
+                'whatsapp_wa_id' => 'deleted-'.$customer->id,
+                'profile_metadata' => null,
+            ])->save();
+
+            app(\App\Services\Booking\AppointmentReminderService::class)->cancelPendingFor($appointment);
+        });
+
+        $retryCalendar = Mockery::mock(GoogleCalendarService::class);
+        $retryCalendar->shouldNotReceive('updateAppointmentEvent');
+        $this->app->instance(GoogleCalendarService::class, $retryCalendar);
+
+        (new SyncAppointmentReschedule($tenant->id, $request->id))
+            ->handle(app(AppointmentRescheduleService::class));
+
+        $this->assertDatabaseHas('appointment_reschedules', [
+            'id' => $request->id,
+            'status' => 'cancelled',
+            'last_error' => 'customer_deleted',
+        ]);
+        TenantContext::runForTenant($tenant->id, function () use ($appointment): void {
+            $this->assertSame(2, AppointmentReminder::query()
+                ->where('appointment_id', $appointment->id)
+                ->where('status', 'cancelled')
+                ->count());
+            $this->assertSame(0, AppointmentReminder::query()
+                ->where('appointment_id', $appointment->id)
+                ->whereIn('status', ['pending', 'queued', 'processing'])
+                ->count());
+        });
+    }
+
     public function test_completed_reschedule_reconciliation_job_does_not_update_calendar_again(): void
     {
         [$tenant, $appointment] = $this->confirmedAppointment('reschedule-job-replay');
@@ -295,6 +399,69 @@ class AppointmentRescheduleServiceTest extends TestCase
         $this->assertFalse(app()->bound(TenantContext::class));
     }
 
+    public function test_customer_deletion_cancels_unknown_calendar_reschedules_and_blocks_late_reconciliation(): void
+    {
+        [$tenant, $appointment] = $this->confirmedAppointment('delete-unknown-reschedule');
+
+        [$request, $deletion] = TenantContext::runForTenant($tenant->id, function () use ($appointment): array {
+            $reschedule = AppointmentReschedule::query()->create([
+                'appointment_id' => $appointment->id,
+                'old_starts_at' => $appointment->starts_at,
+                'old_ends_at' => $appointment->ends_at,
+                'old_reserved_starts_at' => $appointment->reserved_starts_at,
+                'old_reserved_ends_at' => $appointment->reserved_ends_at,
+                'new_starts_at' => $appointment->starts_at->addDay(),
+                'new_ends_at' => $appointment->ends_at->addDay(),
+                'new_reserved_starts_at' => $appointment->reserved_starts_at->addDay(),
+                'new_reserved_ends_at' => $appointment->reserved_ends_at->addDay(),
+                'status' => 'unknown',
+                'idempotency_key' => 'delete-unknown-reschedule-key',
+            ]);
+            $deletion = CustomerDeletionRequest::query()->create([
+                'customer_id' => $appointment->customer_id,
+                'reason' => 'Customer requested erasure',
+                'status' => 'scheduled',
+                'requested_at' => now()->subDays(31),
+                'scheduled_for' => now()->subDay(),
+            ]);
+
+            return [$reschedule, $deletion];
+        });
+
+        Artisan::call('customer-deletions:process');
+
+        $this->assertDatabaseHas('customer_deletion_requests', ['id' => $deletion->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('appointment_reschedules', [
+            'id' => $request->id,
+            'status' => 'cancelled',
+            'last_error' => 'customer_deleted',
+        ]);
+
+        $calendar = Mockery::mock(GoogleCalendarService::class);
+        $calendar->shouldNotReceive('updateAppointmentEvent');
+        $this->app->instance(GoogleCalendarService::class, $calendar);
+
+        // A queued worker may still hold the request ID after deletion.
+        // The service must re-read persisted state and refuse the cancelled request.
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(AppointmentRescheduleService::class)->reschedule(
+                $appointment->id,
+                CarbonImmutable::instance($request->new_starts_at),
+                $request->idempotency_key,
+            ));
+            $this->fail('Deleted customer reschedule reconciliation must be rejected.');
+        } catch (\Illuminate\Validation\ValidationException) {
+            $this->assertDatabaseHas('appointment_reschedules', [
+                'id' => $request->id,
+                'status' => 'cancelled',
+                'last_error' => 'customer_deleted',
+            ]);
+        }
+
+        (new SyncAppointmentReschedule($tenant->id, $request->id))
+            ->handle(app(AppointmentRescheduleService::class));
+    }
+
     private function confirmedAppointment(string $slug): array
     {
         $tenant = Tenant::query()->create([
@@ -302,6 +469,8 @@ class AppointmentRescheduleServiceTest extends TestCase
             'slug' => $slug,
             'timezone' => 'Asia/Karachi',
         ]);
+
+        $this->activatePaidWorkspace($tenant);
 
         [$service, $staff, $customer] = TenantContext::runForTenant($tenant->id, function (): array {
             $service = Service::query()->create([

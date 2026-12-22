@@ -5,6 +5,7 @@ namespace App\Services\Booking;
 use App\Models\Appointment;
 use App\Models\AppointmentEvent;
 use App\Models\AppointmentReschedule;
+use App\Models\Customer;
 use App\Models\Tenant;
 use App\Jobs\SyncAppointmentReschedule;
 use App\Services\Google\GoogleCalendarService;
@@ -146,11 +147,28 @@ class AppointmentRescheduleService
             return Appointment::query()->findOrFail($appointmentId);
         }
 
-        $result = DB::transaction(function () use ($appointmentId, $reschedule): array {
+        $result = DB::transaction(function () use ($tenantId, $appointmentId, $reschedule): array {
             // Serialize provider updates for the same request. Locks remain held
             // until either the successful sync or its failure state is committed.
+            // Match the customer-first lock order used by customer deletion. This
+            // prevents a queued reconciliation from racing anonymization.
+            $appointmentSnapshot = Appointment::query()->findOrFail($appointmentId);
+            $customer = Customer::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($appointmentSnapshot->customer_id)
+                ->lockForUpdate()
+                ->first();
+
             $appointment = Appointment::query()->lockForUpdate()->findOrFail($appointmentId);
             $request = AppointmentReschedule::query()->lockForUpdate()->findOrFail($reschedule->id);
+
+            if (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')) {
+                if (in_array($request->status, ['pending', 'unknown'], true)) {
+                    $request->forceFill(['status' => 'cancelled', 'last_error' => 'customer_deleted'])->save();
+                }
+
+                return ['appointment' => null, 'failure' => ValidationException::withMessages(['reschedule' => 'Customer data has been deleted; calendar reconciliation was cancelled.']), 'definite' => true];
+            }
 
             if ($request->status === 'synced') {
                 return ['appointment' => $appointment, 'failure' => null, 'definite' => true];

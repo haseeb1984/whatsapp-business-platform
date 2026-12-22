@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditEvent;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -118,6 +120,7 @@ class DashboardController extends Controller
             : round((float) $aiProviderHealth->avg_latency_ms, 1);
 
         $tenantQuery = Tenant::query()
+            ->where('is_internal', false)
             ->withCount('users')
             ->when($filters['q'] ?? null, fn ($query, $term) => $query->where(function ($search) use ($term): void {
                 $search->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%'])
@@ -132,6 +135,7 @@ class DashboardController extends Controller
             'name' => $tenant->name,
             'slug' => $tenant->slug,
             'status' => $tenant->status,
+            'is_internal' => (bool) $tenant->is_internal,
             'timezone' => $tenant->timezone,
             'users' => $tenant->users_count,
             'whatsapp_connections' => (int) ($whatsappCounts[$tenant->id] ?? 0),
@@ -182,97 +186,16 @@ class DashboardController extends Controller
                 ])->all()
             : [];
 
-        $alertConfig = config('services.groq.alerts', []);
-        $minimumProviderAttempts = max(1, (int) ($alertConfig['provider_min_attempts'] ?? 10));
-        $successRateThreshold = max(0, min(100, (float) ($alertConfig['provider_success_rate_percent'] ?? 90)));
-        $latencyThreshold = max(1, (int) ($alertConfig['provider_avg_latency_ms'] ?? 3000));
-        $rateLimitThreshold = max(1, (int) ($alertConfig['rate_limit_count'] ?? 5));
-        $queueAgeThreshold = max(1, (int) ($alertConfig['queue_oldest_age_minutes'] ?? 10));
-        $failedJobsThreshold = max(1, (int) ($alertConfig['failed_jobs_24h'] ?? 5));
-        $operationalAlerts = [];
-
-        if ($aiProviderAttempts7d !== null && $aiProviderAttempts7d >= $minimumProviderAttempts) {
-            if ($aiProviderSuccessRate7d !== null && $aiProviderSuccessRate7d < $successRateThreshold) {
-                $operationalAlerts[] = [
-                    'code' => 'ai_provider_success_rate_low',
-                    'severity' => 'warning',
-                    'title' => 'AI provider success rate is below threshold',
-                    'detail' => $aiProviderSuccessRate7d.'% over '.$aiProviderAttempts7d.' attempts; threshold '.$successRateThreshold.'%.',
-                ];
-            }
-
-            if ($aiProviderAvgLatency7d !== null && $aiProviderAvgLatency7d >= $latencyThreshold) {
-                $operationalAlerts[] = [
-                    'code' => 'ai_provider_latency_high',
-                    'severity' => 'warning',
-                    'title' => 'AI provider latency is elevated',
-                    'detail' => $aiProviderAvgLatency7d.' ms average over seven days; threshold '.$latencyThreshold.' ms.',
-                ];
-            }
-        }
-
-        if ($aiRateLimitsLast24Hours !== null && $aiRateLimitsLast24Hours >= $rateLimitThreshold) {
-            $operationalAlerts[] = [
-                'code' => 'ai_rate_limits_high',
-                'severity' => 'warning',
-                'title' => 'AI provider rate limits are elevated',
-                'detail' => $aiRateLimitsLast24Hours.' rate-limited requests in the last 24 hours; threshold '.$rateLimitThreshold.'.',
-            ];
-        }
-
-        if ($queueOldestAgeMinutes !== null && $queueOldestAgeMinutes >= $queueAgeThreshold) {
-            $operationalAlerts[] = [
-                'code' => 'queue_backlog_old',
-                'severity' => 'critical',
-                'title' => 'Old queued job backlog detected',
-                'detail' => 'Oldest queued job is '.$queueOldestAgeMinutes.' minutes old; threshold '.$queueAgeThreshold.' minutes.',
-            ];
-        }
-
-        if ($queueFailedLast24Hours !== null && $queueFailedLast24Hours >= $failedJobsThreshold) {
-            $operationalAlerts[] = [
-                'code' => 'failed_jobs_high',
-                'severity' => 'warning',
-                'title' => 'Recent failed jobs exceed threshold',
-                'detail' => $queueFailedLast24Hours.' failed jobs in the last 24 hours; threshold '.$failedJobsThreshold.'.',
-            ];
-        }
-
-        $alertRecipients = config('services.groq.alerts.emails', []);
-        $cooldownMinutes = max(1, min(1440, (int) config('services.groq.alerts.email_cooldown_minutes', 30)));
-        foreach ($operationalAlerts as $alert) {
-            foreach ($alertRecipients as $recipient) {
-                if (! is_string($recipient) || filter_var($recipient, FILTER_VALIDATE_EMAIL) === false) {
-                    continue;
-                }
-
-                $dedupeKey = 'platform-alert-email:'.hash('sha256', strtolower($recipient).'|'.$alert['code']);
-                if (! Cache::add($dedupeKey, true, now()->addMinutes($cooldownMinutes))) {
-                    continue;
-                }
-
-                try {
-                    Notification::route('mail', $recipient)->notify(new PlatformOperationalAlertNotification(
-                        $alert['code'],
-                        $alert['severity'],
-                        $alert['title'],
-                        $alert['detail'],
-                    ));
-                } catch (\Throwable $exception) {
-                    Cache::forget($dedupeKey);
-                    Log::warning('Unable to queue platform operational alert email.', [
-                        'alert_code' => $alert['code'],
-                        'exception' => get_class($exception),
-                    ]);
-                }
-            }
-        }
+        $alertService = app(\App\Services\Platform\PlatformOperationalAlertService::class);
+        $operationalAlerts = $alertService->evaluate();
+        $alertService->dispatchEmails($operationalAlerts);
 
         return Inertia::render('Platform/Dashboard', [
             'metrics' => [
-                'tenants_total' => Tenant::query()->count(),
-                'tenants_active' => Tenant::query()->where('status', 'active')->count(),
-                'tenants_suspended' => Tenant::query()->where('status', 'suspended')->count(),
+                'tenants_total' => Tenant::query()->where('is_internal', false)->count(),
+                'internal_workspaces' => Tenant::query()->where('is_internal', true)->count(),
+                'tenants_active' => Tenant::query()->where('is_internal', false)->where('status', 'active')->count(),
+                'tenants_suspended' => Tenant::query()->where('is_internal', false)->where('status', 'suspended')->count(),
                 'users_total' => User::query()->count(),
                 'whatsapp_connections' => (int) $whatsappCounts->sum(),
                 'whatsapp_pending' => (int) ($whatsappStatusCounts['pending'] ?? 0),
@@ -312,6 +235,89 @@ class DashboardController extends Controller
         ]);
     }
 
+
+    public function suspendTenant(Request $request, Tenant $tenant): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        DB::transaction(function () use ($request, $tenant, $validated): void {
+            $locked = Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->is_internal) {
+                abort(409, 'The Junction Systems internal workspace cannot be suspended.');
+            }
+
+            if ($locked->status !== 'active') {
+                abort(409, 'Only active workspaces can be suspended.');
+            }
+
+            $locked->update(['status' => 'suspended']);
+
+            AuditEvent::query()->create([
+                'tenant_id' => null,
+                'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                'event' => 'platform.tenant.suspended',
+                'subject_type' => 'tenant',
+                'subject_id' => (string) $locked->getKey(),
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                'metadata' => [
+                    'tenant_name' => $locked->name,
+                    'tenant_slug' => $locked->slug,
+                    'previous_status' => 'active',
+                    'new_status' => 'suspended',
+                    'reason' => trim($validated['reason']),
+                ],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Workspace suspended. Its members can no longer access the workspace.');
+    }
+
+    public function reactivateTenant(Request $request, Tenant $tenant): RedirectResponse
+    {
+        $validated = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:500'],
+        ]);
+
+        DB::transaction(function () use ($request, $tenant, $validated): void {
+            $locked = Tenant::query()->whereKey($tenant->getKey())->lockForUpdate()->firstOrFail();
+
+            if ($locked->is_internal) {
+                abort(409, 'The Junction Systems internal workspace lifecycle is protected.');
+            }
+
+            if ($locked->status !== 'suspended') {
+                abort(409, 'Only suspended workspaces can be reactivated.');
+            }
+
+            $locked->update(['status' => 'active']);
+
+            AuditEvent::query()->create([
+                'tenant_id' => null,
+                'actor_user_id' => $request->user()?->getAuthIdentifier(),
+                'event' => 'platform.tenant.reactivated',
+                'subject_type' => 'tenant',
+                'subject_id' => (string) $locked->getKey(),
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+                'metadata' => [
+                    'tenant_name' => $locked->name,
+                    'tenant_slug' => $locked->slug,
+                    'previous_status' => 'suspended',
+                    'new_status' => 'active',
+                    'reason' => trim($validated['reason']),
+                ],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Workspace reactivated.');
+    }
+
     public function exportTenants(Request $request): StreamedResponse
     {
         $filters = $request->validate([
@@ -320,6 +326,7 @@ class DashboardController extends Controller
         ]);
 
         $query = Tenant::query()
+            ->where('is_internal', false)
             ->withCount('users')
             ->when($filters['q'] ?? null, fn ($builder, $term) => $builder->where(function ($search) use ($term): void {
                 $search->whereRaw('LOWER(name) LIKE ?', ['%'.mb_strtolower($term).'%'])

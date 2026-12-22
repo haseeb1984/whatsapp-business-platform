@@ -1,6 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 
-type Workspace = { id: string; name: string; slug: string; timezone: string };
+type Workspace = { id: string; name: string; slug: string; timezone: string; is_internal: boolean };
 type Props = { workspaces: Workspace[]; currentTenantId: string | null; errors?: Record<string, string> };
 
 export default function WorkspaceIndex() {
@@ -19,7 +19,7 @@ export default function WorkspaceIndex() {
                 <div className="mt-8 grid gap-3">
                     {workspaces.map(workspace => (
                         <button key={workspace.id} onClick={() => router.post('/workspaces/switch', { tenant_id: workspace.id })} className="flex items-center justify-between rounded-xl border border-slate-200 p-5 text-left hover:border-slate-500 hover:bg-slate-50">
-                            <span><span className="block font-semibold">{workspace.name}</span><span className="mt-1 block text-sm text-slate-500">{workspace.timezone} · {workspace.slug}</span></span>
+                            <span><span className="block font-semibold">{workspace.name}</span><span className="mt-1 block text-sm text-slate-500">{workspace.is_internal ? 'Junction Systems · Internal workspace' : `${workspace.timezone} · ${workspace.slug}`}</span></span>
                             <span className="text-sm font-medium">{workspace.id === currentTenantId ? 'Current' : 'Select →'}</span>
                         </button>
                     ))}

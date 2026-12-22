@@ -7,6 +7,7 @@ use App\Jobs\SyncAppointmentCalendarEvent;
 use App\Models\Appointment;
 use App\Models\BusinessHour;
 use App\Models\Customer;
+use App\Models\GoogleCalendarConnection;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\StaffService;
@@ -14,11 +15,13 @@ use App\Models\StaffWorkingHour;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Booking\AppointmentBookingService;
+use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Google\GoogleCalendarService;
 use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Tests\TestCase;
 use Throwable;
@@ -97,6 +100,80 @@ class AppointmentCalendarOrchestrationTest extends TestCase
         $this->assertSame('cancelled', $cancelled->status);
     }
 
+    public function test_appointment_reschedule_and_cancellation_keep_using_the_original_calendar_after_mapping_changes(): void
+    {
+        config(['services.google.api_base_url' => 'https://www.googleapis.com/calendar/v3']);
+        [$tenant, $appointment] = $this->booking('calendar-mapping-stability');
+
+        TenantContext::runForTenant($tenant->id, function () use ($appointment): void {
+            GoogleCalendarConnection::query()->create([
+                'access_token' => 'calendar-access-token',
+                'refresh_token' => 'calendar-refresh-token',
+                'token_expires_at' => now()->addHour(),
+                'status' => 'connected',
+                'default_calendar_id' => 'default-original',
+            ]);
+            $staff = Staff::query()->findOrFail($appointment->staff_id);
+            $staff->forceFill(['google_calendar_id' => 'staff-original'])->save();
+        });
+
+        $eventId = substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32);
+        Http::fake(function ($request) use ($eventId, $appointment) {
+            if ($request->method() === 'POST' && str_contains($request->url(), '/calendars/staff-original/events')) {
+                return Http::response(['id' => $eventId], 200);
+            }
+            if ($request->method() === 'GET' && str_contains($request->url(), '/calendars/staff-original/events/')) {
+                return Http::response([
+                    'id' => $eventId,
+                    'extendedProperties' => ['private' => [
+                        'platformAppointmentId' => $appointment->id,
+                        'platformTenantId' => $appointment->tenant_id,
+                    ]],
+                ], 200);
+            }
+            if ($request->method() === 'PATCH' && str_contains($request->url(), '/calendars/staff-original/events/')) {
+                return Http::response(['id' => $eventId], 200);
+            }
+            if ($request->method() === 'DELETE' && str_contains($request->url(), '/calendars/staff-original/events/')) {
+                return Http::response([], 204);
+            }
+
+            return Http::response(['error' => ['message' => 'Unexpected calendar target']], 404);
+        });
+
+        $calendar = app(GoogleCalendarService::class);
+        $createdEventId = TenantContext::runForTenant($tenant->id, fn () => $calendar->createAppointmentEvent($appointment));
+        $this->assertSame($eventId, $createdEventId);
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'external_calendar_id' => 'staff-original',
+        ]);
+
+        TenantContext::runForTenant($tenant->id, function () use ($appointment): void {
+            $staff = Staff::query()->findOrFail($appointment->staff_id);
+            $staff->forceFill(['google_calendar_id' => 'staff-new'])->save();
+            $fresh = Appointment::query()->findOrFail($appointment->id);
+            $fresh->forceFill([
+                'status' => 'confirmed',
+                'calendar_sync_status' => 'synced',
+                'external_event_id' => substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32),
+            ])->save();
+        });
+
+        $startsAt = CarbonImmutable::parse('2026-11-25 11:00:00', 'Asia/Karachi');
+        $endsAt = $startsAt->addMinutes(30);
+        TenantContext::runForTenant($tenant->id, function () use ($calendar, $appointment, $startsAt, $endsAt): void {
+            $fresh = Appointment::query()->findOrFail($appointment->id);
+            $calendar->updateAppointmentEvent($fresh, $startsAt, $endsAt);
+            $calendar->deleteAppointmentEvent($fresh);
+        });
+
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && str_contains($request->url(), '/calendars/staff-original/events'));
+        Http::assertSent(fn ($request) => $request->method() === 'PATCH' && str_contains($request->url(), '/calendars/staff-original/events/'));
+        Http::assertSent(fn ($request) => $request->method() === 'DELETE' && str_contains($request->url(), '/calendars/staff-original/events/'));
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/calendars/staff-new/'));
+    }
+
     public function test_calendar_deletion_reserves_appointment_before_external_request(): void
     {
         [$tenant, $appointment] = $this->booking('calendar-delete-reserved');
@@ -141,6 +218,40 @@ class AppointmentCalendarOrchestrationTest extends TestCase
             'status' => 'failed',
             'calendar_sync_status' => 'failed',
         ]);
+    }
+
+    public function test_malformed_google_freebusy_intervals_fail_closed_before_booking_confirmation(): void
+    {
+        [$tenant, $appointment] = $this->booking('calendar-malformed-freebusy');
+        TenantContext::runForTenant($tenant->id, fn () => GoogleCalendarConnection::query()->create([
+            'access_token' => 'calendar-access',
+            'refresh_token' => 'calendar-refresh',
+            'token_expires_at' => now()->addHour(),
+            'status' => 'connected',
+            'default_calendar_id' => 'primary',
+        ]));
+
+        Http::fake([
+            'www.googleapis.com/calendar/v3/freeBusy' => Http::response([
+                'calendars' => [
+                    'primary' => [
+                        'busy' => [
+                            ['start' => 'not-a-valid-date', 'end' => '2026-11-23T10:30:00Z'],
+                        ],
+                    ],
+                ],
+            ]),
+        ]);
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(GoogleCalendarService::class)->assertAppointmentCalendarAvailable($appointment));
+            $this->fail('Malformed FreeBusy intervals must never be treated as available time.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('invalid busy interval', $exception->getMessage());
+        }
+
+        Http::assertSentCount(1);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/events'));
     }
 
     public function test_ambiguous_calendar_create_keeps_the_appointment_reserved_for_reconciliation(): void
@@ -246,6 +357,35 @@ class AppointmentCalendarOrchestrationTest extends TestCase
         $cancelled = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentCalendarOrchestrator::class)->cancel($appointment->id));
         $this->assertSame('cancelled', $cancelled->status);
         $this->assertSame('synced', $cancelled->calendar_sync_status);
+    }
+
+    public function test_calendar_reconciliation_renews_lease_while_paid_access_is_inactive(): void
+    {
+        [$tenant, $appointment] = $this->booking('calendar-paid-access-paused');
+        $previousUpdatedAt = TenantContext::runForTenant($tenant->id, function () use ($appointment) {
+            $appointment->forceFill([
+                'status' => 'calendar_pending',
+                'calendar_sync_status' => 'unknown',
+                'updated_at' => now()->subMinutes(20),
+            ])->saveQuietly();
+
+            return $appointment->fresh()->updated_at;
+        });
+
+        $entitlement = \Mockery::mock(SubscriptionEntitlement::class);
+        $entitlement->shouldReceive('hasPaidAccess')->once()->with(\Mockery::type(Tenant::class))->andReturn(false);
+        $this->app->instance(SubscriptionEntitlement::class, $entitlement);
+
+        $calendar = new FakeAppointmentGoogleCalendarService();
+        $this->app->instance(GoogleCalendarService::class, $calendar);
+
+        (new SyncAppointmentCalendarEvent($tenant->id, $appointment->id))->handle(app(AppointmentCalendarOrchestrator::class));
+
+        $deferred = $appointment->fresh();
+        $this->assertSame('calendar_pending', $deferred->status);
+        $this->assertSame('unknown', $deferred->calendar_sync_status);
+        $this->assertTrue($deferred->updated_at->greaterThan($previousUpdatedAt));
+        $this->assertNull($deferred->external_event_id);
     }
 
     private function booking(string $slug): array

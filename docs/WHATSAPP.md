@@ -4,7 +4,14 @@
 
 Use Meta's official WhatsApp Business Platform Cloud API. No WhatsApp Web, QR-login session, browser automation, unofficial library, or reverse-engineered endpoint is permitted.
 
-Start development with a Meta test business/phone number. The first setup screen stores a tenant's Phone Number ID, WABA ID and access token encrypted at rest. A Meta Graph API verification action checks the configured phone number and confirms it appears under the configured WABA before setting the connection active. Embedded Signup is not implemented yet.
+Start development with a Meta test business/phone number. The first setup screen stores a tenant's Phone Number ID, WABA ID and access token encrypted at rest. A Meta Graph API verification action checks the configured phone number and confirms it appears under the configured WABA before setting the connection active. Optional Meta Embedded Signup is implemented when the central Meta App configuration is present; manual connection setup remains available as a fallback.
+
+## 1A. Account ownership and billing
+- Junction Systems owns one central Meta Developer App for the platform.
+- Each client connects its own WABA and phone number through the platform onboarding flow. Meta Embedded Signup exchanges the temporary signup code, verifies the returned phone/WABA relationship, subscribes the WABA to the central app, registers the phone number, and stores the tenant token encrypted. Manual connection setup remains available as a fallback.
+- The client must retain ownership of the WABA and its Meta billing/payment method. Applicable message charges must be billed by Meta to the client's own WABA/payment arrangement, not to Junction Systems merely because the central app is used.
+- Before enabling live traffic, verify the WABA business ownership, phone-number mapping, billing/payment arrangement and the applicable Meta pricing category/country. If client-side billing cannot be confirmed, keep live sending disabled and escalate for manual review.
+- Test/sandbox traffic and live production traffic must be clearly distinguished in the UI.
 
 ## 2. Tenant connection mapping
 
@@ -52,7 +59,9 @@ Do not call Groq, Google Calendar, or other slow remote services before acknowle
 - Selecting a slot creates a tenant-idempotent temporary hold. The queued booking reply job invokes the Google Calendar confirmation saga and re-reads persisted appointment state before replying.
 - The customer is told an appointment is confirmed only after Google event creation and local confirmation succeed. Definite conflicts/failures are reported as not confirmed; ambiguous outcomes remain pending.
 - The booking-first router falls back to grounded FAQ processing for non-booking messages. Human takeover remains a hard send gate.
-- Rescheduling and customer-initiated cancellation of already-confirmed appointments are not implemented; confirmed cancellations remain staff-managed through the dashboard.
+- Implemented: customers can request a new date/time for an already-confirmed appointment through WhatsApp. The flow checks availability with the existing team member and commits the new time only after Google Calendar confirms the update; ambiguous outcomes retain the previous confirmed time while reconciliation runs.
+- Implemented: customers can cancel a confirmed appointment through WhatsApp. The calendar deletion must succeed before the appointment is marked cancelled; an ambiguous/failed calendar result is not reported as a completed cancellation.
+- Cancellation is not automated while a calendar confirmation is already in progress; the customer is directed to staff for review.
 
 ## 6. Outbound messaging
 
@@ -64,7 +73,7 @@ Do not call Groq, Google Calendar, or other slow remote services before acknowle
 - A newer inbound message or human takeover suppresses stale queued AI work.
 - Ambiguous timeouts/5xx outcomes are stored as `unknown`; never blindly retry them.
 - A tenant-scoped conversation inbox now supports staff assignment, take-over, manual replies, encrypted internal notes, close/reopen (admin only), and explicit release back to automation.
-- Staff notifications, invitation flow, real-time updates and approved template sending are not implemented yet.
+- Approved template synchronization and staff template sending are implemented. Staff notifications, invitation flow and real-time updates must be assessed against their dedicated feature documentation rather than inferred from this messaging integration.
 - Route every outbound request through a single Meta adapter.
 - Validate recipient, message type, template approval, locale, and policy constraints before send.
 - Store an outbound attempt before the network call.

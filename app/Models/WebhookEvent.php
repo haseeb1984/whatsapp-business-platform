@@ -9,11 +9,14 @@ class WebhookEvent extends Model
 {
     use HasUuids;
 
+    protected $hidden = ['payload'];
+
     protected $fillable = [
         'tenant_id',
         'provider',
         'provider_event_key',
         'phone_number_id',
+        'waba_id',
         'event_type',
         'payload',
         'status',
