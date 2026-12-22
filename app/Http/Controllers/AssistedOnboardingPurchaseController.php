@@ -53,35 +53,56 @@ class AssistedOnboardingPurchaseController extends Controller
         DB::transaction(function () use ($request, $tenantId, &$immediateCancellation): void {
             $subscription = TenantSubscription::query()
                 ->where('tenant_id', $tenantId)
-                ->whereIn('status', ['active', 'past_due'])
+                ->whereIn('status', ['pending', 'active', 'past_due'])
                 ->lockForUpdate()
                 ->latest()
                 ->firstOrFail();
             abort_if($subscription->cancel_at_period_end, 409, 'Cancellation is already scheduled for the end of this billing period.');
             abort_if($subscription->status === 'active' && ! $subscription->ends_at, 409, 'This subscription has no paid-period end date.');
 
-            $immediateCancellation = $subscription->status === 'past_due'
+            $immediateCancellation = $subscription->status === 'pending'
+                || $subscription->status === 'past_due'
                 || ($subscription->ends_at && $subscription->ends_at->lessThanOrEqualTo(now()));
 
-            $renewalInvoices = BillingInvoice::query()
+            $subscriptionInvoices = BillingInvoice::query()
                 ->where('tenant_id', $tenantId)
                 ->where('tenant_subscription_id', $subscription->id)
                 ->whereIn('status', ['unpaid', 'overdue'])
                 ->lockForUpdate()
-                ->get()
-                ->filter(fn (BillingInvoice $invoice): bool => collect($invoice->line_items ?? [])
-                    ->contains(fn (array $item): bool => ($item['type'] ?? null) === 'subscription_renewal'));
-            $renewalInvoiceIds = $renewalInvoices->pluck('id')->values();
+                ->get();
+            $cancellableInvoices = $subscriptionInvoices->filter(function (BillingInvoice $invoice) use ($subscription): bool {
+                $allowedTypes = $subscription->status === 'pending'
+                    ? ['subscription', 'subscription_renewal']
+                    : ['subscription_renewal'];
+
+                return collect($invoice->line_items ?? [])
+                    ->contains(fn (array $item): bool => in_array($item['type'] ?? null, $allowedTypes, true));
+            });
+            $invoiceIds = $cancellableInvoices->pluck('id')->values();
 
             abort_if(
-                $renewalInvoiceIds->isNotEmpty()
-                    && BillingPayment::query()->whereIn('billing_invoice_id', $renewalInvoiceIds)->where('status', 'pending')->exists(),
+                $invoiceIds->isNotEmpty()
+                    && BillingPayment::query()->whereIn('billing_invoice_id', $invoiceIds)->where('status', 'pending')->exists(),
                 409,
-                'A renewal payment proof is awaiting review. Contact Junction Systems before cancelling this subscription.'
+                'A subscription payment proof is awaiting review. Contact Junction Systems before cancelling this subscription.'
             );
 
-            foreach ($renewalInvoices as $renewalInvoice) {
-                $renewalInvoice->update(['status' => 'voided', 'voided_at' => now()]);
+            foreach ($cancellableInvoices as $invoice) {
+                if ($subscription->status === 'pending') {
+                    foreach ($invoice->line_items ?? [] as $lineItem) {
+                        if (($lineItem['type'] ?? null) !== 'onboarding' || empty($lineItem['onboarding_request_id'])) {
+                            continue;
+                        }
+
+                        AssistedOnboardingRequest::query()
+                            ->where('tenant_id', $tenantId)
+                            ->whereKey($lineItem['onboarding_request_id'])
+                            ->where('status', '!=', 'cancelled')
+                            ->update(['status' => 'cancelled']);
+                    }
+                }
+
+                $invoice->update(['status' => 'voided', 'voided_at' => now()]);
             }
 
             if ($immediateCancellation) {
