@@ -272,6 +272,73 @@ class MetaWhatsAppWebhookTest extends TestCase
         $this->assertDatabaseMissing('webhook_events', ['status' => 'pending']);
     }
 
+    public function test_interactive_replies_and_captioned_media_are_persisted_with_originating_number(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Interactive and Media Workspace',
+            'slug' => 'interactive-media-workspace',
+        ]);
+
+        $payloads = [
+            [
+                'from' => '923001112240',
+                'id' => 'wamid.interactive-reply',
+                'timestamp' => (string) now()->timestamp,
+                'type' => 'interactive',
+                'interactive' => ['type' => 'button_reply', 'button_reply' => [
+                    'id' => 'confirm_booking',
+                    'title' => 'Confirm booking',
+                ]],
+            ],
+            [
+                'from' => '923001112241',
+                'id' => 'wamid.image-caption',
+                'timestamp' => (string) now()->timestamp,
+                'type' => 'image',
+                'image' => [
+                    'id' => 'meta-media-asset-123',
+                    'mime_type' => 'image/jpeg',
+                    'sha256' => str_repeat('a', 64),
+                    'caption' => 'Photo of the damaged item',
+                ],
+            ],
+        ];
+
+        foreach ($payloads as $index => $payload) {
+            $event = WebhookEvent::query()->create([
+                'tenant_id' => $tenant->id,
+                'provider' => 'meta_whatsapp',
+                'provider_event_key' => hash('sha256', 'interactive-media-'.$index),
+                'phone_number_id' => '123456789012345',
+                'event_type' => 'message.received',
+                'payload' => $payload,
+                'status' => 'pending',
+                'attempts' => 0,
+                'received_at' => now()->addSeconds($index),
+            ]);
+
+            $job = new ProcessMetaWebhookEvent($event->id);
+            $this->assertCount(1, $job->middleware());
+            $job->handle();
+        }
+
+        $interactive = TenantContext::runForTenant($tenant->id, fn () => Message::query()
+            ->where('provider_message_id', 'wamid.interactive-reply')
+            ->firstOrFail());
+        $media = TenantContext::runForTenant($tenant->id, fn () => Message::query()
+            ->where('provider_message_id', 'wamid.image-caption')
+            ->firstOrFail());
+
+        $this->assertSame('interactive', $interactive->message_type);
+        $this->assertSame('Confirm booking', $interactive->body);
+        $this->assertSame('123456789012345', $interactive->metadata['_origin_phone_number_id']);
+        $this->assertSame('image', $media->message_type);
+        $this->assertSame('Photo of the damaged item', $media->body);
+        $this->assertSame('meta-media-asset-123', $media->metadata['image']['id']);
+        $this->assertSame('123456789012345', $media->metadata['_origin_phone_number_id']);
+    }
+
     public function test_duplicate_inbound_event_after_conversation_close_does_not_create_a_ghost_conversation(): void
     {
         Queue::fake();
