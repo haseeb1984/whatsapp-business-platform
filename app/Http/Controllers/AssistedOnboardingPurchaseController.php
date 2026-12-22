@@ -123,7 +123,7 @@ class AssistedOnboardingPurchaseController extends Controller
                 'subject_id' => $subscription->id,
                 'ip_address' => $request->ip(),
                 'user_agent' => substr((string) $request->userAgent(), 0, 1000),
-                'metadata' => ['ends_at' => $subscription->ends_at?->toIso8601String(), 'billing_cycle' => $subscription->billing_cycle, 'voided_renewal_invoice_ids' => $renewalInvoiceIds->all(), 'effective_immediately' => $immediateCancellation],
+                'metadata' => ['ends_at' => $subscription->ends_at?->toIso8601String(), 'billing_cycle' => $subscription->billing_cycle, 'voided_subscription_invoice_ids' => $invoiceIds->all(), 'effective_immediately' => $immediateCancellation],
                 'created_at' => now(),
             ]);
         });
@@ -131,7 +131,7 @@ class AssistedOnboardingPurchaseController extends Controller
         return redirect()->route('business.billing.index')->with(
             'success',
             $immediateCancellation
-                ? 'Subscription cancelled. Any unpaid renewal invoice has been voided.'
+                ? 'Subscription cancelled. Any unpaid subscription invoice has been voided.'
                 : 'Cancellation scheduled. Your access continues until the end of the paid period.'
         );
     }
