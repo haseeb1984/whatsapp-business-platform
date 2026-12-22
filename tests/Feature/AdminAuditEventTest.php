@@ -60,7 +60,7 @@ class AdminAuditEventTest extends TestCase
         foreach ($routeNames as $routeName) {
             $request = Request::create('/platform', 'GET');
             $request->setUserResolver(fn () => $user);
-            $route = \\Illuminate\\Support\\Facades\\Route::getRoutes()->getByName($routeName);
+            $route = \Illuminate\Support\Facades\Route::getRoutes()->getByName($routeName);
             $this->assertNotNull($route, 'Expected registered route '.$routeName);
             $route->bind($request);
             $request->setRouteResolver(fn () => $route);
