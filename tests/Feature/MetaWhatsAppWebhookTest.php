@@ -18,6 +18,8 @@ use App\Support\Tenancy\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class MetaWhatsAppWebhookTest extends TestCase
@@ -107,6 +109,47 @@ class MetaWhatsAppWebhookTest extends TestCase
 
         $this->assertDatabaseCount('webhook_events', 1);
         Queue::assertPushed(ProcessMetaWebhookEvent::class, 1);
+    }
+
+    public function test_stale_pending_webhook_is_requeued_after_initial_dispatch_recovery_window(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Pending Webhook Recovery',
+            'slug' => 'pending-webhook-recovery',
+        ]);
+        $event = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'pending-webhook-recovery'),
+            'phone_number_id' => '123456789012345',
+            'event_type' => 'message.received',
+            'payload' => [
+                'from' => '923001112243',
+                'id' => 'wamid.pending-recovery',
+                'timestamp' => (string) now()->timestamp,
+                'type' => 'text',
+                'text' => ['body' => 'Recovery check'],
+            ],
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now()->subMinutes(2),
+        ]);
+        DB::table('webhook_events')->where('id', $event->id)->update([
+            'updated_at' => now()->subMinutes(2),
+        ]);
+
+        Artisan::call('webhooks:dispatch-pending');
+
+        Queue::assertPushed(ProcessMetaWebhookEvent::class, 1);
+        $this->assertDatabaseHas('webhook_events', [
+            'id' => $event->id,
+            'status' => 'pending',
+        ]);
+        $this->assertTrue(
+            CarbonImmutable::parse(DB::table('webhook_events')->where('id', $event->id)->value('updated_at'))
+                ->greaterThan(now()->subMinute()),
+        );
     }
 
     public function test_stop_keyword_persists_opt_out_and_prevents_automation_dispatch(): void
