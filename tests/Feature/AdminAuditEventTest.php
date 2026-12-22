@@ -52,6 +52,9 @@ class AdminAuditEventTest extends TestCase
         $user = $this->user();
         $routeNames = [
             'platform.dashboard',
+            'platform.internal-workspace.index',
+            'platform.onboarding-packages.index',
+            'platform.subscription-plans.index',
             'platform.billing.index',
             'platform.assisted-onboarding.index',
             'platform.support-access.index',
