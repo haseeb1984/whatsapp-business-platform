@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Jobs\SyncAppointmentCalendarEvent;
+use App\Jobs\ReconcileAppointmentCalendarDeletion;
+use App\Models\AppointmentEvent;
 use App\Models\Appointment;
 use App\Models\BusinessHour;
 use App\Models\Customer;
