@@ -300,8 +300,8 @@ class DeliverWhatsAppMessage implements ShouldQueue
             $actor = $metadata['actor'] ?? 'automation';
             if ($actor === 'staff') {
                 $staffUserId = $metadata['staff_user_id'] ?? null;
-                if (! in_array($conversation->automation_state, ['HUMAN_ACTIVE', 'WAITING_FOR_STAFF'], true)
-                    || (is_numeric($staffUserId) && (int) $conversation->assigned_user_id !== (int) $staffUserId)) {
+                if (is_numeric($staffUserId)
+                    && (int) $conversation->assigned_user_id !== (int) $staffUserId) {
                     $this->failBeforeSend($message, 'staff_assignment_changed_before_provider_request');
                     return;
                 }
