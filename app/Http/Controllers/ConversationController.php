@@ -116,7 +116,7 @@ class ConversationController extends Controller
                 'delivery_status' => $message->delivery_status,
                 'sent_at' => $message->sent_at?->toIso8601String(),
                 'media_url' => $message->direction === 'inbound'
-                    && in_array($message->message_type, ['image', 'video', 'audio', 'document'], true)
+                    && in_array($message->message_type, ['image', 'video', 'audio', 'document', 'sticker'], true)
                     && is_string(data_get($message->metadata, $message->message_type.'.id'))
                     && is_string(data_get($message->metadata, '_origin_phone_number_id'))
                         ? route('conversations.messages.media', ['conversation' => $conversation->id, 'message' => $message->id])
