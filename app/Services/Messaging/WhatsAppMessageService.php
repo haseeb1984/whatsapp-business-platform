@@ -99,6 +99,7 @@ class WhatsAppMessageService
                 $latestInbound = Message::query()
                     ->where('conversation_id', $lockedConversation->id)
                     ->where('direction', 'inbound')
+                    ->orderByRaw('COALESCE(sent_at, created_at) DESC')
                     ->orderByDesc('created_at')
                     ->first();
 
