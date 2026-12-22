@@ -78,7 +78,7 @@ class ConversationController extends Controller
             ->with([
                 'customer',
                 'assignedUser',
-                'messages' => fn ($query) => $query->orderBy('created_at')->limit(250),
+                'messages' => fn ($query) => $query->orderByRaw('COALESCE(sent_at, created_at) ASC')->orderBy('created_at')->limit(250),
                 'notes.author',
             ])
             ->findOrFail($conversationId);
