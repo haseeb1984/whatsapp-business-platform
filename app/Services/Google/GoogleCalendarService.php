@@ -261,6 +261,11 @@ class GoogleCalendarService
         $token = $this->accessToken($connection);
         $calendarId = $this->calendarIdForAppointment($appointment, $connection);
         $eventId = $appointment->external_event_id;
+        $existing = $this->getEvent($connection, $token, $calendarId, $eventId);
+        if ($existing === null) {
+            throw new RuntimeException('Google Calendar API request failed with HTTP 404.');
+        }
+        $this->assertAppointmentEventOwnership($existing, $appointment, $eventId);
         $payload = [
             'summary' => $appointment->service_name,
             'description' => 'WhatsApp Business appointment '.$appointment->id,
@@ -295,6 +300,9 @@ class GoogleCalendarService
 
                 // The stored external_event_id is already bound to this tenant's appointment.
                 // Confirm both the event identity and exact UTC interval before treating the PATCH as successful.
+                if ($existing !== null) {
+                    $this->assertAppointmentEventOwnership($existing, $appointment, $eventId);
+                }
                 if (($existing['id'] ?? null) === $eventId
                     && $actualStart?->getTimestamp() === $startsAt->utc()->getTimestamp()
                     && $actualEnd?->getTimestamp() === $endsAt->utc()->getTimestamp()) {
@@ -317,6 +325,11 @@ class GoogleCalendarService
         $connection = $this->connectedConnection();
         $token = $this->accessToken($connection);
         $calendarId = $this->calendarIdForAppointment($appointment, $connection);
+        $existing = $this->getEvent($connection, $token, $calendarId, $appointment->external_event_id);
+        if ($existing === null) {
+            return; // Already deleted by a previous ambiguous attempt.
+        }
+        $this->assertAppointmentEventOwnership($existing, $appointment, $appointment->external_event_id);
 
         try {
             $this->apiRequest($connection, $token, 'delete', '/calendars/'.rawurlencode($calendarId).'/events/'.rawurlencode($appointment->external_event_id));
@@ -324,6 +337,16 @@ class GoogleCalendarService
             if (! str_contains($exception->getMessage(), 'HTTP 404')) {
                 throw $exception;
             }
+        }
+    }
+
+    private function assertAppointmentEventOwnership(array $event, Appointment $appointment, string $eventId): void
+    {
+        $private = $event['extendedProperties']['private'] ?? [];
+        if (($event['id'] ?? null) !== $eventId
+            || ($private['platformAppointmentId'] ?? null) !== $appointment->id
+            || ($private['platformTenantId'] ?? null) !== $appointment->tenant_id) {
+            throw new RuntimeException('Google Calendar event ownership could not be verified (HTTP 403).');
         }
     }
 
