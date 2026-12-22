@@ -239,7 +239,11 @@ class AppointmentAvailabilityService
                 $query->whereIn('status', ['calendar_pending', 'confirmed'])
                     ->orWhere(function ($pending): void {
                         $pending->where('status', 'pending_hold')
-                            ->where('hold_expires_at', '>', now());
+                            ->where(function ($expiry): void {
+                                // A malformed legacy hold without an expiry is not safe to release;
+                                // keep it blocking until the lifecycle reconciler expires it.
+                                $expiry->whereNull('hold_expires_at')->orWhere('hold_expires_at', '>', now());
+                            });
                     });
             })
             ->where('reserved_starts_at', '<', $reservedEnd->utc())
