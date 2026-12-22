@@ -252,7 +252,7 @@ Route::middleware(['auth', 'auth.session', EnforceSessionVersion::class, EnsureP
         Route::post('/business/notifications/read-all', [NotificationInboxController::class, 'markAllRead'])->middleware('throttle:20,1')->name('business.notifications.read-all');
         Route::post('/business/notifications/{notification}/read', [NotificationInboxController::class, 'markRead'])->middleware('throttle:30,1')->name('business.notifications.read');
         Route::get('/conversations', [ConversationController::class, 'index'])->name('conversations.index');
-        Route::get('/conversations/{conversation}', [ConversationController::class, 'show'])->name('conversations.show');
+        Route::get('/conversations/{conversation}', [ConversationController::class, 'show'])->name('conversations.show');\n        Route::get('/conversations/{conversation}/messages/{message}/media', [WhatsAppMediaController::class, 'show'])->middleware('throttle:60,1')->name('conversations.messages.media');
         Route::put('/conversations/{conversation}/labels', [ConversationController::class, 'updateLabels'])->middleware('throttle:tenant-admin-write')->name('conversations.labels.update');
         Route::post('/conversations/{conversation}/take', [ConversationController::class, 'take'])->middleware('throttle:tenant-admin-write')->name('conversations.take');
         Route::post('/conversations/{conversation}/release', [ConversationController::class, 'release'])->middleware('throttle:tenant-admin-write')->name('conversations.release');
