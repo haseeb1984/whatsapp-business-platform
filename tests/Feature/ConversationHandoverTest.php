@@ -346,7 +346,7 @@ class ConversationHandoverTest extends TestCase
             ->get('/conversations/'.$conversation->id.'/messages/'.$message->id.'/media')
             ->assertOk()
             ->assertHeader('Content-Type', 'image/jpeg')
-            ->assertHeader('Cache-Control', 'private, no-store, max-age=0')
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private')
             ->assertSee('fake-jpeg-bytes');
 
         Http::assertSentCount(2);
