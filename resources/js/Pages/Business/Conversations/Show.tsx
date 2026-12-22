@@ -3,7 +3,7 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useEffect } from 'react';
 
-type Message = { id: string; direction: string; message_type: string; body: string | null; delivery_status: string; sent_at: string | null };
+type Message = { id: string; direction: string; message_type: string; body: string | null; delivery_status: string; sent_at: string | null; media_url: string | null };
 type Note = { id: string; body: string; author: string; created_at: string | null };
 type TeamMember = { id: number; name: string; email: string };
 type Conversation = {
@@ -103,7 +103,11 @@ export default function ConversationShow() {
                     <div className="mt-4 space-y-3">
                         {messages.map(message => <div key={message.id} className={'max-w-3xl rounded-xl p-4 ' + (message.direction === 'outbound' ? 'ml-auto bg-blue-50' : 'bg-slate-100')}>
                             <div className="flex items-center justify-between gap-3 text-xs text-slate-500"><span>{message.direction === 'outbound' ? 'Business' : 'Customer'} · {message.message_type}</span><span>{deliveryLabels[message.delivery_status] || message.delivery_status}</span></div>
-                            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-800">{message.body || '[' + message.message_type + ' message — content preview unavailable]'}</p>
+                            <p className="mt-2 whitespace-pre-wrap text-sm text-slate-800">{message.body || '[' + message.message_type + ' message]'}</p>
+                            {message.media_url && message.message_type === 'image' && <img src={message.media_url} alt={message.body || 'WhatsApp image attachment'} loading="lazy" className="mt-3 max-h-96 max-w-full rounded-lg object-contain" />}
+                            {message.media_url && message.message_type === 'video' && <video src={message.media_url} controls preload="metadata" className="mt-3 max-h-96 max-w-full rounded-lg" />}
+                            {message.media_url && message.message_type === 'audio' && <audio src={message.media_url} controls preload="none" className="mt-3 w-full" />}
+                            {message.media_url && message.message_type === 'document' && <a href={message.media_url} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm font-semibold text-blue-700 underline">Open attached document</a>}
                             {message.sent_at && <p className="mt-2 text-right text-xs text-slate-400">{new Date(message.sent_at).toLocaleString()}</p>}
                         </div>)}
                         {messages.length === 0 && <p className="text-sm text-slate-500">No messages yet.</p>}
