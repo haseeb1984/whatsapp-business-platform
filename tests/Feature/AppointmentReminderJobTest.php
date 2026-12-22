@@ -244,7 +244,7 @@ class AppointmentReminderJobTest extends TestCase
             AppointmentReminder::query()->where('appointment_id', $appointment->id)
                 ->where('reminder_type', '24_hours')->firstOrFail());
 
-        TenantContext::runForTenant($tenant->id, function () use ($retryable, $outboxOwned): void {
+        TenantContext::runForTenant($tenant->id, function () use ($retryable, $outboxOwned, $conversation): void {
             $retryable->forceFill([
                 'status' => 'failed',
                 'last_error' => 'queue_attempts_exhausted',
