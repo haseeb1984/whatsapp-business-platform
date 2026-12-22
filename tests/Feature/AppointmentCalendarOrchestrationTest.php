@@ -118,9 +118,18 @@ class AppointmentCalendarOrchestrationTest extends TestCase
         });
 
         $eventId = substr(hash('sha256', 'appointment:'.$appointment->id), 0, 32);
-        Http::fake(function ($request) use ($eventId) {
+        Http::fake(function ($request) use ($eventId, $appointment) {
             if ($request->method() === 'POST' && str_contains($request->url(), '/calendars/staff-original/events')) {
                 return Http::response(['id' => $eventId], 200);
+            }
+            if ($request->method() === 'GET' && str_contains($request->url(), '/calendars/staff-original/events/')) {
+                return Http::response([
+                    'id' => $eventId,
+                    'extendedProperties' => ['private' => [
+                        'platformAppointmentId' => $appointment->id,
+                        'platformTenantId' => $appointment->tenant_id,
+                    ]],
+                ], 200);
             }
             if ($request->method() === 'PATCH' && str_contains($request->url(), '/calendars/staff-original/events/')) {
                 return Http::response(['id' => $eventId], 200);
