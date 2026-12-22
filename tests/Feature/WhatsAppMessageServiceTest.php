@@ -119,6 +119,38 @@ class WhatsAppMessageServiceTest extends TestCase
             && $request['text']['body'] === 'Thanks for contacting us.');
     }
 
+    public function test_reply_uses_the_same_business_number_that_received_the_inbound_message(): void
+    {
+        Queue::fake();
+        $tenant = $this->workspace('originating-phone-binding');
+        $conversation = $this->conversation($tenant->id, 'AUTO_ACTIVE', now()->subMinutes(5), '123456789012345');
+
+        $message = TenantContext::runForTenant($tenant->id, function () use ($conversation): Message {
+            $originalConnection = WhatsAppConnection::query()
+                ->where('phone_number_id', '123456789012345')
+                ->firstOrFail();
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012346',
+                'waba_id' => '987654321098765',
+                'access_token' => 'another-long-lived-access-token',
+                'status' => 'active',
+            ]);
+            $inbound = Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('direction', 'inbound')
+                ->firstOrFail();
+            $inbound->forceFill(['metadata' => ['_origin_phone_number_id' => '123456789012345']])->save();
+
+            $outbound = app(WhatsAppMessageService::class)->sendText($conversation, 'Reply on original number');
+            $this->assertSame($originalConnection->id, $outbound->metadata['whatsapp_connection_id']);
+
+            return $outbound;
+        });
+
+        $this->assertSame('pending', $message->delivery_status);
+        Queue::assertPushed(DeliverWhatsAppMessage::class, 1);
+    }
+
     public function test_recent_inbound_without_sent_at_uses_created_at_for_customer_service_window(): void
     {
         config(['services.meta.graph_api_version' => 'v24.0']);
