@@ -53,6 +53,8 @@ class WhatsAppMediaController extends Controller
         abort_unless($metadataResponse->successful(), 502);
         $mediaUrl = $metadataResponse->json('url');
         abort_unless(is_string($mediaUrl), 502);
+        $reportedSize = $metadataResponse->json('file_size');
+        abort_if(is_numeric($reportedSize) && (int) $reportedSize > 25 * 1024 * 1024, 413);
 
         $parts = parse_url($mediaUrl);
         $host = strtolower((string) ($parts['host'] ?? ''));
