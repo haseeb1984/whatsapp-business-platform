@@ -385,6 +385,73 @@ Artisan::command('appointments:reconcile-calendar-pending {--tenant=}', function
     return self::SUCCESS;
 })->purpose('Recover stale calendar-pending appointments through deterministic provider reconciliation');
 
+Artisan::command('appointments:reconcile-calendar-deletions {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $dispatched = 0;
+
+    $dispatchForTenant = function (string $id) use (&$dispatched): void {
+        \\App\\Support\\Tenancy\\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            $candidates = \\App\\Models\\Appointment::query()
+                ->where('status', 'confirmed')
+                ->whereIn('calendar_sync_status', ['pending', 'unknown'])
+                ->whereNotNull('external_event_id')
+                ->where('updated_at', '<=', now()->subMinutes(10))
+                ->whereHas('events', fn ($events) => $events->whereIn('event_type', [
+                    'calendar_deletion_started',
+                    'calendar_deletion_retried',
+                    'calendar_deletion_unknown',
+                ]))
+                ->orderBy('updated_at')
+                ->limit(100)
+                ->get(['id']);
+
+            foreach ($candidates as $candidate) {
+                $shouldDispatch = \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($candidate): bool {
+                    $appointment = \\App\\Models\\Appointment::query()->lockForUpdate()->find($candidate->id);
+                    if (! $appointment
+                        || $appointment->status !== 'confirmed'
+                        || ! in_array($appointment->calendar_sync_status, ['pending', 'unknown'], true)
+                        || ! $appointment->external_event_id
+                        || $appointment->updated_at?->greaterThan(now()->subMinutes(10))
+                        || ! $appointment->events()->whereIn('event_type', [
+                            'calendar_deletion_started',
+                            'calendar_deletion_retried',
+                            'calendar_deletion_unknown',
+                        ])->exists()) {
+                        return false;
+                    }
+
+                    // Lease the cancellation intent. The worker checks the provider
+                    // event by its deterministic ID and treats an already-deleted
+                    // event as success, so ambiguous deletes are safe to reconcile.
+                    $appointment->touch();
+
+                    return true;
+                });
+
+                if ($shouldDispatch) {
+                    \\App\\Jobs\\ReconcileAppointmentCalendarDeletion::dispatch($id, $candidate->id)->afterCommit();
+                    $dispatched++;
+                }
+            }
+        });
+    };
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $dispatchForTenant($tenantId);
+    } else {
+        Tenant::query()->where('status', 'active')->orderBy('id')->chunkById(100, function ($tenants) use ($dispatchForTenant): void {
+            foreach ($tenants as $tenant) {
+                $dispatchForTenant($tenant->id);
+            }
+        });
+    }
+
+    $this->info("Dispatched {$dispatched} stale Calendar cancellation job(s).");
+
+    return self::SUCCESS;
+})->purpose('Recover ambiguous confirmed-appointment Calendar deletions without releasing the booking prematurely');
+
 Artisan::command('appointments:reconcile-stale-reschedules {--tenant=}', function (): int {
     $tenantId = $this->option('tenant');
     $dispatched = 0;
@@ -569,6 +636,10 @@ Schedule::command('whatsapp:refresh-expiring-tokens')
     ->withoutOverlapping();
 
 Schedule::command('appointments:reconcile-calendar-pending')
+    ->everyMinute()
+    ->withoutOverlapping();
+
+Schedule::command('appointments:reconcile-calendar-deletions')
     ->everyMinute()
     ->withoutOverlapping();
 
