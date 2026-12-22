@@ -339,6 +339,62 @@ class MetaWhatsAppWebhookTest extends TestCase
         $this->assertSame('123456789012345', $media->metadata['_origin_phone_number_id']);
     }
 
+    public function test_late_inbound_webhook_does_not_move_conversation_activity_cursor_backwards(): void
+    {
+        Queue::fake();
+        $tenant = Tenant::query()->create([
+            'name' => 'Ordered Inbound Workspace',
+            'slug' => 'ordered-inbound-workspace',
+        ]);
+
+        $newerPayload = [
+            'from' => '923001112242',
+            'id' => 'wamid.ordered-newer',
+            'timestamp' => (string) now()->subMinute()->timestamp,
+            'type' => 'text',
+            'text' => ['body' => 'Newer message'],
+        ];
+        $olderPayload = [
+            'from' => '923001112242',
+            'id' => 'wamid.ordered-older',
+            'timestamp' => (string) now()->subMinutes(5)->timestamp,
+            'type' => 'text',
+            'text' => ['body' => 'Older delayed message'],
+        ];
+
+        $newer = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'ordered-newer'),
+            'phone_number_id' => '123456789012345',
+            'event_type' => 'message.received',
+            'payload' => $newerPayload,
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now()->subMinute(),
+        ]);
+        $older = WebhookEvent::query()->create([
+            'tenant_id' => $tenant->id,
+            'provider' => 'meta_whatsapp',
+            'provider_event_key' => hash('sha256', 'ordered-older'),
+            'phone_number_id' => '123456789012345',
+            'event_type' => 'message.received',
+            'payload' => $olderPayload,
+            'status' => 'pending',
+            'attempts' => 0,
+            'received_at' => now(),
+        ]);
+
+        (new ProcessMetaWebhookEvent($newer->id))->handle();
+        (new ProcessMetaWebhookEvent($older->id))->handle();
+
+        $conversation = TenantContext::runForTenant($tenant->id, fn () => Conversation::query()->firstOrFail());
+        $this->assertSame(
+            CarbonImmutable::createFromTimestampUTC((int) $newerPayload['timestamp'])->toDateTimeString(),
+            $conversation->fresh()->last_message_at->toDateTimeString(),
+        );
+    }
+
     public function test_duplicate_inbound_event_after_conversation_close_does_not_create_a_ghost_conversation(): void
     {
         Queue::fake();
