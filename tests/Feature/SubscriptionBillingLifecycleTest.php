@@ -46,7 +46,7 @@ class SubscriptionBillingLifecycleTest extends TestCase
 
     public function test_active_subscription_receives_renewal_invoice_before_anniversary_without_losing_paid_access(): void
     {
-        $endsAt = now()->addDays(7)->setTime(12, 0);
+        $endsAt = now()->addDays(7)->subHour();
         [$tenant, $subscription] = $this->makeSubscription(endsAt: $endsAt);
 
         Artisan::call('billing:process-subscriptions');
