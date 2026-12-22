@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Exceptions\AiProviderException;
 use App\Models\Tenant;
+use App\Models\SubscriptionPlan;
+use App\Models\TenantSubscription;
 use App\Services\AI\GroqProvider;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -313,7 +315,7 @@ class AiUsageMeteringTest extends TestCase
         ]);
 
         $reserved = TenantContext::runForTenant($tenant->id, function (): array {
-            $quota = app(\\App\\Services\\AI\\AiUsageQuota::class);
+            $quota = app(\App\Services\AI\AiUsageQuota::class);
 
             return [$quota->reserveRequest(10), $quota->reserveRequest(10)];
         });
