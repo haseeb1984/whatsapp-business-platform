@@ -121,9 +121,15 @@ class WhatsAppMessageService
             $tenant = Tenant::query()->whereKey(app(TenantContext::class)->id())->lockForUpdate()->firstOrFail();
             app(WhatsAppMessageQuota::class)->assertCapacity($tenant);
 
-            $connection = WhatsAppConnection::query()
-                ->where('status', 'active')
-                ->first();
+            $originPhoneNumberId = data_get($lastInbound?->metadata, '_origin_phone_number_id');
+            $connectionQuery = WhatsAppConnection::query()->where('status', 'active');
+            if (is_string($originPhoneNumberId) && $originPhoneNumberId !== '') {
+                // Replies must leave through the same business number that
+                // received the customer message. Never silently fall back to a
+                // different number when that originating connection is offline.
+                $connectionQuery->where('phone_number_id', $originPhoneNumberId);
+            }
+            $connection = $connectionQuery->first();
 
             if (! $connection) {
                 throw ValidationException::withMessages([
