@@ -33,7 +33,7 @@ class GroqProvider implements AiProviderInterface
         $model = app(GroqModelResolver::class)->resolve($apiKey);
 
         $tenantId = app(TenantContext::class)->id();
-        $cooldownKey = 'groq:rate_limit_cooldown:tenant:'.$tenantId;
+        $cooldownKey = 'groq:rate_limit_cooldown:tenant:'.$tenantId.':'.hash('sha256', $apiKey);
 
         if (Cache::get($cooldownKey, false) === true) {
             app(AiUsageRecorder::class)->record('groq', $model, 'rate_limited_cooldown');
