@@ -272,6 +272,7 @@ class GroqProviderTelemetryTest extends TestCase
         }
 
         Http::assertSentCount(1);
+        $this->assertTrue(Cache::get('groq:rate_limit_cooldown:tenant:'.app(TenantContext::class)->id().':'.hash('sha256', 'test-groq-secret')));
     }
 
     public function test_rotating_tenant_groq_credentials_does_not_inherit_the_previous_key_cooldown(): void
