@@ -149,11 +149,14 @@ class SubscriptionCancellationTest extends TestCase
             'billing_invoice_id' => $invoice->id,
             'billing_payment_method_id' => null,
             'submitted_by' => $user->id,
+            'reviewed_by' => null,
             'amount' => $invoice->total,
             'currency' => $invoice->currency,
             'transaction_reference' => 'PENDING-CANCEL-'.Str::upper(Str::random(8)),
             'receipt_path' => null,
             'status' => 'pending',
+            'customer_note' => null,
+            'review_note' => null,
         ]);
 
         $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
