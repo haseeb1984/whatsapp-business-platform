@@ -272,7 +272,37 @@ class GroqProviderTelemetryTest extends TestCase
         }
 
         Http::assertSentCount(1);
-        $this->assertTrue(Cache::get('groq:rate_limit_cooldown:tenant:'.app(TenantContext::class)->id()));
+        $this->assertTrue(Cache::get('groq:rate_limit_cooldown:tenant:'.app(TenantContext::class)->id().':'.hash('sha256', 'test-groq-secret')));
+    }
+
+    public function test_rotating_tenant_groq_credentials_does_not_inherit_the_previous_key_cooldown(): void
+    {
+        Http::fake([
+            'api.groq.com/openai/v1/chat/completions' => Http::sequence()
+                ->push(['error' => ['message' => 'rate limited']], 429)
+                ->push([
+                    'choices' => [['message' => ['content' => 'New credential answer']]],
+                    'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5],
+                ], 200),
+        ]);
+
+        $provider = app(GroqProvider::class);
+        try {
+            $provider->generate([['role' => 'user', 'content' => 'first credential request']]);
+            $this->fail('The first credential should be rate limited.');
+        } catch (AiProviderException $exception) {
+            $this->assertTrue($exception->retryable);
+        }
+
+        $tenant = app(TenantContext::class)->tenant();
+        $tenant->forceFill([
+            'settings' => ['groq_api_key_encrypted' => Crypt::encryptString('rotated-groq-secret')],
+        ])->save();
+
+        $this->assertSame('New credential answer', $provider->generate([
+            ['role' => 'user', 'content' => 'request using rotated credential'],
+        ]));
+        Http::assertSentCount(2);
     }
 
     public function test_one_tenants_rate_limit_cooldown_does_not_block_another_tenant(): void
