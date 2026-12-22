@@ -140,7 +140,7 @@ class MetaWhatsAppWebhookController extends Controller
 
                         $eventId = (string) Str::uuid();
                         $eventKey = hash('sha256', $serialized);
-                        DB::table('webhook_events')->insertOrIgnore([
+                        $inserted = DB::table('webhook_events')->insertOrIgnore([
                             'id' => $eventId,
                             'tenant_id' => $tenantId,
                             'provider' => 'meta_whatsapp',
@@ -156,15 +156,12 @@ class MetaWhatsAppWebhookController extends Controller
                             'updated_at' => now(),
                         ]);
 
-                        if ($tenantId) {
-                            $storedEvent = DB::table('webhook_events')
-                                ->where('provider', 'meta_whatsapp')
-                                ->where('provider_event_key', $eventKey)
-                                ->first(['id', 'status']);
-
-                            if ($storedEvent && $storedEvent->status === 'pending') {
-                                ProcessMetaWebhookEvent::dispatch($storedEvent->id)->afterCommit();
-                            }
+                        // Only the request that inserted the durable outbox row owns
+                        // its initial dispatch. Provider retries must not enqueue a
+                        // second worker for an already-pending event; stale-event
+                        // recovery remains responsible for lost queue dispatches.
+                        if ($tenantId && $inserted === 1) {
+                            ProcessMetaWebhookEvent::dispatch($eventId)->afterCommit();
                         }
                     }
                 }
