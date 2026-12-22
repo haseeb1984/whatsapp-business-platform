@@ -15,7 +15,18 @@ class RecordAuditEvent
     public function handle(Request $request, Closure $next): Response
     {
         $routeName = $request->route()?->getName();
-        $sensitiveReadRoutes = ['business.data-export', 'business.data-governance.index', 'conversations.show', 'platform.support-access.diagnostics', 'platform.tenants.export', 'platform.billing.payments.receipt'];
+        $sensitiveReadRoutes = [
+            'business.data-export',
+            'business.data-governance.index',
+            'conversations.show',
+            'platform.dashboard',
+            'platform.billing.index',
+            'platform.billing.payments.receipt',
+            'platform.assisted-onboarding.index',
+            'platform.support-access.index',
+            'platform.support-access.diagnostics',
+            'platform.tenants.export',
+        ];
         $isMutation = in_array($request->method(), ['POST', 'PUT', 'PATCH', 'DELETE'], true)
             || $routeName === 'business.calendar.callback';
         $isSensitiveRead = $request->isMethod('GET') && in_array($routeName, $sensitiveReadRoutes, true);
