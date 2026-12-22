@@ -105,7 +105,7 @@ class MetaWhatsAppWebhookTest extends TestCase
         ], $raw)->assertOk();
 
         $this->assertDatabaseCount('webhook_events', 1);
-        Queue::assertPushed(ProcessMetaWebhookEvent::class);
+        Queue::assertPushed(ProcessMetaWebhookEvent::class, 1);
     }
 
     public function test_stop_keyword_persists_opt_out_and_prevents_automation_dispatch(): void
