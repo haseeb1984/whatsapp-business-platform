@@ -245,7 +245,9 @@ class AppointmentLifecycleService
             $boundedLimit = max(1, min($limit, 500));
             $ids = Appointment::query()
                 ->where('status', 'pending_hold')
-                ->where('hold_expires_at', '<=', now())
+                ->where(function ($expiry): void {
+                    $expiry->whereNull('hold_expires_at')->orWhere('hold_expires_at', '<=', now());
+                })
                 ->orderBy('hold_expires_at')
                 ->limit($boundedLimit)
                 ->pluck('id');
@@ -255,8 +257,7 @@ class AppointmentLifecycleService
                 DB::transaction(function () use ($id, &$expired): void {
                     $appointment = Appointment::query()->lockForUpdate()->find($id);
                     if (! $appointment || $appointment->status !== 'pending_hold'
-                        || ! $appointment->hold_expires_at
-                        || $appointment->hold_expires_at->greaterThan(now())) {
+                        || ($appointment->hold_expires_at && $appointment->hold_expires_at->greaterThan(now()))) {
                         return;
                     }
 
