@@ -108,7 +108,7 @@ class GoogleCalendarRescheduleApiTest extends TestCase
             TenantContext::runForTenant($tenant->id, fn () => app(GoogleCalendarService::class)
                 ->updateAppointmentEvent($appointment, CarbonImmutable::now()->addDays(2), CarbonImmutable::now()->addDays(2)->addMinutes(30)));
             $this->fail('An event not owned by this appointment must never be modified.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('ownership could not be verified', $exception->getMessage());
         }
 
