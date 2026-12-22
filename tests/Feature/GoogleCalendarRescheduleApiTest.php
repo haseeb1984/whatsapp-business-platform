@@ -22,11 +22,19 @@ class GoogleCalendarRescheduleApiTest extends TestCase
     public function test_google_calendar_event_is_patched_to_the_new_appointment_time(): void
     {
         [$tenant, $appointment] = $this->calendarAppointment();
-        Http::fake([
-            'www.googleapis.com/calendar/v3/calendars/primary/events/google-event-reschedule' => Http::response([
-                'id' => 'google-event-reschedule',
-            ], 200),
-        ]);
+        Http::fake(function ($request) use ($appointment) {
+            if ($request->method() === 'GET') {
+                return Http::response([
+                    'id' => 'google-event-reschedule',
+                    'extendedProperties' => ['private' => [
+                        'platformAppointmentId' => $appointment->id,
+                        'platformTenantId' => $appointment->tenant_id,
+                    ]],
+                ], 200);
+            }
+
+            return Http::response(['id' => 'google-event-reschedule'], 200);
+        });
 
         $newStart = CarbonImmutable::parse('2026-11-25 06:00:00 UTC');
         $newEnd = $newStart->addMinutes(30);
@@ -77,6 +85,34 @@ class GoogleCalendarRescheduleApiTest extends TestCase
         Http::assertSent(fn ($request) => $request->method() === 'PATCH');
         Http::assertSent(fn ($request) => $request->method() === 'GET'
             && str_ends_with($request->url(), '/events/google-event-reschedule'));
+    }
+
+    public function test_reschedule_refuses_to_modify_a_calendar_event_owned_by_another_appointment(): void
+    {
+        [$tenant, $appointment] = $this->calendarAppointment();
+        Http::fake(function ($request) use ($appointment) {
+            if ($request->method() === 'GET') {
+                return Http::response([
+                    'id' => 'google-event-reschedule',
+                    'extendedProperties' => ['private' => [
+                        'platformAppointmentId' => 'different-appointment',
+                        'platformTenantId' => $appointment->tenant_id,
+                    ]],
+                ], 200);
+            }
+
+            return Http::response(['id' => 'google-event-reschedule'], 200);
+        });
+
+        try {
+            TenantContext::runForTenant($tenant->id, fn () => app(GoogleCalendarService::class)
+                ->updateAppointmentEvent($appointment, CarbonImmutable::now()->addDays(2), CarbonImmutable::now()->addDays(2)->addMinutes(30)));
+            $this->fail('An event not owned by this appointment must never be modified.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('ownership could not be verified', $exception->getMessage());
+        }
+
+        Http::assertNotSent(fn ($request) => $request->method() === 'PATCH');
     }
 
     private function calendarAppointment(): array
