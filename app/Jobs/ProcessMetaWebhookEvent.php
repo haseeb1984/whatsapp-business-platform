@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Queue\SerializesModels;
 use Throwable;
 
@@ -38,6 +39,30 @@ class ProcessMetaWebhookEvent implements ShouldQueue
     public function backoff(): array
     {
         return [10, 30, 60, 120];
+    }
+
+    /**
+     * Serialize inbound messages for one WhatsApp business number. The database
+     * queue's FIFO reservation order is then preserved across workers; a later
+     * inbound event is released rather than racing ahead of an earlier one.
+     */
+    public function middleware(): array
+    {
+        $event = DB::table('webhook_events')->where('id', $this->eventId)->first([
+            'event_type',
+            'phone_number_id',
+        ]);
+
+        if (! $event || $event->event_type !== 'message.received'
+            || ! is_string($event->phone_number_id) || $event->phone_number_id === '') {
+            return [];
+        }
+
+        return [
+            (new WithoutOverlapping('meta-inbound:'.$event->phone_number_id))
+                ->releaseAfter(5)
+                ->expireAfter(120),
+        ];
     }
 
     public function handle(): void
@@ -331,7 +356,13 @@ class ProcessMetaWebhookEvent implements ShouldQueue
             ],
         );
 
-        $conversation->forceFill(['last_message_at' => $sentAt])->save();
+        // Webhook retries and multiple workers can observe messages out of order.
+        // Keep the conversation's activity cursor monotonic even when an older
+        // provider timestamp is processed after a newer message.
+        $lastMessageAt = $conversation->last_message_at;
+        if ($lastMessageAt === null || $sentAt->greaterThan($lastMessageAt)) {
+            $conversation->forceFill(['last_message_at' => $sentAt])->save();
+        }
 
         $keyword = is_string($body)
             ? mb_strtoupper(trim((string) preg_replace('/\\s+/u', ' ', $body)))
