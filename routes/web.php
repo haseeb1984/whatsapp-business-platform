@@ -29,6 +29,7 @@ use App\Http\Controllers\StaffWorkingHoursController;
 use App\Http\Controllers\FaqController;
 use App\Http\Controllers\WhatsAppConnectionController;
 use App\Http\Controllers\ConversationController;
+use App\Http\Controllers\WhatsAppMediaController;
 use App\Http\Controllers\ProfessionalServiceLeadController;
 use App\Http\Controllers\AppointmentController;
 use App\Http\Controllers\BookingPolicyController;
