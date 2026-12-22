@@ -592,6 +592,61 @@ Schedule::command('messages:dispatch-pending')
     ->everyMinute()
     ->withoutOverlapping();
 
+Artisan::command('webhooks:dispatch-pending {--tenant=}', function (): int {
+    $tenantId = $this->option('tenant');
+    $dispatched = 0;
+
+    $query = DB::table('webhook_events')
+        ->join('tenants', 'tenants.id', '=', 'webhook_events.tenant_id')
+        ->where('tenants.status', 'active')
+        ->where('webhook_events.status', 'pending')
+        ->where('webhook_events.updated_at', '<=', now()->subMinute())
+        ->orderBy('webhook_events.received_at')
+        ->limit(100);
+
+    if (is_string($tenantId) && $tenantId !== '') {
+        $query->where('webhook_events.tenant_id', $tenantId);
+    }
+
+    $candidates = $query->get(['webhook_events.id']);
+
+    foreach ($candidates as $candidate) {
+        $eventId = (string) $candidate->id;
+        $shouldDispatch = DB::transaction(function () use ($eventId): bool {
+            $event = DB::table('webhook_events')->where('id', $eventId)->lockForUpdate()->first();
+
+            if (! $event
+                || $event->status !== 'pending'
+                || ! $event->tenant_id
+                || Carbon\\CarbonImmutable::parse($event->updated_at)->greaterThan(now()->subMinute())
+                || ! Tenant::query()->whereKey($event->tenant_id)->where('status', 'active')->exists()) {
+                return false;
+            }
+
+            // A one-minute lease recovers queue-dispatch failures without
+            // re-enqueuing every pending event on every scheduler tick.
+            DB::table('webhook_events')->where('id', $eventId)->update([
+                'updated_at' => now(),
+            ]);
+
+            return true;
+        });
+
+        if ($shouldDispatch) {
+            ProcessMetaWebhookEvent::dispatch($eventId)->afterCommit();
+            $dispatched++;
+        }
+    }
+
+    $this->info("Dispatched {$dispatched} pending webhook event(s).");
+
+    return self::SUCCESS;
+})->purpose('Recover pending Meta webhook events whose initial queue dispatch was interrupted');
+
+Schedule::command('webhooks:dispatch-pending')
+    ->everyMinute()
+    ->withoutOverlapping();
+
 Artisan::command('webhooks:reconcile-stale-processing {--tenant=}', function (): int {
     $tenantId = $this->option('tenant');
     $dispatched = 0;
