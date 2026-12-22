@@ -46,7 +46,8 @@ class GroqProvider implements AiProviderInterface
 
         $maxTokens = max(1, min(8192, (int) ($options['max_tokens'] ?? 256)));
         $reservedTokens = $this->estimateTokenBudget($messages, $maxTokens);
-        if (! app(AiUsageQuota::class)->reserveRequest($reservedTokens)) {
+        $usageDate = now()->toDateString();
+        if (! app(AiUsageQuota::class)->reserveRequest($reservedTokens, $usageDate)) {
             app(AiUsageRecorder::class)->record('groq', $model, 'quota_exceeded');
             Log::warning('Groq request blocked by tenant daily quota.', [
                 'provider' => 'groq', 'model' => $model, 'failure' => 'tenant_daily_quota',
@@ -120,6 +121,7 @@ class GroqProvider implements AiProviderInterface
             app(AiUsageQuota::class)->finalizeTokenReservation(
                 $reservedTokens,
                 $usageReported ? max(0, ($promptTokens ?? 0) + ($completionTokens ?? 0)) : null,
+                $usageDate,
             );
             $reservationFinalized = true;
 
@@ -133,7 +135,7 @@ class GroqProvider implements AiProviderInterface
             return trim($content);
         } finally {
             if (! $reservationFinalized) {
-                app(AiUsageQuota::class)->finalizeTokenReservation($reservedTokens);
+                app(AiUsageQuota::class)->finalizeTokenReservation($reservedTokens, 0, $usageDate);
             }
         }
     }
