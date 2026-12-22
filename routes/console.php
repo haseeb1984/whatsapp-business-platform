@@ -618,7 +618,7 @@ Artisan::command('webhooks:dispatch-pending {--tenant=}', function (): int {
             if (! $event
                 || $event->status !== 'pending'
                 || ! $event->tenant_id
-                || Carbon\\CarbonImmutable::parse($event->updated_at)->greaterThan(now()->subMinute())
+                || \Carbon\CarbonImmutable::parse($event->updated_at)->greaterThan(now()->subMinute())
                 || ! Tenant::query()->whereKey($event->tenant_id)->where('status', 'active')->exists()) {
                 return false;
             }
