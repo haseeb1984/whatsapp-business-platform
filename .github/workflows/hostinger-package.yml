@@ -5,6 +5,7 @@ on:
   # This marker file is changed only after the owner requests a fresh ZIP.
   push:
     branches:
+      - 'main'
       - 'release/core-checkout-integrated'
     paths:
       - '.github/hostinger-package-request.txt'
