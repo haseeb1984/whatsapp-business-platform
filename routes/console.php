@@ -162,6 +162,19 @@ Artisan::command('appointments:dispatch-reminders {--tenant=}', function (): int
                         })
                         ->orWhere(function ($processing): void {
                             $processing->where('status', 'processing')->where('updated_at', '<=', now()->subMinutes(10));
+                        })
+                        ->orWhere(function ($failed): void {
+                            // A queue-exhausted reminder is retryable only if no outbox
+                            // message exists; an existing outbox row owns delivery and
+                            // must never be duplicated by this recovery path.
+                            $failed->where('status', 'failed')
+                                ->where('last_error', 'queue_attempts_exhausted')
+                                ->where('attempts', '<', 10)
+                                ->whereNotExists(function ($messages): void {
+                                    $messages->selectRaw('1')
+                                        ->from('messages')
+                                        ->whereColumn('messages.reminder_id', 'appointment_reminders.id');
+                                });
                         });
                 })
                 ->orderBy('scheduled_at')
@@ -179,8 +192,12 @@ Artisan::command('appointments:dispatch-reminders {--tenant=}', function (): int
                         && (! $reminder->queued_at || $reminder->queued_at->lessThanOrEqualTo(now()->subMinutes(10)));
                     $staleProcessing = $reminder->status === 'processing'
                         && $reminder->updated_at?->lessThanOrEqualTo(now()->subMinutes(10));
+                    $safeFailedRetry = $reminder->status === 'failed'
+                        && $reminder->last_error === 'queue_attempts_exhausted'
+                        && $reminder->attempts < 10
+                        && ! \\App\\Models\\Message::query()->where('reminder_id', $reminder->id)->exists();
 
-                    if ($reminder->status === 'pending' || $staleQueued || $staleProcessing) {
+                    if ($reminder->status === 'pending' || $staleQueued || $staleProcessing || $safeFailedRetry) {
                         $reminder->forceFill([
                             'status' => 'queued',
                             'queued_at' => now(),
