@@ -136,7 +136,7 @@ class GoogleCalendarRescheduleApiTest extends TestCase
             TenantContext::runForTenant($tenant->id, fn () => app(GoogleCalendarService::class)
                 ->deleteAppointmentEvent($appointment));
             $this->fail('An event not owned by this appointment must never be deleted.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('ownership could not be verified', $exception->getMessage());
         }
 
