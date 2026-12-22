@@ -121,6 +121,16 @@ class AppointmentAvailabilityTest extends TestCase
 
         $afterExpiry = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
         $this->assertContains('10:15', array_column($afterExpiry, 'local_start'));
+
+        // A legacy/malformed hold with no expiry is not safe to treat as free.
+        TenantContext::runForTenant($tenant->id, fn () => $appointment->forceFill(['hold_expires_at' => null])->save());
+        $withoutExpiry = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $this->assertNotContains('10:15', array_column($withoutExpiry, 'local_start'));
+
+        TenantContext::runForTenant($tenant->id, fn () => app(\\App\\Services\\Booking\\AppointmentLifecycleService::class)->expireHoldsForTenant($tenant->id));
+        $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'status' => 'expired']);
+        $afterReconciliation = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
+        $this->assertContains('10:15', array_column($afterReconciliation, 'local_start'));
     }
 
     public function test_booking_hold_is_idempotent_and_never_marked_confirmed_without_calendar_sync(): void
