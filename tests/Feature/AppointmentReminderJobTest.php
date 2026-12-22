@@ -237,6 +237,51 @@ class AppointmentReminderJobTest extends TestCase
         ]);
     }
 
+    public function test_scheduler_recovers_queue_exhausted_reminders_only_when_no_outbox_message_exists(): void
+    {
+        [$tenant, $appointment, $retryable] = $this->confirmedReminder('reminder-safe-recovery', 'AUTO_ACTIVE', 1);
+        $outboxOwned = TenantContext::runForTenant($tenant->id, fn () =>
+            AppointmentReminder::query()->where('appointment_id', $appointment->id)
+                ->where('reminder_type', '24_hours')->firstOrFail());
+
+        TenantContext::runForTenant($tenant->id, function () use ($retryable, $outboxOwned): void {
+            $retryable->forceFill([
+                'status' => 'failed',
+                'last_error' => 'queue_attempts_exhausted',
+                'attempts' => 3,
+                'scheduled_at' => now()->subMinute(),
+            ])->save();
+            $outboxOwned->forceFill([
+                'status' => 'failed',
+                'last_error' => 'queue_attempts_exhausted',
+                'attempts' => 3,
+                'scheduled_at' => now()->subMinute(),
+            ])->save();
+
+            Message::query()->create([
+                'reminder_id' => $outboxOwned->id,
+                'direction' => 'outbound',
+                'message_type' => 'template',
+                'body' => 'Appointment reminder',
+                'delivery_status' => 'unknown',
+                'metadata' => ['actor' => 'automation'],
+            ]);
+        });
+
+        Queue::fake();
+
+        $this->artisan('appointments:dispatch-reminders', ['--tenant' => $tenant->id])
+            ->expectsOutput('Dispatched 1 appointment reminder job(s).')
+            ->assertExitCode(0);
+
+        Queue::assertPushed(ProcessAppointmentReminder::class, 1);
+        Queue::assertPushed(ProcessAppointmentReminder::class, fn (ProcessAppointmentReminder $job): bool =>
+            $job->tenantId === $tenant->id && $job->reminderId === $retryable->id);
+
+        $this->assertDatabaseHas('appointment_reminders', ['id' => $retryable->id, 'status' => 'queued']);
+        $this->assertDatabaseHas('appointment_reminders', ['id' => $outboxOwned->id, 'status' => 'failed']);
+    }
+
     public function test_scheduler_dispatches_due_reminders_in_a_tenant_scoped_batch(): void
     {
         [$tenant, $appointment, $reminder] = $this->confirmedReminder('reminder-scheduler', 'AUTO_ACTIVE', 1);
