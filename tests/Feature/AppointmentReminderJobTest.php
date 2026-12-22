@@ -239,7 +239,7 @@ class AppointmentReminderJobTest extends TestCase
 
     public function test_scheduler_recovers_queue_exhausted_reminders_only_when_no_outbox_message_exists(): void
     {
-        [$tenant, $appointment, $retryable] = $this->confirmedReminder('reminder-safe-recovery', 'AUTO_ACTIVE', 1);
+        [$tenant, $appointment, $retryable, $conversation] = $this->confirmedReminder('reminder-safe-recovery', 'AUTO_ACTIVE', 1);
         $outboxOwned = TenantContext::runForTenant($tenant->id, fn () =>
             AppointmentReminder::query()->where('appointment_id', $appointment->id)
                 ->where('reminder_type', '24_hours')->firstOrFail());
@@ -259,6 +259,7 @@ class AppointmentReminderJobTest extends TestCase
             ])->save();
 
             Message::query()->create([
+                'conversation_id' => $conversation->id,
                 'reminder_id' => $outboxOwned->id,
                 'direction' => 'outbound',
                 'message_type' => 'template',
