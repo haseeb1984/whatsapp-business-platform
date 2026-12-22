@@ -263,14 +263,19 @@ class DeliverWhatsAppMessage implements ShouldQueue
     private function deliverWhileCustomerLocked(array $context, MetaWhatsAppGraphApi $graphApi): void
     {
         DB::transaction(function () use ($context, $graphApi): void {
-            $conversation = Conversation::query()->find($context['conversation_id']);
-            $customer = $conversation
+            $conversationSnapshot = Conversation::query()->find($context['conversation_id']);
+            $customer = $conversationSnapshot
                 ? Customer::query()
                     ->where('tenant_id', $this->tenantId)
-                    ->whereKey($conversation->customer_id)
+                    ->whereKey($conversationSnapshot->customer_id)
                     ->lockForUpdate()
                     ->first()
                 : null;
+            // Handover and assignment actions lock the conversation row. Re-lock
+            // it after the customer (the established deletion lock order) so a
+            // takeover cannot slip between the first eligibility check and the
+            // actual provider request.
+            $conversation = Conversation::query()->lockForUpdate()->find($context['conversation_id']);
             $message = Message::query()->lockForUpdate()->find($context['message_id']);
 
             if (! $message || $message->delivery_status !== 'sending') {
@@ -292,6 +297,19 @@ class DeliverWhatsAppMessage implements ShouldQueue
             }
 
             $metadata = $message->metadata ?? [];
+            $actor = $metadata['actor'] ?? 'automation';
+            if ($actor === 'staff') {
+                $staffUserId = $metadata['staff_user_id'] ?? null;
+                if (! in_array($conversation->automation_state, ['HUMAN_ACTIVE', 'WAITING_FOR_STAFF'], true)
+                    || ! is_numeric($staffUserId)
+                    || (int) $conversation->assigned_user_id !== (int) $staffUserId) {
+                    $this->failBeforeSend($message, 'staff_assignment_changed_before_provider_request');
+                    return;
+                }
+            } elseif ($conversation->automation_state !== 'AUTO_ACTIVE') {
+                $this->failBeforeSend($message, 'automation_handover_before_provider_request');
+                return;
+            }
             $connection = WhatsAppConnection::query()
                 ->whereKey($context['connection']->id)
                 ->where('status', 'active')
