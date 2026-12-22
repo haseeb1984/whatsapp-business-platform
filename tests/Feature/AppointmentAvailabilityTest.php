@@ -127,7 +127,7 @@ class AppointmentAvailabilityTest extends TestCase
         $withoutExpiry = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
         $this->assertNotContains('10:15', array_column($withoutExpiry, 'local_start'));
 
-        TenantContext::runForTenant($tenant->id, fn () => app(\\App\\Services\\Booking\\AppointmentLifecycleService::class)->expireHoldsForTenant($tenant->id));
+        TenantContext::runForTenant($tenant->id, fn () => app(\App\Services\Booking\AppointmentLifecycleService::class)->expireHoldsForTenant($tenant->id));
         $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'status' => 'expired']);
         $afterReconciliation = TenantContext::runForTenant($tenant->id, fn () => app(AppointmentAvailabilityService::class)->availableSlots($service->id, '2026-11-23', $staff->id));
         $this->assertContains('10:15', array_column($afterReconciliation, 'local_start'));
