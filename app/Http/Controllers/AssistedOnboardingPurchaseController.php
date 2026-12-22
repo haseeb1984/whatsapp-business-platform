@@ -58,11 +58,12 @@ class AssistedOnboardingPurchaseController extends Controller
                 ->latest()
                 ->firstOrFail();
             abort_if($subscription->cancel_at_period_end, 409, 'Cancellation is already scheduled for the end of this billing period.');
-            abort_if($subscription->status === 'active' && ! $subscription->ends_at, 409, 'This subscription has no paid-period end date.');
-
+            // An active subscription without an end date has no future paid-period boundary
+            // to schedule against, so cancellation must take effect immediately.
             $immediateCancellation = $subscription->status === 'pending'
                 || $subscription->status === 'past_due'
-                || ($subscription->ends_at && $subscription->ends_at->lessThanOrEqualTo(now()));
+                || ! $subscription->ends_at
+                || $subscription->ends_at->lessThanOrEqualTo(now());
 
             $subscriptionInvoices = BillingInvoice::query()
                 ->where('tenant_id', $tenantId)
