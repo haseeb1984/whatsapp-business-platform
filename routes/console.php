@@ -195,7 +195,7 @@ Artisan::command('appointments:dispatch-reminders {--tenant=}', function (): int
                     $safeFailedRetry = $reminder->status === 'failed'
                         && $reminder->last_error === 'queue_attempts_exhausted'
                         && $reminder->attempts < 10
-                        && ! \\App\\Models\\Message::query()->where('reminder_id', $reminder->id)->exists();
+                        && ! \App\Models\Message::query()->where('reminder_id', $reminder->id)->exists();
 
                     if ($reminder->status === 'pending' || $staleQueued || $staleProcessing || $safeFailedRetry) {
                         $reminder->forceFill([
@@ -407,8 +407,8 @@ Artisan::command('appointments:reconcile-calendar-deletions {--tenant=}', functi
     $dispatched = 0;
 
     $dispatchForTenant = function (string $id) use (&$dispatched): void {
-        \\App\\Support\\Tenancy\\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
-            $candidates = \\App\\Models\\Appointment::query()
+        \App\Support\Tenancy\TenantContext::runForTenant($id, function () use ($id, &$dispatched): void {
+            $candidates = \App\Models\Appointment::query()
                 ->where('status', 'confirmed')
                 ->whereIn('calendar_sync_status', ['pending', 'unknown'])
                 ->whereNotNull('external_event_id')
@@ -423,8 +423,8 @@ Artisan::command('appointments:reconcile-calendar-deletions {--tenant=}', functi
                 ->get(['id']);
 
             foreach ($candidates as $candidate) {
-                $shouldDispatch = \\Illuminate\\Support\\Facades\\DB::transaction(function () use ($candidate): bool {
-                    $appointment = \\App\\Models\\Appointment::query()->lockForUpdate()->find($candidate->id);
+                $shouldDispatch = \Illuminate\Support\Facades\DB::transaction(function () use ($candidate): bool {
+                    $appointment = \App\Models\Appointment::query()->lockForUpdate()->find($candidate->id);
                     if (! $appointment
                         || $appointment->status !== 'confirmed'
                         || ! in_array($appointment->calendar_sync_status, ['pending', 'unknown'], true)
@@ -447,7 +447,7 @@ Artisan::command('appointments:reconcile-calendar-deletions {--tenant=}', functi
                 });
 
                 if ($shouldDispatch) {
-                    \\App\\Jobs\\ReconcileAppointmentCalendarDeletion::dispatch($id, $candidate->id)->afterCommit();
+                    \App\Jobs\ReconcileAppointmentCalendarDeletion::dispatch($id, $candidate->id)->afterCommit();
                     $dispatched++;
                 }
             }
