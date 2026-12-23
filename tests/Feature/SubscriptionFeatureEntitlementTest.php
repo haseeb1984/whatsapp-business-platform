@@ -47,6 +47,7 @@ class SubscriptionFeatureEntitlementTest extends TestCase
             'plan_snapshot' => [
                 'plan_id' => $plan->id,
                 'plan_name' => $plan->name,
+                'feature_entitlements_enforced' => true,
                 'feature_entitlements' => ['ai_assistant' => false, 'shared_inbox' => true],
                 'limits' => [],
             ],
