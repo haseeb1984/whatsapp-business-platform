@@ -261,6 +261,9 @@ Route::middleware(['auth', 'auth.session', EnforceSessionVersion::class, EnsureP
         Route::post('/conversations/{conversation}/handover', [ConversationController::class, 'requestHandover'])->middleware('throttle:tenant-admin-write')->name('conversations.handover');
         Route::post('/conversations/{conversation}/reply', [ConversationController::class, 'reply'])->middleware('throttle:60,1')->name('conversations.reply');
         Route::post('/conversations/{conversation}/notes', [ConversationController::class, 'addNote'])->middleware('throttle:30,1')->name('conversations.notes.store');
+        Route::middleware('tenant.role:business_admin,manager')->group(function (): void {
+            Route::post('/conversations/{conversation}/messages/{message}/delivery-review', [ConversationController::class, 'reconcileUnknownDelivery'])->middleware('throttle:tenant-admin-write')->name('conversations.messages.delivery-review');
+        });
         Route::middleware('business.type:professional_services')->group(function (): void {
             Route::get('/business/leads', [ProfessionalServiceLeadController::class, 'index'])->name('business.leads.index');
             Route::post('/business/leads/{lead}/assignment', [ProfessionalServiceLeadController::class, 'assign'])->middleware('throttle:tenant-admin-write')->name('business.leads.assign');

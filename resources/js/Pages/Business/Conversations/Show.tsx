@@ -3,7 +3,8 @@ import { Head, router, useForm, usePage } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 import { useEffect } from 'react';
 
-type Message = { id: string; direction: string; message_type: string; body: string | null; delivery_status: string; sent_at: string | null; media_url: string | null };
+type DeliveryReview = { outcome: string; reason: string; actor_user_id: number; reviewed_at: string };
+type Message = { id: string; direction: string; message_type: string; body: string | null; delivery_status: string; manual_reconciliation: DeliveryReview | null; sent_at: string | null; media_url: string | null };
 type Note = { id: string; body: string; author: string; created_at: string | null };
 type TeamMember = { id: number; name: string; email: string };
 type Conversation = {
@@ -45,6 +46,7 @@ export default function ConversationShow() {
 
     const isOwner = conversation.assigned_user_id === current_user_id;
     const isAdmin = current_user_role === 'business_admin';
+    const canReviewDelivery = isAdmin || current_user_role === 'manager';
     const humanActive = conversation.automation_state === 'HUMAN_ACTIVE' && isOwner;
     const canTake = conversation.status === 'open'
         && conversation.automation_state !== 'HUMAN_ACTIVE'
@@ -104,6 +106,29 @@ export default function ConversationShow() {
                         {messages.map(message => <div key={message.id} className={'max-w-3xl rounded-xl p-4 ' + (message.direction === 'outbound' ? 'ml-auto bg-blue-50' : 'bg-slate-100')}>
                             <div className="flex items-center justify-between gap-3 text-xs text-slate-500"><span>{message.direction === 'outbound' ? 'Business' : 'Customer'} · {message.message_type}</span><span>{deliveryLabels[message.delivery_status] || message.delivery_status}</span></div>
                             <p className="mt-2 whitespace-pre-wrap text-sm text-slate-800">{message.body || '[' + message.message_type + ' message]'}</p>
+                            {message.manual_reconciliation && <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700">
+                                <p className="font-semibold">Staff delivery review · {message.manual_reconciliation.outcome.replaceAll('_', ' ')}</p>
+                                <p className="mt-1">{message.manual_reconciliation.reason}</p>
+                                <p className="mt-1 text-slate-500">Reviewed {new Date(message.manual_reconciliation.reviewed_at).toLocaleString()} · Provider status at review: unknown · Current: {deliveryLabels[message.delivery_status] || message.delivery_status}</p>
+                            </div>}
+                            {message.delivery_status === 'unknown' && !message.manual_reconciliation && canReviewDelivery && <form onSubmit={event => {
+                                event.preventDefault();
+                                const form = new FormData(event.currentTarget);
+                                router.post('/conversations/' + conversation.id + '/messages/' + message.id + '/delivery-review', {
+                                    outcome: String(form.get('outcome') || ''),
+                                    reason: String(form.get('reason') || ''),
+                                });
+                            }} className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                                <p className="text-sm font-semibold text-amber-900">Review unknown delivery</p>
+                                <p className="mt-1 text-xs text-amber-800">Record what the customer confirmed. This does not change Meta's delivery status and will not resend the message.</p>
+                                <select name="outcome" required className="mt-2 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900">
+                                    <option value="customer_confirmed_received">Customer confirmed received</option>
+                                    <option value="customer_confirmed_not_received">Customer confirmed not received</option>
+                                    <option value="unable_to_confirm">Unable to confirm</option>
+                                </select>
+                                <textarea name="reason" required minLength={10} maxLength={500} rows={2} className="mt-2 w-full rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900" placeholder="Record how this was confirmed (10–500 characters)." />
+                                <button className="mt-2 rounded-lg bg-amber-800 px-3 py-2 text-xs font-semibold text-white">Save delivery review</button>
+                            </form>}
                             {message.media_url && (message.message_type === 'image' || message.message_type === 'sticker') && <img src={message.media_url} alt={message.body || 'WhatsApp image attachment'} loading="lazy" className="mt-3 max-h-96 max-w-full rounded-lg object-contain" />}
                             {message.media_url && message.message_type === 'video' && <video src={message.media_url} controls preload="metadata" className="mt-3 max-h-96 max-w-full rounded-lg" />}
                             {message.media_url && message.message_type === 'audio' && <audio src={message.media_url} controls preload="none" className="mt-3 w-full" />}

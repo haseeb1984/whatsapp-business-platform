@@ -114,6 +114,7 @@ class ConversationController extends Controller
                 'message_type' => $message->message_type,
                 'body' => $message->body,
                 'delivery_status' => $message->delivery_status,
+                'manual_reconciliation' => data_get($message->metadata, 'manual_reconciliation'),
                 'sent_at' => $message->sent_at?->toIso8601String(),
                 'media_url' => $message->direction === 'inbound'
                     && in_array($message->message_type, ['image', 'video', 'audio', 'document', 'sticker'], true)
@@ -275,6 +276,59 @@ class ConversationController extends Controller
         app(ConversationNotificationService::class)->handover($conversationId);
 
         return back()->with('success', 'Automation paused and staff handover requested.');
+    }
+
+    public function reconcileUnknownDelivery(Request $request, string $conversationId, string $messageId): RedirectResponse
+    {
+        $validated = $request->validate([
+            'outcome' => ['required', Rule::in(['customer_confirmed_received', 'customer_confirmed_not_received', 'unable_to_confirm'])],
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
+        ]);
+
+        DB::transaction(function () use ($request, $conversationId, $messageId, $validated): void {
+            $conversation = Conversation::query()->findOrFail($conversationId);
+            $message = Message::query()
+                ->where('conversation_id', $conversation->id)
+                ->where('direction', 'outbound')
+                ->lockForUpdate()
+                ->findOrFail($messageId);
+
+            abort_unless($message->delivery_status === 'unknown', 409, 'Only messages with unknown provider delivery status can be reviewed.');
+
+            $metadata = $message->metadata ?? [];
+            abort_if(isset($metadata['manual_reconciliation']), 409, 'This message has already been reviewed.');
+
+            $review = [
+                'outcome' => $validated['outcome'],
+                'reason' => trim($validated['reason']),
+                'actor_user_id' => $request->user()->id,
+                'reviewed_at' => now()->toIso8601String(),
+            ];
+
+            // This records a human observation only. The provider delivery status
+            // remains unknown and the outbox is never re-queued or resent.
+            $message->forceFill([
+                'metadata' => array_merge($metadata, ['manual_reconciliation' => $review]),
+            ])->save();
+
+            AuditEvent::query()->create([
+                'tenant_id' => app(TenantContext::class)->id(),
+                'actor_user_id' => $request->user()->id,
+                'event' => 'conversations.message_delivery_reviewed',
+                'subject_type' => Message::class,
+                'subject_id' => $message->id,
+                'ip_address' => $request->ip(),
+                'user_agent' => mb_substr((string) $request->userAgent(), 0, 500),
+                'metadata' => [
+                    'conversation_id' => $conversation->id,
+                    'outcome' => $validated['outcome'],
+                    'provider_delivery_status' => 'unknown',
+                ],
+                'created_at' => now(),
+            ]);
+        });
+
+        return back()->with('success', 'Delivery review recorded. Provider status remains unknown; no message was resent.');
     }
 
     public function reply(Request $request, string $conversationId, WhatsAppMessageService $messenger): RedirectResponse
