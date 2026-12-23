@@ -17,6 +17,7 @@ class SubscriptionPlanController extends Controller
     {
         return Inertia::render('Platform/SubscriptionPlans', [
             'plans' => SubscriptionPlan::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'featureCatalogue' => config('subscription_features.catalogue', []),
         ]);
     }
 
@@ -57,6 +58,8 @@ class SubscriptionPlanController extends Controller
             'yearly_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'features' => ['required', 'array', 'max:30'],
             'features.*' => ['required', 'string', 'max:180'],
+            'feature_entitlements' => ['required', 'array'],
+            'feature_entitlements.*' => ['required', 'boolean'],
             'limits' => ['required', 'array'],
             'limits.ai_requests_per_day' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000000'],
             'limits.ai_tokens_per_day' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000000'],
