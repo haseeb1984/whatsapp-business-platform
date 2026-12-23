@@ -7,7 +7,7 @@ function PlanEditor({ plan, featureCatalogue }: { plan: Plan; featureCatalogue: 
     const form = useForm({
         name: plan.name, description: plan.description || '', currency: plan.currency,
         monthly_price: plan.monthly_price || '', yearly_price: plan.yearly_price || '',
-        features: plan.features.join('\\n'), feature_entitlements: plan.feature_entitlements || {}, limits: JSON.stringify(plan.limits || {}, null, 2),
+        features: plan.features.join('\\n'), feature_entitlements: Object.fromEntries(Object.keys(featureCatalogue).map(key => [key, plan.feature_entitlements?.[key] === true])), limits: JSON.stringify(plan.limits || {}, null, 2),
         is_active: plan.is_active, is_public: plan.is_public, is_contact_sales: plan.is_contact_sales, sort_order: plan.sort_order,
     });
     function save(event: React.FormEvent) {
