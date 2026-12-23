@@ -104,5 +104,7 @@ class SubscriptionFeatureEntitlementTest extends TestCase
         $this->assertSame('professional_leads', $entitlements->featureForRoute('business.leads.assign'));
         $this->assertSame('professional_leads', $entitlements->featureForRoute('business.proposals.send'));
         $this->assertSame('appointments', $entitlements->featureForRoute('business.appointments.holds.store'));
+        $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.invitations.store'));
+        $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.members.role'));
     }
 }
