@@ -792,7 +792,7 @@ class RestaurantReservationTest extends TestCase
 
             return [
                 $notification,
-                \\App\\Models\\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
+                \App\Models\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
             ];
         });
 
@@ -803,7 +803,7 @@ class RestaurantReservationTest extends TestCase
             ]),
         ])->save();
 
-        $messenger = \\Mockery::mock(\\App\\Services\\Messaging\\WhatsAppMessageService::class);
+        $messenger = \Mockery::mock(\App\Services\Messaging\WhatsAppMessageService::class);
         $messenger->shouldNotReceive('sendText');
 
         (new SendRestaurantReservationNotification($tenant->id, $notification->id))
