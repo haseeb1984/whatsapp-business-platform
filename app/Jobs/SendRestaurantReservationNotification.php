@@ -8,6 +8,7 @@ use App\Models\Customer;
 use App\Models\RestaurantReservation;
 use App\Models\Message;
 use App\Models\RestaurantReservationNotification;
+use App\Services\Billing\FeatureEntitlement;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Support\Tenancy\TenantContext;
@@ -44,12 +45,17 @@ class SendRestaurantReservationNotification implements ShouldQueue
     public function handle(WhatsAppMessageService $messenger): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($messenger): void {
-            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+            $tenant = app(TenantContext::class)->tenant();
+            $failureReason = ! app(SubscriptionEntitlement::class)->hasPaidAccess($tenant)
+                ? 'paid_access_inactive'
+                : (! app(FeatureEntitlement::class)->allows($tenant, 'restaurant_operations') ? 'feature_not_enabled' : null);
+
+            if ($failureReason !== null) {
                 $snapshot = RestaurantReservationNotification::query()->find($this->notificationId);
                 if ($snapshot) {
                     $this->persistProcessingOutcome($snapshot->restaurant_reservation_id, [
                         'status' => 'needs_staff_action',
-                        'failure_reason' => 'paid_access_inactive',
+                        'failure_reason' => $failureReason,
                     ], ['pending']);
                 }
 
