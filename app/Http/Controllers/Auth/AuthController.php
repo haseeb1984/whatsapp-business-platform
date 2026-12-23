@@ -223,6 +223,8 @@ class AuthController extends Controller
                     'package_name_snapshot' => $package->name,
                     'setup_fee_snapshot' => $package->price,
                     'currency_snapshot' => $packageCurrency,
+                    'feature_scope_snapshot' => $package->feature_scope ?? [],
+                    'feature_entitlements_snapshot' => $package->feature_entitlements ?? [],
                     'contact_name' => $user->name,
                     'business_name' => $tenant->name,
                     'email' => $user->email,
