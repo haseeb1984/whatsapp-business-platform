@@ -54,6 +54,8 @@ class AssistedOnboardingController extends Controller
                 'package_name_snapshot' => $package->name,
                 'setup_fee_snapshot' => $package->price,
                 'currency_snapshot' => $package->currency,
+                'feature_scope_snapshot' => $package->feature_scope ?? [],
+                'feature_entitlements_snapshot' => $package->feature_entitlements ?? [],
                 'contact_name' => $validated['contact_name'],
                 'business_name' => $validated['business_name'],
                 'email' => strtolower($validated['email']),
