@@ -43,11 +43,21 @@ class RestaurantReservationConversationTest extends TestCase
         });
 
         TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
-            $reply = app(RestaurantReservationConversationHandler::class)->handle($conversation, 'book a table for 4', 'wamid-direct-party');
+            $handler = app(RestaurantReservationConversationHandler::class);
+            $reply = $handler->handle($conversation, 'book a table for 4', 'wamid-direct-party');
             $this->assertStringContainsString('What date', $reply);
+
+            // Queue retry for the same inbound message must replay the original
+            // response instead of treating "4" as a date in the next state.
+            $retryReply = $handler->handle($conversation, 'book a table for 4', 'wamid-direct-party');
+            $this->assertSame($reply, $retryReply);
+
             $session = RestaurantReservationSession::query()->firstOrFail();
             $this->assertSame(4, $session->party_size);
             $this->assertSame('awaiting_date', $session->state);
+            $this->assertSame('wamid-direct-party', $session->last_inbound_message_id);
+            $this->assertSame($reply, $session->last_reply);
+            $this->assertNotSame($reply, $session->getRawOriginal('last_reply'));
         });
     }
 
