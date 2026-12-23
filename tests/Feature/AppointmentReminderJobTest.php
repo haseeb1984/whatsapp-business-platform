@@ -420,6 +420,64 @@ class AppointmentReminderJobTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_outbox_worker_blocks_queued_commerce_notification_when_feature_is_disabled(): void
+    {
+        [$tenant, , , $conversation] = $this->confirmedReminder('commerce-feature-disabled-before-delivery', 'AUTO_ACTIVE', 1);
+        $message = TenantContext::runForTenant($tenant->id, function () use ($conversation): Message {
+            return Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Order update',
+                'delivery_status' => 'pending',
+                'metadata' => [
+                    'actor' => 'automation',
+                    'whatsapp_connection_id' => WhatsAppConnection::query()->value('id'),
+                    'commerce_notification_id' => (string) Str::uuid(),
+                ],
+            ]);
+        });
+
+        $features = Mockery::mock(\\App\\Services\\Billing\\FeatureEntitlement::class);
+        $features->shouldReceive('allows')->once()->with(Mockery::type(Tenant::class), 'commerce')->andReturn(false);
+        $this->app->instance(\\App\\Services\\Billing\\FeatureEntitlement::class, $features);
+        Http::fake();
+
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        $this->assertSame('failed', $message->fresh()->delivery_status);
+        Http::assertNothingSent();
+    }
+
+    public function test_outbox_worker_blocks_queued_restaurant_notification_when_feature_is_disabled(): void
+    {
+        [$tenant, , , $conversation] = $this->confirmedReminder('restaurant-feature-disabled-before-delivery', 'AUTO_ACTIVE', 1);
+        $message = TenantContext::runForTenant($tenant->id, function () use ($conversation): Message {
+            return Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Reservation update',
+                'delivery_status' => 'pending',
+                'metadata' => [
+                    'actor' => 'automation',
+                    'whatsapp_connection_id' => WhatsAppConnection::query()->value('id'),
+                    'restaurant_notification_id' => (string) Str::uuid(),
+                ],
+            ]);
+        });
+
+        $features = Mockery::mock(\\App\\Services\\Billing\\FeatureEntitlement::class);
+        $features->shouldReceive('allows')->once()->with(Mockery::type(Tenant::class), 'restaurant_operations')->andReturn(false);
+        $this->app->instance(\\App\\Services\\Billing\\FeatureEntitlement::class, $features);
+        Http::fake();
+
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        $this->assertSame('failed', $message->fresh()->delivery_status);
+        Http::assertNothingSent();
+    }
+
     private function confirmedReminder(string $slug, string $automationState, int $inboundAgeHours): array
     {
         $tenant = Tenant::query()->create([
