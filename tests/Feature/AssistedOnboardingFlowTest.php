@@ -55,6 +55,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('Standard', $request->package_name_snapshot);
         $this->assertSame('3500.00', $request->setup_fee_snapshot);
         $this->assertSame('PKR', $request->currency_snapshot);
+        $this->assertSame(['whatsapp' => true], $request->feature_entitlements_snapshot);
         $this->assertSame('requested', $request->status);
         $this->assertSame('pending', $request->payment_status);
         $this->assertTrue($request->consent_to_contact);
@@ -64,6 +65,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('Standard', $request->package_name_snapshot);
         $this->assertSame('3500.00', $request->setup_fee_snapshot);
         $this->assertSame('PKR', $request->currency_snapshot);
+        $this->assertSame(['whatsapp' => true], $request->feature_entitlements_snapshot);
     }
 
     public function test_existing_tenant_assisted_onboarding_purchase_is_linked_to_its_tenant(): void
@@ -93,6 +95,8 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame($tenant->id, $request->tenant_id);
         $this->assertSame($request->id, $invoice->line_items[0]['onboarding_request_id']);
         $this->assertSame('pending', $request->payment_status);
+        $this->assertSame(['whatsapp' => true], $request->feature_entitlements_snapshot);
+        $this->assertSame(['whatsapp' => true], $invoice->line_items[0]['feature_entitlements_snapshot']);
 
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
         $admin = $this->user('platform-admin@example.test');
