@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
+use App\Support\Security\Totp;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
@@ -135,5 +137,86 @@ class SubscriptionFeatureEntitlementTest extends TestCase
             $this->assertNotNull($feature, "Tenant route [{$name}] has no subscription feature mapping or explicit exemption.");
             $this->assertArrayHasKey($feature, $catalogue, "Tenant route [{$name}] maps to unknown feature [{$feature}].");
         }
+    }
+
+    public function test_platform_plan_feature_toggles_persist_and_existing_subscription_snapshot_is_immutable(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+
+        $admin = User::query()->create([
+            'name' => 'Platform Admin',
+            'email' => 'platform-admin@example.test',
+            'password' => 'StrongPassword123',
+            'email_verified_at' => now(),
+        ]);
+        $admin->forceFill([
+            'platform_mfa_secret' => app(Totp::class)->generateSecret(),
+            'platform_mfa_enabled_at' => now(),
+        ])->save();
+
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Entitlement Editor Plan',
+            'slug' => 'entitlement-editor-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'features' => ['Shared inbox'],
+            'feature_entitlements' => ['ai_assistant' => false, 'shared_inbox' => true],
+            'limits' => ['whatsapp_connections' => 2],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        $payload = [
+            'name' => $plan->name,
+            'description' => null,
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'yearly_price' => null,
+            'features' => ['Shared inbox'],
+            'feature_entitlements' => ['ai_assistant' => true, 'shared_inbox' => false],
+            'limits' => ['whatsapp_connections' => 3],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ];
+
+        $this->actingAs($admin)->withSession([
+            'platform_mfa_verified_user_id' => (string) $admin->id,
+        ])->put('/platform/subscription-plans/'.$plan->id, $payload)->assertRedirect();
+
+        $plan->refresh();
+        $this->assertSame(['ai_assistant' => true, 'shared_inbox' => false], $plan->feature_entitlements);
+        $this->assertSame(['whatsapp_connections' => 3], $plan->limits);
+
+        $tenant = Tenant::query()->create([
+            'name' => 'Snapshot Stability Workspace',
+            'slug' => 'snapshot-stability-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $snapshot = app(FeatureEntitlement::class)->snapshotForPlan($plan);
+        $subscription = TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 1000,
+            'plan_snapshot' => $snapshot,
+        ]);
+
+        $payload['feature_entitlements'] = ['ai_assistant' => false, 'shared_inbox' => true];
+        $payload['limits'] = ['whatsapp_connections' => 1];
+        $this->actingAs($admin)->withSession([
+            'platform_mfa_verified_user_id' => (string) $admin->id,
+        ])->put('/platform/subscription-plans/'.$plan->id, $payload)->assertRedirect();
+
+        $this->assertSame($snapshot, $subscription->fresh()->plan_snapshot);
+        $this->assertSame(['ai_assistant' => false, 'shared_inbox' => true], $plan->fresh()->feature_entitlements);
+        $this->assertSame(['whatsapp_connections' => 1], $plan->fresh()->limits);
     }
 }
