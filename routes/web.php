@@ -59,7 +59,7 @@ Route::get('/contact', fn () => Inertia::render('Public/Marketing', ['page' => '
 Route::get('/terms', fn () => Inertia::render('Public/Marketing', ['page' => 'terms']))->name('public.terms');
 Route::get('/privacy', fn () => Inertia::render('Public/Marketing', ['page' => 'privacy']))->name('public.privacy');
 
-Route::get('/onboarding-pricing', function () { return Inertia::render('Public/OnboardingPricing', ['packages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features', 'feature_scope']), 'featureCatalogue' => config('subscription_features.onboarding_catalogue', [])]); })->name('public.onboarding-pricing');
+Route::get('/onboarding-pricing', function () { return Inertia::render('Public/OnboardingPricing', ['packages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features', 'feature_scope', 'feature_entitlements']), 'featureCatalogue' => config('subscription_features.onboarding_catalogue', []), 'productFeatureCatalogue' => config('subscription_features.catalogue', [])]); })->name('public.onboarding-pricing');
 Route::get('/assisted-onboarding', [AssistedOnboardingController::class, 'create'])->name('public.assisted-onboarding.create');
 Route::post('/assisted-onboarding', [AssistedOnboardingController::class, 'store'])->middleware('throttle:5,60')->name('public.assisted-onboarding.store');
 
@@ -119,6 +119,7 @@ Route::middleware(['auth', 'auth.session', EnforceSessionVersion::class, EnsureP
         Route::get('/platform/internal-workspace', [InternalWorkspaceController::class, 'index'])->name('platform.internal-workspace.index');
         Route::post('/platform/internal-workspace', [InternalWorkspaceController::class, 'store'])->middleware('throttle:3,60')->name('platform.internal-workspace.store');
         Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');
+        Route::post('/platform/onboarding-packages', [OnboardingPackageController::class, 'store'])->middleware('throttle:20,1')->name('platform.onboarding-packages.store');
         Route::get('/platform/subscription-plans', [SubscriptionPlanController::class, 'index'])->name('platform.subscription-plans.index');
         Route::get('/platform/billing', [BillingController::class, 'index'])->name('platform.billing.index');
         Route::post('/platform/billing/invoices', [BillingController::class, 'createInvoice'])->middleware('throttle:20,1')->name('platform.billing.invoices.store');

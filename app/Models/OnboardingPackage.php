@@ -9,10 +9,10 @@ class OnboardingPackage extends Model
 {
     use HasUuids;
 
-    protected $fillable = ['name', 'slug', 'description', 'price', 'currency', 'features', 'feature_scope', 'is_active', 'sort_order'];
+    protected $fillable = ['name', 'slug', 'description', 'price', 'currency', 'features', 'feature_scope', 'feature_entitlements', 'is_active', 'sort_order'];
 
     protected function casts(): array
     {
-        return ['price' => 'decimal:2', 'features' => 'array', 'feature_scope' => 'array', 'is_active' => 'boolean'];
+        return ['price' => 'decimal:2', 'features' => 'array', 'feature_scope' => 'array', 'feature_entitlements' => 'array', 'is_active' => 'boolean'];
     }
 }

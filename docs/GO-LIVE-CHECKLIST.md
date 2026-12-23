@@ -4,7 +4,7 @@ This is an evidence-based release gate for the Hostinger Business + Neon Postgre
 
 ## Release decision
 
-- Release candidate: PR #70, head branch `release/core-checkout-integrated` (record the exact head SHA from the PR before each acceptance run).
+- Current repository baseline: `main` and `audit/inbound-ordering`, synchronized after PR #87 merge (record the exact main SHA before each acceptance run).
 - Environment: `staging` / `production`
 - Test window (UTC): `<start> — <end>`
 - Operator / reviewer: `<names>`
@@ -13,13 +13,13 @@ This is an evidence-based release gate for the Hostinger Business + Neon Postgre
 
 ## 1. Repository and CI
 
-- [ ] PR #70 is open, draft, targets `main`, and points from `release/core-checkout-integrated`; do not merge it without the owner's explicit approval.
-- [ ] Only the intended branches `main` and `release/core-checkout-integrated` remain; obsolete branches are handled by the owner.
-- [ ] Full CI is green on the exact current PR head SHA: SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both, Composer validation/audit, npm production audit, `npm ci`, Vite production build, and route-chunk guard.
+- [ ] Confirm the intended release commit is on `main` and the latest CI run passed for that exact SHA; record the PR/merge commit and workflow run.
+- [ ] Only the intended branches `main` and `audit/inbound-ordering` remain; obsolete branches are handled by the owner.
+- [ ] Full CI is green on the exact release commit: SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both, Composer validation/audit, npm production audit, `npm ci`, Vite production build, and route-chunk guard.
 - [ ] Dependency lockfiles are committed and clean locked installs succeed.
 - [ ] Review the release diff for secrets, debug code, test-only bypasses, and unexpected generated files.
 - [ ] Hostinger ZIP generation is manual/on-demand only; no ZIP is generated on every code commit. Build it only after the owner requests a fresh package.
-- Evidence: PR #70 URL, exact head SHA, Actions run URLs, and reviewed diff.
+- Evidence: merged PR URL, exact main SHA, Actions run URLs, and reviewed diff.
 
 ## 2. Neon PostgreSQL
 

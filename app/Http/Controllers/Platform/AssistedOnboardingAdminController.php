@@ -21,6 +21,8 @@ class AssistedOnboardingAdminController extends Controller
     {
         return Inertia::render('Platform/AssistedOnboardingRequests', [
             'requests' => AssistedOnboardingRequest::query()->latest()->paginate(25)->withQueryString(),
+            'productFeatureCatalogue' => config('subscription_features.catalogue', []),
+            'onboardingFeatureCatalogue' => config('subscription_features.onboarding_catalogue', []),
         ]);
     }
 

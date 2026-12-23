@@ -36,11 +36,12 @@ class AssistedOnboardingPurchaseController extends Controller
         return Inertia::render('Billing/Index', [
             'invoices' => BillingInvoice::query()->where('tenant_id', $tenantId)->with(['payments' => fn ($q) => $q->select(['id', 'billing_invoice_id', 'status', 'transaction_reference', 'created_at', 'review_note'])->latest()])->latest('issued_at')->get(),
             'methods' => \App\Models\BillingPaymentMethod::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(),
-            'onboardingPackages' => $isBillableCustomer ? OnboardingPackage::query()->where('is_active', true)->whereNotIn('id', $purchasedPackageIds)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features', 'feature_scope']) : [],
+            'onboardingPackages' => $isBillableCustomer ? OnboardingPackage::query()->where('is_active', true)->whereNotIn('id', $purchasedPackageIds)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features', 'feature_scope', 'feature_entitlements']) : [],
             'purchasedPackageIds' => $purchasedPackageIds,
             'subscriptionPlans' => $isBillableCustomer ? SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->where('is_contact_sales', false)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'feature_entitlements']) : [],
             'currentSubscription' => $isBillableCustomer ? TenantSubscription::query()->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'active', 'past_due'])->with('plan:id,name')->latest()->first() : null,
             'isBillableCustomer' => $isBillableCustomer,
+            'productFeatureCatalogue' => config('subscription_features.catalogue', []),
         ]);
     }
 
@@ -248,6 +249,8 @@ class AssistedOnboardingPurchaseController extends Controller
                 'package_name_snapshot' => $package->name,
                 'setup_fee_snapshot' => $package->price,
                 'currency_snapshot' => strtoupper($package->currency),
+                'feature_scope_snapshot' => $package->feature_scope ?? [],
+                'feature_entitlements_snapshot' => $package->feature_entitlements ?? [],
                 'contact_name' => $request->user()->name,
                 'business_name' => $tenant->name,
                 'email' => $request->user()->email,
@@ -274,6 +277,7 @@ class AssistedOnboardingPurchaseController extends Controller
                     'onboarding_request_id' => $onboardingRequest->id,
                     'package_name_snapshot' => $package->name,
                     'feature_scope_snapshot' => $package->feature_scope ?? [],
+                    'feature_entitlements_snapshot' => $package->feature_entitlements ?? [],
                     'description' => $package->name.' · Assisted onboarding (one-time)',
                     'quantity' => 1,
                     'unit_price' => $price,

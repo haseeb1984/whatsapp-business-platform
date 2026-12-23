@@ -478,6 +478,42 @@ class AppointmentReminderJobTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_template_reminder_replay_returns_existing_outbox_message(): void
+    {
+        [$tenant, $appointment, $reminder, $conversation] = $this->confirmedReminder('template-reminder-replay', 'AUTO_ACTIVE', 30);
+
+        [$template, $existing] = TenantContext::runForTenant($tenant->id, function () use ($reminder, $conversation): array {
+            $reminder->forceFill(['status' => 'processing'])->save();
+            $connection = WhatsAppConnection::query()->firstOrFail();
+            $template = WhatsAppTemplate::query()->create([
+                'whatsapp_connection_id' => $connection->id,
+                'provider_template_id' => 'reminder-replay-provider-id',
+                'name' => 'appointment_reminder',
+                'language' => 'en_US',
+                'category' => 'UTILITY',
+                'status' => 'APPROVED',
+                'components' => [['type' => 'BODY', 'text' => 'Your {{1}} appointment is coming up.']],
+                'synced_at' => now(),
+            ]);
+            $existing = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'reminder_id' => $reminder->id,
+                'direction' => 'outbound',
+                'message_type' => 'template',
+                'body' => 'WhatsApp template: appointment_reminder',
+                'delivery_status' => 'pending',
+                'metadata' => ['whatsapp_connection_id' => $connection->id, 'whatsapp_template_id' => $template->id, 'template_name' => $template->name, 'actor' => 'automation'],
+            ]);
+            return [$template, $existing];
+        });
+
+        $result = TenantContext::runForTenant($tenant->id, fn () => app(WhatsAppMessageService::class)
+            ->sendTemplate($conversation, $template, ['Consultation'], $reminder->id));
+
+        $this->assertSame($existing->id, $result->id);
+        $this->assertSame(1, TenantContext::runForTenant($tenant->id, fn () => Message::query()->where('reminder_id', $reminder->id)->count()));
+    }
+
     private function confirmedReminder(string $slug, string $automationState, int $inboundAgeHours): array
     {
         $tenant = Tenant::query()->create([

@@ -55,6 +55,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('Standard', $request->package_name_snapshot);
         $this->assertSame('3500.00', $request->setup_fee_snapshot);
         $this->assertSame('PKR', $request->currency_snapshot);
+        $this->assertSame(['whatsapp' => true], $request->feature_entitlements_snapshot);
         $this->assertSame('requested', $request->status);
         $this->assertSame('pending', $request->payment_status);
         $this->assertTrue($request->consent_to_contact);
@@ -64,6 +65,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('Standard', $request->package_name_snapshot);
         $this->assertSame('3500.00', $request->setup_fee_snapshot);
         $this->assertSame('PKR', $request->currency_snapshot);
+        $this->assertSame(['whatsapp' => true], $request->feature_entitlements_snapshot);
     }
 
     public function test_existing_tenant_assisted_onboarding_purchase_is_linked_to_its_tenant(): void
@@ -93,6 +95,8 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame($tenant->id, $request->tenant_id);
         $this->assertSame($request->id, $invoice->line_items[0]['onboarding_request_id']);
         $this->assertSame('pending', $request->payment_status);
+        $this->assertSame(['whatsapp' => true], $request->feature_entitlements_snapshot);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true], $invoice->line_items[0]['feature_entitlements_snapshot']);
 
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
         $admin = $this->user('platform-admin@example.test');
@@ -207,6 +211,41 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame(1, AuditEvent::query()->where('event', 'platform.assisted_onboarding.updated')->count());
     }
 
+    public function test_platform_owner_can_create_onboarding_package_with_independent_feature_toggles(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->post('/platform/onboarding-packages', [
+            'name' => 'Growth Setup',
+            'description' => 'Configured assisted setup tier',
+            'price' => 7500,
+            'currency' => 'PKR',
+            'features' => ['Business profile', 'Commerce setup'],
+            'feature_scope' => [
+                'business_profile' => true,
+                'faq_knowledge' => false,
+            ],
+            'feature_entitlements' => [
+                'whatsapp' => true,
+                'commerce' => true,
+                'appointments' => false,
+            ],
+            'is_active' => true,
+            'sort_order' => 40,
+        ])->assertRedirect();
+
+        $package = OnboardingPackage::query()->where('slug', 'growth-setup')->firstOrFail();
+        $this->assertSame('7500.00', $package->price);
+        $this->assertEqualsCanonicalizing(['business_profile' => true, 'faq_knowledge' => false], $package->feature_scope);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true, 'commerce' => true, 'appointments' => false], $package->feature_entitlements);
+        $this->assertDatabaseHas('audit_events', [
+            'event' => 'platform.onboarding_package.created',
+            'subject_id' => $package->id,
+            'actor_user_id' => $admin->id,
+        ]);
+    }
+
     public function test_platform_owner_can_edit_package_catalog_and_public_pricing_hides_inactive_packages(): void
     {
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
@@ -232,6 +271,11 @@ class AssistedOnboardingFlowTest extends TestCase
                 'staff_setup' => false,
                 'end_to_end_testing' => true,
             ],
+            'feature_entitlements' => [
+                'whatsapp' => true,
+                'shared_inbox' => true,
+                'commerce' => false,
+            ],
             'is_active' => false,
             'sort_order' => 5,
         ])->assertRedirect();
@@ -243,7 +287,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'is_active' => false,
             'sort_order' => 5,
         ]);
-        $this->assertSame([
+        $this->assertEqualsCanonicalizing([
             'business_profile' => true,
             'faq_knowledge' => true,
             'groq_ai_configuration' => false,
@@ -256,6 +300,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'staff_setup' => false,
             'end_to_end_testing' => true,
         ], $package->fresh()->feature_scope);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true, 'shared_inbox' => true, 'commerce' => false], $package->fresh()->feature_entitlements);
 
         $audit = AuditEvent::query()->where('event', 'platform.onboarding_package.updated')->firstOrFail();
         $this->assertSame($package->id, $audit->subject_id);
@@ -315,10 +360,12 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('onboarding', $invoice->line_items[0]['type']);
         $this->assertSame($package->id, $invoice->line_items[0]['package_id']);
         $this->assertSame('Standard', $invoice->line_items[0]['package_name_snapshot']);
+        $this->assertSame(['whatsapp' => true], $invoice->line_items[0]['feature_entitlements_snapshot']);
         $onboardingRequest = AssistedOnboardingRequest::query()->where('email', 'new-owner@example.test')->firstOrFail();
         $this->assertSame($onboardingRequest->id, $invoice->line_items[0]['onboarding_request_id']);
         $this->assertSame($tenant->id, $onboardingRequest->tenant_id);
         $this->assertSame('pending', $onboardingRequest->payment_status);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true], $onboardingRequest->feature_entitlements_snapshot);
         $this->assertSame('+923001234567', $onboardingRequest->phone);
         $this->assertDatabaseHas('audit_events', [
             'tenant_id' => $tenant->id,
@@ -339,6 +386,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'monthly_price' => 6000,
             'yearly_price' => 30000,
             'features' => ['WhatsApp automation', 'Calendar'],
+            'feature_entitlements' => ['whatsapp' => true, 'commerce' => false],
             'limits' => ['messages' => 10000],
             'is_active' => true,
             'is_public' => true,
@@ -374,6 +422,8 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('yearly', $subscription->billing_cycle);
         $this->assertSame('30000.00', $subscription->unit_price);
         $this->assertSame('Growth', $subscription->plan_snapshot['name']);
+        $this->assertTrue($subscription->plan_snapshot['feature_entitlements_enforced']);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true, 'commerce' => false], $subscription->plan_snapshot['feature_entitlements']);
         $this->assertSame($subscription->id, $invoice->tenant_subscription_id);
         $this->assertSame('33500.00', $invoice->total);
         $this->assertCount(2, $invoice->line_items);
@@ -1379,6 +1429,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'price' => $slug === 'standard' ? 3500 : 5000,
             'currency' => 'PKR',
             'features' => ['Setup'],
+            'feature_entitlements' => ['whatsapp' => true],
             'is_active' => true,
             'sort_order' => 10,
         ]);

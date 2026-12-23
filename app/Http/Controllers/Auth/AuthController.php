@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\SubscriptionPlan;
 use App\Models\TenantSubscription;
+use App\Services\Billing\FeatureEntitlement;
 use App\Models\AuditEvent;
 use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
@@ -32,7 +33,7 @@ class AuthController extends Controller
             ->where('is_active', true)
             ->where('is_public', true)
             ->orderBy('sort_order')
-            ->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'is_contact_sales']);
+            ->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'feature_entitlements', 'is_contact_sales']);
 
         $requestedPlanId = $request->query('plan');
         $selectedPlanId = is_string($requestedPlanId) && Str::isUuid($requestedPlanId)
@@ -40,9 +41,10 @@ class AuthController extends Controller
             : null;
 
         return Inertia::render('Auth/Register', [
-            'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'price', 'currency']),
+            'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'price', 'currency', 'feature_entitlements']),
             'subscriptionPlans' => $subscriptionPlans,
             'selectedPlanId' => $selectedPlanId,
+            'productFeatureCatalogue' => config('subscription_features.catalogue', []),
         ]);
     }
     public function showForgotPassword(): Response { return Inertia::render('Auth/ForgotPassword', ['status' => session('status')]); }
@@ -195,7 +197,7 @@ class AuthController extends Controller
                     'status' => 'pending',
                     'currency' => $invoiceCurrency,
                     'unit_price' => $price,
-                    'plan_snapshot' => ['name' => $plan->name, 'features' => $plan->features, 'limits' => $plan->limits],
+                    'plan_snapshot' => app(FeatureEntitlement::class)->snapshotForPlan($plan) + ['name' => $plan->name, 'features' => $plan->features],
                 ]);
                 $lineItems[] = [
                     'type' => 'subscription',
@@ -221,6 +223,8 @@ class AuthController extends Controller
                     'package_name_snapshot' => $package->name,
                     'setup_fee_snapshot' => $package->price,
                     'currency_snapshot' => $packageCurrency,
+                    'feature_scope_snapshot' => $package->feature_scope ?? [],
+                    'feature_entitlements_snapshot' => $package->feature_entitlements ?? [],
                     'contact_name' => $user->name,
                     'business_name' => $tenant->name,
                     'email' => $user->email,
@@ -237,6 +241,8 @@ class AuthController extends Controller
                     'package_id' => $package->id,
                     'onboarding_request_id' => $onboardingRequest->id,
                     'package_name_snapshot' => $package->name,
+                    'feature_scope_snapshot' => $package->feature_scope ?? [],
+                    'feature_entitlements_snapshot' => $package->feature_entitlements ?? [],
                     'description' => $package->name.' · Assisted onboarding (one-time)',
                     'quantity' => 1,
                     'unit_price' => $price,
