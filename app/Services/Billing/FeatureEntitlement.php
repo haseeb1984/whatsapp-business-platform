@@ -21,7 +21,7 @@ class FeatureEntitlement
             'version' => 1,
             'plan_id' => (string) $plan->getKey(),
             'plan_name' => (string) $plan->name,
-            'features' => $flags,
+            'feature_entitlements' => $flags,
             'limits' => is_array($plan->limits ?? null) ? $plan->limits : [],
             'captured_at' => now()->toIso8601String(),
         ];
