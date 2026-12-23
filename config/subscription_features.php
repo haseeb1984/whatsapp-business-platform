@@ -10,6 +10,19 @@
 */
 
 return [
+    'onboarding_catalogue' => [
+        'business_profile' => ['label' => 'Business profile configuration', 'group' => 'Basic setup'],
+        'faq_knowledge' => ['label' => 'Approved FAQs and knowledge setup', 'group' => 'Basic setup'],
+        'groq_ai_configuration' => ['label' => 'Groq API and AI configuration', 'group' => 'Basic setup'],
+        'basic_automation' => ['label' => 'Basic automation configuration', 'group' => 'Basic setup'],
+        'smtp_setup' => ['label' => 'SMTP email setup', 'group' => 'Integrations'],
+        'google_calendar_setup' => ['label' => 'Google Calendar setup', 'group' => 'Integrations'],
+        'whatsapp_connection_setup' => ['label' => 'WhatsApp connection and verification', 'group' => 'Integrations'],
+        'catalog_configuration' => ['label' => 'Products or services catalogue setup', 'group' => 'Advanced setup'],
+        'workflow_configuration' => ['label' => 'Workflow configuration', 'group' => 'Advanced setup'],
+        'staff_setup' => ['label' => 'Staff setup', 'group' => 'Advanced setup'],
+        'end_to_end_testing' => ['label' => 'End-to-end testing', 'group' => 'Advanced setup'],
+    ],
     'catalogue' => [
         'workspace_configuration' => ['label' => 'Business profile, hours and holidays', 'group' => 'Workspace'],
         'whatsapp' => ['label' => 'WhatsApp Cloud API connection', 'group' => 'Messaging'],
