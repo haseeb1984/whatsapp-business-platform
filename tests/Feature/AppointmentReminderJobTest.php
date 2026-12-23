@@ -433,7 +433,7 @@ class AppointmentReminderJobTest extends TestCase
                 'metadata' => [
                     'actor' => 'automation',
                     'whatsapp_connection_id' => WhatsAppConnection::query()->value('id'),
-                    'commerce_notification_id' => (string) Str::uuid(),
+                    'commerce_notification_id' => (string) \\Illuminate\\Support\\Str::uuid(),
                 ],
             ]);
         });
