@@ -262,11 +262,9 @@ class WhatsAppConnectionController extends Controller
 
         $subscription = TenantSubscription::query()
             ->where('tenant_id', $tenant->id)
-            ->whereIn('status', ['active', 'past_due', 'cancelled'])
-            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-            ->where(fn ($query) => $query->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+            ->withPaidAccess()
             ->latest('created_at')
-            ->first();
+            ->first(['plan_snapshot']);
 
         $limit = (int) data_get($subscription?->plan_snapshot, 'limits.whatsapp_connections', 0);
         if ($limit > 0 && WhatsAppConnection::query()->where('tenant_id', $tenant->id)->count() >= $limit) {
