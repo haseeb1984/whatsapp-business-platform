@@ -147,9 +147,9 @@ class SubscriptionFeatureEntitlementTest extends TestCase
             'name' => 'Platform Admin',
             'email' => 'platform-admin@example.test',
             'password' => 'StrongPassword123',
-            'email_verified_at' => now(),
         ]);
         $admin->forceFill([
+            'email_verified_at' => now(),
             'platform_mfa_secret' => app(Totp::class)->generateSecret(),
             'platform_mfa_enabled_at' => now(),
         ])->save();
