@@ -326,6 +326,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame($onboardingRequest->id, $invoice->line_items[0]['onboarding_request_id']);
         $this->assertSame($tenant->id, $onboardingRequest->tenant_id);
         $this->assertSame('pending', $onboardingRequest->payment_status);
+        $this->assertSame(['whatsapp' => true], $onboardingRequest->feature_entitlements_snapshot);
         $this->assertSame('+923001234567', $onboardingRequest->phone);
         $this->assertDatabaseHas('audit_events', [
             'tenant_id' => $tenant->id,
