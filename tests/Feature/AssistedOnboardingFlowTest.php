@@ -232,6 +232,11 @@ class AssistedOnboardingFlowTest extends TestCase
                 'staff_setup' => false,
                 'end_to_end_testing' => true,
             ],
+            'feature_entitlements' => [
+                'whatsapp' => true,
+                'shared_inbox' => true,
+                'commerce' => false,
+            ],
             'is_active' => false,
             'sort_order' => 5,
         ])->assertRedirect();
@@ -256,6 +261,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'staff_setup' => false,
             'end_to_end_testing' => true,
         ], $package->fresh()->feature_scope);
+        $this->assertSame(['whatsapp' => true, 'shared_inbox' => true, 'commerce' => false], $package->fresh()->feature_entitlements);
 
         $audit = AuditEvent::query()->where('event', 'platform.onboarding_package.updated')->firstOrFail();
         $this->assertSame($package->id, $audit->subject_id);
@@ -315,6 +321,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('onboarding', $invoice->line_items[0]['type']);
         $this->assertSame($package->id, $invoice->line_items[0]['package_id']);
         $this->assertSame('Standard', $invoice->line_items[0]['package_name_snapshot']);
+        $this->assertSame(['whatsapp' => true], $invoice->line_items[0]['feature_entitlements_snapshot']);
         $onboardingRequest = AssistedOnboardingRequest::query()->where('email', 'new-owner@example.test')->firstOrFail();
         $this->assertSame($onboardingRequest->id, $invoice->line_items[0]['onboarding_request_id']);
         $this->assertSame($tenant->id, $onboardingRequest->tenant_id);
@@ -1379,6 +1386,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'price' => $slug === 'standard' ? 3500 : 5000,
             'currency' => 'PKR',
             'features' => ['Setup'],
+            'feature_entitlements' => ['whatsapp' => true],
             'is_active' => true,
             'sort_order' => 10,
         ]);
