@@ -9,6 +9,7 @@ use App\Services\AI\BusinessIntentRouter;
 use App\Services\AI\BusinessToolAssistant;
 use App\Services\AI\FaqAssistantResult;
 use App\Services\AI\GroundedFaqAssistant;
+use App\Services\Billing\FeatureEntitlement;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\Messaging\ConversationNotificationService;
