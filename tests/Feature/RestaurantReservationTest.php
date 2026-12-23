@@ -775,6 +775,48 @@ class RestaurantReservationTest extends TestCase
         });
     }
 
+    public function test_reservation_notification_requires_restaurant_operations_entitlement(): void
+    {
+        [$tenant, $customer] = $this->workspace('reservation-notification-feature-disabled');
+        [$notification, $subscription] = TenantContext::runForTenant($tenant->id, function () use ($customer): array {
+            RestaurantTable::query()->create(['name' => 'Table A', 'capacity' => 4, 'active' => true]);
+            $this->openingHours();
+            $reservation = app(RestaurantReservationService::class)
+                ->requestReservation($customer->id, '2026-12-02 19:00', 2, 'reservation-feature-disabled');
+            $reservation = app(RestaurantReservationService::class)->confirm($reservation->id);
+            $notification = RestaurantReservationNotification::query()->create([
+                'restaurant_reservation_id' => $reservation->id,
+                'event' => 'confirmed',
+                'status' => 'pending',
+            ]);
+
+            return [
+                $notification,
+                \\App\\Models\\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
+            ];
+        });
+
+        $subscription->forceFill([
+            'plan_snapshot' => array_merge($subscription->plan_snapshot ?? [], [
+                'feature_entitlements' => ['restaurant_operations' => false],
+                'feature_entitlements_enforced' => true,
+            ]),
+        ])->save();
+
+        $messenger = \\Mockery::mock(\\App\\Services\\Messaging\\WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new SendRestaurantReservationNotification($tenant->id, $notification->id))
+            ->handle($messenger);
+
+        $this->assertDatabaseHas('restaurant_reservation_notifications', [
+            'id' => $notification->id,
+            'status' => 'needs_staff_action',
+            'message_id' => null,
+            'failure_reason' => 'feature_not_enabled',
+        ]);
+    }
+
     private function workspace(string $slug): array
     {
         CarbonImmutable::setTestNow('2026-12-01 08:00:00');
