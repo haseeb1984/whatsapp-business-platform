@@ -6,8 +6,8 @@ type Props = { packages: Package[]; featureCatalogue: Record<string, Feature>; p
 
 export default function AssistedOnboarding() {
     const { packages, featureCatalogue, productFeatureCatalogue } = usePage<Props>().props;
-    const selectedPackage = packages.find(item => item.id === form.data.package_id);
     const form = useForm({ package_id: packages[0]?.id || '', contact_name: '', business_name: '', email: '', phone: '', business_type: 'other', requirements: '', consent_to_contact: false });
+    const selectedPackage = packages.find(item => item.id === form.data.package_id);
     function submit(e: React.FormEvent) { e.preventDefault(); form.post('/assisted-onboarding'); }
     return <main className="min-h-screen bg-slate-50 px-5 py-10 text-slate-900"><Head title="Request assisted onboarding" /><div className="mx-auto max-w-2xl">
         <a href="/onboarding-pricing" className="text-sm text-blue-700 hover:underline">← Setup packages</a>
