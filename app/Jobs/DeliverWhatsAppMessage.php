@@ -137,6 +137,18 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 }
 
                 $metadata = $message->metadata ?? [];
+                $commerceNotificationId = $metadata['commerce_notification_id'] ?? null;
+                if (is_string($commerceNotificationId) && ! app(FeatureEntitlement::class)->allows($tenant, 'commerce')) {
+                    $this->failBeforeSend($message, 'feature_not_enabled:commerce');
+                    return null;
+                }
+
+                $restaurantNotificationId = $metadata['restaurant_notification_id'] ?? null;
+                if (is_string($restaurantNotificationId) && ! app(FeatureEntitlement::class)->allows($tenant, 'restaurant_operations')) {
+                    $this->failBeforeSend($message, 'feature_not_enabled:restaurant_operations');
+                    return null;
+                }
+
                 $proposalId = $metadata['professional_service_proposal_id'] ?? null;
                 if (is_string($proposalId) && ! app(FeatureEntitlement::class)->allows($tenant, 'professional_leads')) {
                     $this->failBeforeSend($message, 'feature_not_enabled:professional_leads');
@@ -461,6 +473,22 @@ class DeliverWhatsAppMessage implements ShouldQueue
             if ($proposal) {
                 app(\App\Services\ProfessionalServices\ProposalWorkflowService::class)->markDeliveryFailed($proposal);
             }
+        }
+
+        $commerceNotificationId = $message->metadata['commerce_notification_id'] ?? null;
+        if (is_string($commerceNotificationId)) {
+            \\App\\Models\\OrderStatusNotification::query()
+                ->whereKey($commerceNotificationId)
+                ->where('status', 'queued')
+                ->update(['status' => 'needs_staff_action', 'failure_reason' => $reason]);
+        }
+
+        $restaurantNotificationId = $message->metadata['restaurant_notification_id'] ?? null;
+        if (is_string($restaurantNotificationId)) {
+            \\App\\Models\\RestaurantReservationNotification::query()
+                ->whereKey($restaurantNotificationId)
+                ->where('status', 'queued')
+                ->update(['status' => 'needs_staff_action', 'failure_reason' => $reason]);
         }
 
         if ($message->reminder_id !== null) {
