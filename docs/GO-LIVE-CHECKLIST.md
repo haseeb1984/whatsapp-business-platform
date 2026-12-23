@@ -4,7 +4,7 @@ This is an evidence-based release gate for the Hostinger Business + Neon Postgre
 
 ## Release decision
 
-- Current repository baseline: `main` and `audit/inbound-ordering`, synchronized after PR #87 merge (record the exact main SHA before each acceptance run).
+- Current repository baseline: `main` and `audit/inbound-ordering`, synchronized after PR #88 merge (record the exact main SHA before each acceptance run).
 - Environment: `staging` / `production`
 - Test window (UTC): `<start> — <end>`
 - Operator / reviewer: `<names>`
@@ -142,7 +142,7 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 - PR #88 (`feat: complete onboarding package configuration and snapshots`) is merged. Merge commit: `a4cac972e9c00e74672b75b67b0b35a680c8bf4d`.
 - The repository contains only `main` and `audit/inbound-ordering`; branch deletion remains owner-operated.
 - Exact PR-head CI [run #51364810444](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/51364810444) passed SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both engines, Neon PDO configuration, frontend production dependency audit/build/route chunks, Hostinger packaging/security checks and PHP dependency audit.
-- Post-merge main CI [run #51365771225](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/51365771225) must be green on merge commit `a4cac972e9c00e74672b75b67b0b35a680c8bf4d` before marking the repository release gate complete.
+- Post-merge main CI [run #51365771225](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/51365771225) passed on merge commit `a4cac972e9c00e74672b75b67b0b35a680c8bf4d`.
 - PR #88 adds configurable one-time onboarding package setup-task and product-feature toggles, customer-facing package selections, and immutable request/invoice feature snapshots. These one-time package selections remain separate from recurring subscription entitlements.
 - Hostinger ZIP generation remains on-demand only. Generate a fresh archive only after the owner explicitly requests it; ordinary code commits and PR updates must not build a ZIP.
 - The package layout remains `public_html/` as the document root, with root `.htaccess` internally routing requests to `public/`.
