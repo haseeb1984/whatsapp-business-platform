@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\AppointmentReschedule;
+use App\Services\Billing\FeatureEntitlement;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Booking\AppointmentRescheduleService;
 use App\Support\Tenancy\TenantContext;
@@ -44,7 +45,10 @@ class SyncAppointmentReschedule implements ShouldQueue, ShouldBeUnique
     public function handle(AppointmentRescheduleService $reschedules): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($reschedules): void {
-            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+            $tenant = app(TenantContext::class)->tenant();
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess($tenant)
+                || ! app(FeatureEntitlement::class)->allows($tenant, 'google_calendar')
+                || ! app(FeatureEntitlement::class)->allows($tenant, 'appointments')) {
                 return;
             }
 
