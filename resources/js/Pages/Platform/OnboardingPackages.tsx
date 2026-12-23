@@ -3,15 +3,15 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 type Package = { id: string; name: string; slug: string; description: string | null; price: string; currency: string; features: string[]; feature_scope: Record<string, boolean>; is_active: boolean; sort_order: number };
 type Props = { packages: Package[]; featureCatalogue: Record<string, { label: string; group: string }> };
 
-function PackageEditor({ item }: { item: Package }) {
+function PackageEditor({ item, featureCatalogue }: { item: Package; featureCatalogue: Props['featureCatalogue'] }) {
     const form = useForm({
         name: item.name, description: item.description || '', price: item.price,
-        currency: item.currency, features: item.features.join('\n'),
+        currency: item.currency, features: item.features.join('\n'), feature_scope: item.feature_scope || {},
         is_active: item.is_active, sort_order: item.sort_order,
     });
     function save(event: React.FormEvent) {
         event.preventDefault();
-        form.transform(data => ({ ...data, features: data.features.split('\n').map(x => x.trim()).filter(Boolean) }))
+        form.transform(data => ({ ...data, features: data.features.split('\n').map(x => x.trim()).filter(Boolean), feature_scope: data.feature_scope }))
             .put('/platform/onboarding-packages/' + item.id);
     }
     return (
@@ -41,7 +41,7 @@ export default function OnboardingPackages() {
             <a href="/platform" className="text-sm text-violet-300 hover:underline">← Platform operations</a>
             <h1 className="mt-4 text-3xl font-bold">One-Time Onboarding & Setup Fee</h1>
             <p className="mt-2 text-sm text-slate-400">Manage the assisted setup packages. Self-service setup remains free. These are one-time service fees, separate from recurring plans and third-party provider bills. No payment is collected from this screen.</p>
-            <div className="mt-6 space-y-4">{packages.map(item => <PackageEditor key={item.id} item={item} />)}</div>
+            <div className="mt-6 space-y-4">{packages.map(item => <PackageEditor key={item.id} item={item} featureCatalogue={featureCatalogue} />)}</div>
         </div>
     </main>;
 }
