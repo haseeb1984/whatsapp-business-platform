@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderStatusNotification;
+use App\Services\Billing\FeatureEntitlement;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Commerce\OrderCustomerStatusNotificationService;
 use App\Support\Tenancy\TenantContext;
@@ -36,7 +37,17 @@ class SendOrderStatusNotification implements ShouldQueue
     public function handle(OrderCustomerStatusNotificationService $notifier): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($notifier): void {
-            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+            $tenant = app(TenantContext::class)->tenant();
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess($tenant)) {
+                return;
+            }
+
+            if (! app(FeatureEntitlement::class)->allows($tenant, 'commerce')) {
+                $this->persistProcessingOutcome($this->notificationId, [
+                    'status' => 'needs_staff_action',
+                    'failure_reason' => 'feature_not_enabled',
+                ], ['pending']);
+
                 return;
             }
 
