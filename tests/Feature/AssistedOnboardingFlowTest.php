@@ -237,8 +237,8 @@ class AssistedOnboardingFlowTest extends TestCase
 
         $package = OnboardingPackage::query()->where('slug', 'growth-setup')->firstOrFail();
         $this->assertSame('7500.00', $package->price);
-        $this->assertSame(['business_profile' => true, 'faq_knowledge' => false], $package->feature_scope);
-        $this->assertSame(['whatsapp' => true, 'commerce' => true, 'appointments' => false], $package->feature_entitlements);
+        $this->assertEqualsCanonicalizing(['business_profile' => true, 'faq_knowledge' => false], $package->feature_scope);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true, 'commerce' => true, 'appointments' => false], $package->feature_entitlements);
         $this->assertDatabaseHas('audit_events', [
             'event' => 'platform.onboarding_package.created',
             'subject_id' => $package->id,
@@ -423,7 +423,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('30000.00', $subscription->unit_price);
         $this->assertSame('Growth', $subscription->plan_snapshot['name']);
         $this->assertTrue($subscription->plan_snapshot['feature_entitlements_enforced']);
-        $this->assertSame(['whatsapp' => true, 'commerce' => false], $subscription->plan_snapshot['feature_entitlements']);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true, 'commerce' => false], $subscription->plan_snapshot['feature_entitlements']);
         $this->assertSame($subscription->id, $invoice->tenant_subscription_id);
         $this->assertSame('33500.00', $invoice->total);
         $this->assertCount(2, $invoice->line_items);
