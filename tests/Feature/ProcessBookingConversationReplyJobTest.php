@@ -20,6 +20,7 @@ use App\Services\Messaging\ConversationNotificationService;
 use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Mockery;
 use Tests\TestCase;
 
@@ -29,6 +30,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
 
     public function test_booking_job_skips_commerce_appointments_and_restaurant_handlers_when_entitlements_are_disabled(): void
     {
+        Queue::fake();
         $tenant = Tenant::query()->create([
             'name' => 'Disabled Booking Features',
             'slug' => 'disabled-booking-features',
