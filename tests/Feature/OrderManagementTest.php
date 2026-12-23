@@ -1198,6 +1198,51 @@ class OrderManagementTest extends TestCase
         $this->assertDatabaseCount('inventory_movements', 2);
     }
 
+    public function test_order_status_worker_flags_notification_when_commerce_entitlement_is_disabled(): void
+    {
+        [, $tenant] = $this->workspace('orders-outbox-commerce-disabled@example.test');
+        [$notification, $subscription] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = \App\Models\Customer::query()->create([
+                'whatsapp_wa_id' => '923001112288',
+                'display_name' => 'Commerce Disabled Customer',
+            ]);
+            $order = Order::query()->create([
+                'customer_id' => $customer->id,
+                'order_number' => 'ORD-COMMERCE-DISABLED',
+                'status' => 'confirmed',
+                'total_amount' => '500.00',
+                'currency' => 'PKR',
+            ]);
+            app(OrderStatusNotificationOutbox::class)->record($order, 'confirmed');
+
+            return [
+                OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail(),
+                \App\Models\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
+            ];
+        });
+
+        $subscription->forceFill([
+            'plan_snapshot' => array_merge($subscription->plan_snapshot ?? [], [
+                'feature_entitlements' => ['commerce' => false],
+                'feature_entitlements_enforced' => true,
+            ]),
+        ])->save();
+
+        $notifier = \Mockery::mock(\App\Services\Commerce\OrderCustomerStatusNotificationService::class);
+        $notifier->shouldNotReceive('notify');
+        $notifier->shouldNotReceive('notifyDeliveryFeeConfirmed');
+        app()->instance(\App\Services\Commerce\OrderCustomerStatusNotificationService::class, $notifier);
+
+        SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
+
+        $this->assertDatabaseHas('order_status_notifications', [
+            'id' => $notification->id,
+            'tenant_id' => $tenant->id,
+            'status' => 'needs_staff_action',
+            'failure_reason' => 'feature_not_enabled',
+        ]);
+    }
+
     private function workspace(string $email, string $role = 'business_admin'): array
     {
         $user = User::query()->create(['name' => 'Order User', 'email' => $email, 'password' => 'StrongPassword123']);
