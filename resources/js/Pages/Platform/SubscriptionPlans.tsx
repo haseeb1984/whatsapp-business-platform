@@ -3,7 +3,7 @@ import { Head, useForm, usePage } from '@inertiajs/react';
 type Plan = { id: string; name: string; slug: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; feature_entitlements: Record<string, boolean>; limits: Record<string, unknown>; is_active: boolean; is_public: boolean; is_contact_sales: boolean; sort_order: number };
 type Props = { plans: Plan[]; featureCatalogue: Record<string, { label: string; group: string }> };
 
-function PlanEditor({ plan }: { plan: Plan }) {
+function PlanEditor({ plan, featureCatalogue }: { plan: Plan; featureCatalogue: Props['featureCatalogue'] }) {
     const form = useForm({
         name: plan.name, description: plan.description || '', currency: plan.currency,
         monthly_price: plan.monthly_price || '', yearly_price: plan.yearly_price || '',
@@ -77,6 +77,6 @@ export default function SubscriptionPlans() {
             <button disabled={create.processing} className="mt-4 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Create plan</button>
             {Object.values(create.errors).length > 0 && <p className="mt-2 text-sm text-red-300">{Object.values(create.errors).join(' ')}</p>}
         </form>
-        <div className="mt-8 space-y-4">{plans.map(plan => <PlanEditor key={plan.id} plan={plan} />)}</div>
+        <div className="mt-8 space-y-4">{plans.map(plan => <PlanEditor key={plan.id} plan={plan} featureCatalogue={featureCatalogue} />)}</div>
     </div></main>;
 }
