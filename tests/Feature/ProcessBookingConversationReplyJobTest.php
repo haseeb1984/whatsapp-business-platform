@@ -27,6 +27,64 @@ class ProcessBookingConversationReplyJobTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_booking_job_skips_commerce_appointments_and_restaurant_handlers_when_entitlements_are_disabled(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Disabled Booking Features',
+            'slug' => 'disabled-booking-features',
+            'business_type' => 'restaurant',
+        ]);
+        $this->activatePaidWorkspace($tenant);
+
+        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function (): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => 'I would like to reserve a table for two.',
+                'provider_message_id' => 'wamid.booking-features-disabled',
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound];
+        });
+
+        $subscription = \App\Models\TenantSubscription::query()
+            ->where('tenant_id', $tenant->id)
+            ->firstOrFail();
+        $subscription->forceFill([
+            'plan_snapshot' => array_merge($subscription->plan_snapshot ?? [], [
+                'feature_entitlements' => [
+                    'commerce' => false,
+                    'appointments' => false,
+                    'restaurant_operations' => false,
+                ],
+                'feature_entitlements_enforced' => true,
+            ]),
+        ])->save();
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $restaurantReservations = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurantReservations->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurantReservations, $calendar, $messenger);
+    }
+
     public function test_commerce_reply_does_not_invoke_booking_or_calendar_confirmation(): void
     {
         $tenant = Tenant::query()->create([
