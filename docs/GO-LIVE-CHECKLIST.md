@@ -137,21 +137,19 @@ Use a Meta test app/number first. Production onboarding is a separate approval g
 - [ ] Confirm backup completion after release and record final release SHA.
 - [ ] If any critical check fails, stop onboarding and follow the rollback/incident plan.
 
-## Current release-candidate checkpoint (2026-12-18)
+## Current release-candidate checkpoint (2026-12-23)
 
-- Active release branch: `release/core-checkout-integrated`; PR #70 targets `main` and remains **open + draft**. It has not been merged. The owner retains control of merge and production authorization.
-- The repository currently contains only `main` and `release/core-checkout-integrated`. Branch deletion is owner-operated; the assistant does not delete branches.
-- CI release evidence is dynamic: use [PR #70 checks](https://github.com/haseeb1984/whatsapp-business-platform/pull/70/checks), record the exact current PR head SHA and matching green run URL for each release review, and never rely on a run from an older SHA. The full pipeline covers SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both engines, Composer validation/install/audit, npm locked install and production audit, Vite build, lazy-loaded route chunks, and Hostinger package security/workflow guards.
-- At that checkpoint, the Hostinger package workflow [run #447](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/50143657004) succeeded and produced a 7,315,610-byte artifact. This is historical artifact evidence only; it is not the fresh ZIP for a later release commit.
-- Hostinger ZIP generation is explicitly on-demand: only a change to `.github/hostinger-package-request.txt` on `release/core-checkout-integrated` or manual `workflow_dispatch` may build it. Ordinary code pushes and PR updates must not build a ZIP. Update the marker only after the owner requests a fresh archive, with the latest reviewed branch head recorded.
-- The package layout is intentionally `public_html/` as the document root, with root `.htaccess` internally routing requests to `public/`. The application root, `vendor/`, `storage/`, and placeholder-only `.env` remain in `public_html/`; rewrite protection and private-file checks are mandatory.
-- The Hostinger environment sample uses the direct Neon endpoint because project metadata showed pooling disabled. It requires PDO_PGSQL linked against libpq 14+ for Neon TLS SNI. This repository-side configuration does not prove the actual Hostinger PHP client or Neon connection.
-- CI does not prove live Hostinger PHP/PDO behavior, Neon connectivity/migrations, cron execution, Meta webhook/send acceptance, Google OAuth/Calendar, tenant SMTP, backup/restore, real browser accessibility/performance, or production-like load/abuse behavior. These remain separate post-deployment acceptance gates.
-
-- Latest code-side evidence (2026-12-18): current code-bearing PR head `21084debbc068399f4ac96ce2faf2301962c9352`; matching CI [run #2979](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/50295338251) succeeded. SQLite suite: 616 passed, 5 skipped, 3,808 assertions. PostgreSQL 16 suite: 620 passed, 1 skipped, 3,841 assertions. Migration rollback/replay, frontend build, route-chunk checks and Composer/npm audits also passed. Billing now issues renewal invoices seven days before the anniversary, reconciles every five minutes, preserves access until period end, voids unpaid renewal invoices on cancellation, blocks cancellation while payment proof is pending, and permits immediate cancellation when past due. The tenant billing page explains the renewal deadline and past-due actions. Regression coverage also verifies internal-workspace provisioning audit events and tenant billing-response privacy. This is code/CI evidence only; it does not change any unchecked live-environment gate above.
+- PR #88 (`feat: complete onboarding package configuration and snapshots`) is merged. Merge commit: `a4cac972e9c00e74672b75b67b0b35a680c8bf4d`.
+- The repository contains only `main` and `audit/inbound-ordering`; branch deletion remains owner-operated.
+- Exact PR-head CI [run #51364810444](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/51364810444) passed SQLite and PostgreSQL 16 feature suites, migration rollback/replay on both engines, Neon PDO configuration, frontend production dependency audit/build/route chunks, Hostinger packaging/security checks and PHP dependency audit.
+- Post-merge main CI [run #51365771225](https://github.com/haseeb1984/whatsapp-business-platform/actions/runs/51365771225) must be green on merge commit `a4cac972e9c00e74672b75b67b0b35a680c8bf4d` before marking the repository release gate complete.
+- PR #88 adds configurable one-time onboarding package setup-task and product-feature toggles, customer-facing package selections, and immutable request/invoice feature snapshots. These one-time package selections remain separate from recurring subscription entitlements.
+- Hostinger ZIP generation remains on-demand only. Generate a fresh archive only after the owner explicitly requests it; ordinary code commits and PR updates must not build a ZIP.
+- The package layout remains `public_html/` as the document root, with root `.htaccess` internally routing requests to `public/`.
+- CI does not prove live Hostinger PHP/PDO behavior, Neon connectivity/migrations, cron execution, Meta webhook/send acceptance, Google OAuth/Calendar, tenant SMTP, backup/restore, browser accessibility/performance, or production-like load/abuse behavior. These remain separate acceptance gates.
+- No production deployment, production database mutation, provider traffic, paid service activation, or production release is authorized by this checklist.
 
 - Dashboard threshold evaluation and email notification dispatch are implemented; external on-call paging/escalation and automatic remediation are not claimed as complete.
-- No production deployment, production database mutation, provider traffic, paid service activation, or PR merge is authorized by this checklist.
 
 ## Business vertical acceptance (mandatory)
 
