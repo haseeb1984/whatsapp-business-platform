@@ -207,6 +207,41 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame(1, AuditEvent::query()->where('event', 'platform.assisted_onboarding.updated')->count());
     }
 
+    public function test_platform_owner_can_create_onboarding_package_with_independent_feature_toggles(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+        $admin = $this->user('platform-admin@example.test');
+
+        $this->actingAs($admin)->withSession(['platform_mfa_verified_user_id' => (string) $admin->id])->post('/platform/onboarding-packages', [
+            'name' => 'Growth Setup',
+            'description' => 'Configured assisted setup tier',
+            'price' => 7500,
+            'currency' => 'PKR',
+            'features' => ['Business profile', 'Commerce setup'],
+            'feature_scope' => [
+                'business_profile' => true,
+                'faq_knowledge' => false,
+            ],
+            'feature_entitlements' => [
+                'whatsapp' => true,
+                'commerce' => true,
+                'appointments' => false,
+            ],
+            'is_active' => true,
+            'sort_order' => 40,
+        ])->assertRedirect();
+
+        $package = OnboardingPackage::query()->where('slug', 'growth-setup')->firstOrFail();
+        $this->assertSame('7500.00', $package->price);
+        $this->assertSame(['business_profile' => true, 'faq_knowledge' => false], $package->feature_scope);
+        $this->assertSame(['whatsapp' => true, 'commerce' => true, 'appointments' => false], $package->feature_entitlements);
+        $this->assertDatabaseHas('audit_events', [
+            'event' => 'platform.onboarding_package.created',
+            'subject_id' => $package->id,
+            'actor_user_id' => $admin->id,
+        ]);
+    }
+
     public function test_platform_owner_can_edit_package_catalog_and_public_pricing_hides_inactive_packages(): void
     {
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
