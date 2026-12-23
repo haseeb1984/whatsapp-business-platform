@@ -330,12 +330,12 @@ class AiUsageMeteringTest extends TestCase
 
     public function test_quota_service_defaults_to_the_business_timezone_when_no_date_is_supplied(): void
     {
-        $this->travelTo(\\Carbon\\Carbon::parse('2026-12-22 19:30:00 UTC'));
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-22 19:30:00 UTC'));
         $tenant = $this->tenant('ai-meter-service-local-date');
         $tenant->forceFill(['timezone' => 'Asia/Karachi'])->save();
 
         TenantContext::runForTenant($tenant->id, function (): void {
-            $quota = app(\\App\\Services\\AI\\AiUsageQuota::class);
+            $quota = app(\App\Services\AI\AiUsageQuota::class);
             $this->assertTrue($quota->reserveRequest(10));
             $quota->finalizeTokenReservation(10, 7);
         });
