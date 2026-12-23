@@ -14,6 +14,7 @@ use App\Services\Commerce\CommerceConversationHandler;
 use App\Services\Restaurant\RestaurantReservationConversationHandler;
 use App\Services\ProfessionalServices\LeadQualificationService;
 use App\Services\ProfessionalServices\ProposalWorkflowService;
+use App\Services\Billing\FeatureEntitlement;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\Messaging\ConversationNotificationService;
@@ -55,7 +56,9 @@ class ProcessBookingConversationReply implements ShouldQueue
         WhatsAppMessageService $messenger,
     ): void {
         TenantContext::runForTenant($this->tenantId, function () use ($booking, $commerce, $restaurantReservations, $calendar, $messenger): void {
-            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+            $tenant = app(TenantContext::class)->tenant();
+            $entitlements = app(FeatureEntitlement::class);
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess($tenant)) {
                 return;
             }
 
@@ -90,7 +93,7 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
-            if ($context['conversation']->automation_state === 'WAITING_FOR_STAFF') {
+            if ($context['conversation']->automation_state === 'WAITING_FOR_STAFF' && $entitlements->allows($tenant, 'professional_leads')) {
                 $this->handleProfessionalProposalDecision(
                     $context['conversation'],
                     $context['inbound']->body,
@@ -164,7 +167,7 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
-            if (app(TenantContext::class)->tenant()->business_type === 'restaurant'
+            if ($tenant->business_type === 'restaurant' && $entitlements->allows($tenant, 'restaurant_operations')
                 && $this->requiresRestaurantDineInHandover($context['inbound']->body)) {
                 $conversation = DB::transaction(function () use ($context): ?Conversation {
                     $conversation = Conversation::query()->lockForUpdate()->find($context['conversation']->id);
@@ -199,7 +202,7 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
-            if (app(TenantContext::class)->tenant()->business_type === 'restaurant') {
+            if ($tenant->business_type === 'restaurant' && $entitlements->allows($tenant, 'restaurant_operations')) {
                 $reservationReply = $restaurantReservations->handle(
                     $context['conversation'],
                     $context['inbound']->body,
@@ -218,7 +221,7 @@ class ProcessBookingConversationReply implements ShouldQueue
                 }
             }
 
-            if (app(TenantContext::class)->tenant()->business_type === 'professional_services'
+            if ($tenant->business_type === 'professional_services' && $entitlements->allows($tenant, 'professional_leads')
                 && $this->requiresQuoteHandover($context['inbound']->body)) {
                 app(LeadQualificationService::class)->captureQuoteRequest(
                     $context['conversation'],
@@ -258,17 +261,19 @@ class ProcessBookingConversationReply implements ShouldQueue
                 return;
             }
 
-            $reply = $commerce->handle(
-                $context['conversation'],
-                $context['inbound']->body,
-                $context['inbound']->id,
-            );
+            $reply = $entitlements->allows($tenant, 'commerce')
+                ? $commerce->handle(
+                    $context['conversation'],
+                    $context['inbound']->body,
+                    $context['inbound']->id,
+                )
+                : null;
 
             // Calendar confirmation is a booking-only side effect. A retail
             // commerce reply must never confirm or rewrite an unrelated
             // pending appointment in the same conversation.
             $handledByBooking = false;
-            if ($reply === null) {
+            if ($reply === null && $entitlements->allows($tenant, 'appointments')) {
                 $reply = $booking->handle(
                     $context['conversation'],
                     $context['inbound']->body,
