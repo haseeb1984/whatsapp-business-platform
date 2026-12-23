@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
 class WhatsAppMessageService
 {
 
-    public function sendText(Conversation $conversation, string $body, MessageActor $actor = MessageActor::Automation, ?string $replyToMessageId = null, ?int $staffUserId = null, ?string $reminderId = null): Message
+    public function sendText(Conversation $conversation, string $body, MessageActor $actor = MessageActor::Automation, ?string $replyToMessageId = null, ?int $staffUserId = null, ?string $reminderId = null, array $metadata = []): Message
     {
         $body = trim($body);
         if ($body === '' || mb_strlen($body) > 4096) {
@@ -29,7 +29,7 @@ class WhatsAppMessageService
             ]);
         }
 
-        return DB::transaction(function () use ($conversation, $body, $actor, $replyToMessageId, $staffUserId, $reminderId): Message {
+        return DB::transaction(function () use ($conversation, $body, $actor, $replyToMessageId, $staffUserId, $reminderId, $metadata): Message {
             if ($reminderId !== null) {
                 $existingReminderMessage = Message::query()->where('reminder_id', $reminderId)->first();
                 if ($existingReminderMessage) {
@@ -150,7 +150,7 @@ class WhatsAppMessageService
                     'whatsapp_connection_id' => $connection->id,
                     'actor' => $actor->value,
                     'staff_user_id' => $staffUserId,
-                ],
+                ] + $metadata,
             ]);
 
             DeliverWhatsAppMessage::dispatch(app(TenantContext::class)->id(), $message->id)
