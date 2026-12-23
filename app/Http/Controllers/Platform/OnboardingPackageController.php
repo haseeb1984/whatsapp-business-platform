@@ -22,6 +22,57 @@ class OnboardingPackageController extends Controller
         ]);
     }
 
+    public function store(Request $request): RedirectResponse
+    {
+        $setupFeatureKeys = array_keys(config('subscription_features.onboarding_catalogue', []));
+        $productFeatureKeys = array_keys(config('subscription_features.catalogue', []));
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:80'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'price' => ['required', 'numeric', 'min:0', 'max:99999999'],
+            'currency' => ['required', 'string', 'size:3', 'alpha'],
+            'features' => ['required', 'array', 'min:1', 'max:20'],
+            'features.*' => ['required', 'string', 'max:180'],
+            'feature_scope' => ['sometimes', 'array:'.implode(',', $setupFeatureKeys)],
+            'feature_scope.*' => ['required', 'boolean'],
+            'feature_entitlements' => ['sometimes', 'array:'.implode(',', $productFeatureKeys)],
+            'feature_entitlements.*' => ['required', 'boolean'],
+            'is_active' => ['required', 'boolean'],
+            'sort_order' => ['required', 'integer', 'min:0', 'max:10000'],
+        ]);
+
+        $data['currency'] = strtoupper($data['currency']);
+        $data['slug'] = Str::slug($data['name']);
+        if (OnboardingPackage::query()->where('slug', $data['slug'])->exists()) {
+            return back()->withErrors(['name' => 'An onboarding package with this name already exists.']);
+        }
+        $data['feature_scope'] ??= [];
+        $data['feature_entitlements'] ??= array_fill_keys($productFeatureKeys, false);
+
+        $package = DB::transaction(fn (): OnboardingPackage => OnboardingPackage::query()->create($data));
+        AuditEvent::query()->create([
+            'tenant_id' => null,
+            'actor_user_id' => $request->user()?->getAuthIdentifier(),
+            'event' => 'platform.onboarding_package.created',
+            'subject_type' => 'onboarding_package',
+            'subject_id' => (string) $package->getKey(),
+            'ip_address' => $request->ip(),
+            'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+            'metadata' => [
+                'name' => $package->name,
+                'slug' => $package->slug,
+                'price' => (string) $package->price,
+                'currency' => $package->currency,
+                'is_active' => (bool) $package->is_active,
+                'feature_scope' => $package->feature_scope ?? [],
+                'feature_entitlements' => $package->feature_entitlements ?? [],
+            ],
+            'created_at' => now(),
+        ]);
+
+        return back()->with('success', 'Onboarding package created.');
+    }
+
     public function update(Request $request, OnboardingPackage $package): RedirectResponse
     {
         $productFeatureKeys = array_keys(config('subscription_features.catalogue', []));
