@@ -14,6 +14,7 @@ class RestaurantReservationSession extends Model
 
     protected $fillable = [
         'conversation_id', 'reservation_id', 'state', 'party_size', 'local_date', 'local_time', 'expires_at',
+        'last_inbound_message_id', 'last_reply',
     ];
 
     protected function casts(): array
@@ -22,6 +23,7 @@ class RestaurantReservationSession extends Model
             'party_size' => 'integer',
             'local_date' => 'date:Y-m-d',
             'expires_at' => 'immutable_datetime',
+            'last_reply' => 'encrypted',
         ];
     }
 
