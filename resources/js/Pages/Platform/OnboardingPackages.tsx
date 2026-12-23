@@ -1,7 +1,7 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 
-type Package = { id: string; name: string; slug: string; description: string | null; price: string; currency: string; features: string[]; is_active: boolean; sort_order: number };
-type Props = { packages: Package[] };
+type Package = { id: string; name: string; slug: string; description: string | null; price: string; currency: string; features: string[]; feature_scope: Record<string, boolean>; is_active: boolean; sort_order: number };
+type Props = { packages: Package[]; featureCatalogue: Record<string, { label: string; group: string }> };
 
 function PackageEditor({ item }: { item: Package }) {
     const form = useForm({
@@ -25,6 +25,7 @@ function PackageEditor({ item }: { item: Package }) {
                 <label className="text-sm sm:col-span-2">Description<textarea rows={2} value={form.data.description} onChange={e => form.setData('description', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" /></label>
                 <label className="text-sm sm:col-span-2">Features (one per line)<textarea rows={5} value={form.data.features} onChange={e => form.setData('features', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-600 bg-slate-950 px-3 py-2" /></label>
             </div>
+            <fieldset className="mt-4 text-sm"><legend className="mb-2 font-semibold">Included assisted-setup tasks (one-time service scope)</legend><div className="grid gap-2 sm:grid-cols-2">{Object.entries(featureCatalogue).map(([key, item]) => <label key={key} className="flex items-start gap-2 rounded-lg border border-slate-700 p-2"><input type="checkbox" checked={form.data.feature_scope[key] === true} onChange={e => form.setData('feature_scope', { ...form.data.feature_scope, [key]: e.target.checked })} /><span><span className="block">{item.label}</span><span className="text-xs text-slate-500">{item.group} · {key}</span></span></label>)}</div></fieldset>
             <label className="mt-4 flex items-center gap-2 text-sm"><input type="checkbox" checked={form.data.is_active} onChange={e => form.setData('is_active', e.target.checked)} /> Visible and available</label>
             <div className="mt-4 flex items-center justify-between"><p className="text-xs text-slate-500">Changes affect new customers only, not existing subscriptions or prior invoices.</p><button disabled={form.processing} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">Save package</button></div>
             {Object.values(form.errors).length > 0 && <p className="mt-2 text-sm text-red-300">{Object.values(form.errors).join(' ')}</p>}
