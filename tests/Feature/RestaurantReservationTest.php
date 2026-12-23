@@ -606,6 +606,10 @@ class RestaurantReservationTest extends TestCase
             \Mockery::type(Conversation::class),
             \Mockery::type('string'),
             \App\Enums\MessageActor::Automation,
+            null,
+            null,
+            null,
+            ['restaurant_notification_id' => \Mockery::type('string')],
         )->andReturn($outbound);
 
         (new SendRestaurantReservationNotification($tenant->id, $notification->id))->handle($messenger);
