@@ -328,6 +328,36 @@ class AiUsageMeteringTest extends TestCase
         ]);
     }
 
+    public function test_daily_ai_quota_uses_the_business_timezone_date(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-22 19:30:00 UTC'));
+        $tenant = $this->tenant('ai-meter-karachi-day-boundary');
+        $tenant->forceFill(['timezone' => 'Asia/Karachi'])->save();
+
+        Http::fake([
+            'api.groq.com/openai/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => 'Local date answer']]],
+                'usage' => ['prompt_tokens' => 10, 'completion_tokens' => 5],
+            ]),
+        ]);
+
+        TenantContext::runForTenant($tenant->id, fn () => app(GroqProvider::class)->generate([
+            ['role' => 'user', 'content' => 'quota date boundary'],
+        ]));
+
+        $this->assertSame('2026-12-22', now()->toDateString());
+        $this->assertDatabaseHas('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => '2026-12-23',
+            'requests' => 1,
+            'tokens' => 15,
+        ]);
+        $this->assertDatabaseMissing('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => '2026-12-22',
+        ]);
+    }
+
     private function tenant(string $slug): Tenant
     {
         return Tenant::query()->create([
