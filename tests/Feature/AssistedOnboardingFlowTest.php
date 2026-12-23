@@ -346,6 +346,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'monthly_price' => 6000,
             'yearly_price' => 30000,
             'features' => ['WhatsApp automation', 'Calendar'],
+            'feature_entitlements' => ['whatsapp' => true, 'commerce' => false],
             'limits' => ['messages' => 10000],
             'is_active' => true,
             'is_public' => true,
@@ -381,6 +382,8 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame('yearly', $subscription->billing_cycle);
         $this->assertSame('30000.00', $subscription->unit_price);
         $this->assertSame('Growth', $subscription->plan_snapshot['name']);
+        $this->assertTrue($subscription->plan_snapshot['feature_entitlements_enforced']);
+        $this->assertSame(['whatsapp' => true, 'commerce' => false], $subscription->plan_snapshot['feature_entitlements']);
         $this->assertSame($subscription->id, $invoice->tenant_subscription_id);
         $this->assertSame('33500.00', $invoice->total);
         $this->assertCount(2, $invoice->line_items);
