@@ -20,7 +20,9 @@ class AssistedOnboardingController extends Controller
     {
         return Inertia::render('Public/AssistedOnboarding', [
             'packages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')
-                ->get(['id', 'name', 'price', 'currency', 'description']),
+                ->get(['id', 'name', 'price', 'currency', 'description', 'features', 'feature_scope', 'feature_entitlements']),
+            'featureCatalogue' => config('subscription_features.onboarding_catalogue', []),
+            'productFeatureCatalogue' => config('subscription_features.catalogue', []),
         ]);
     }
 
