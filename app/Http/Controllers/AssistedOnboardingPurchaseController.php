@@ -249,6 +249,8 @@ class AssistedOnboardingPurchaseController extends Controller
                 'package_name_snapshot' => $package->name,
                 'setup_fee_snapshot' => $package->price,
                 'currency_snapshot' => strtoupper($package->currency),
+                'feature_scope_snapshot' => $package->feature_scope ?? [],
+                'feature_entitlements_snapshot' => $package->feature_entitlements ?? [],
                 'contact_name' => $request->user()->name,
                 'business_name' => $tenant->name,
                 'email' => $request->user()->email,
