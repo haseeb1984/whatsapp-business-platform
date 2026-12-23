@@ -173,7 +173,7 @@ class AssistedOnboardingPurchaseController extends Controller
                 'status' => 'pending',
                 'currency' => strtoupper($plan->currency),
                 'unit_price' => $price,
-                'plan_snapshot' => app(\\App\\Services\\Billing\\FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
+                'plan_snapshot' => app(\App\Services\Billing\FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
             ]);
             $amount = (float) $price;
 
