@@ -1,8 +1,9 @@
 import { Head, usePage } from '@inertiajs/react';
 import Brand from '../../Components/Brand';
 
-type Package = { id: string; name: string; description: string | null; price: string; currency: string; features: string[]; feature_scope: Record<string, boolean> | null };
-type Props = { packages: Package[]; featureCatalogue: Record<string, { label: string; group: string }> };
+type Package = { id: string; name: string; description: string | null; price: string; currency: string; features: string[]; feature_scope: Record<string, boolean> | null; feature_entitlements: Record<string, boolean> | null };
+type Feature = { label: string; group: string };
+type Props = { packages: Package[]; featureCatalogue: Record<string, Feature>; productFeatureCatalogue: Record<string, Feature> };
 type Props = { packages: Package[] };
 
 const links = [
@@ -13,7 +14,7 @@ const links = [
 ];
 
 export default function OnboardingPricing() {
-    const { packages, featureCatalogue } = usePage<Props>().props;
+    const { packages, featureCatalogue, productFeatureCatalogue } = usePage<Props>().props;
 
     return (
         <>
@@ -68,7 +69,7 @@ export default function OnboardingPricing() {
                                             {item.description && <p className="mt-3 text-sm leading-6 text-slate-600">{item.description}</p>}
                                             <p className="mt-6 text-3xl font-extrabold tracking-tight text-slate-950">{item.currency} {Number(item.price).toLocaleString()}</p>
                                             <p className="mt-1 text-xs font-medium text-slate-500">One-time fee · Not recurring</p>
-                                            {Object.entries(item.feature_scope || {}).filter(([, enabled]) => enabled).length > 0 && <div className="mt-6"><h4 className="text-sm font-semibold text-slate-900">Included setup tasks</h4><ul className="mt-3 space-y-2 text-sm text-slate-700">{Object.entries(item.feature_scope || {}).filter(([, enabled]) => enabled).map(([key]) => <li key={key} className="flex items-start gap-3"><span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">✓</span><span>{featureCatalogue[key]?.label ?? key}</span></li>)}</ul></div>}{item.features.length > 0 && (
+                                            {Object.entries(item.feature_scope || {}).filter(([, enabled]) => enabled).length > 0 && <div className="mt-6"><h4 className="text-sm font-semibold text-slate-900">Included setup tasks</h4><ul className="mt-3 space-y-2 text-sm text-slate-700">{Object.entries(item.feature_scope || {}).filter(([, enabled]) => enabled).map(([key]) => <li key={key} className="flex items-start gap-3"><span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">✓</span><span>{featureCatalogue[key]?.label ?? key}</span></li>)}</ul></div>}{Object.entries(item.feature_entitlements || {}).filter(([, enabled]) => enabled).length > 0 && <div className="mt-6"><h4 className="text-sm font-semibold text-slate-900">Product features included in setup scope</h4><ul className="mt-3 space-y-2 text-sm text-slate-700">{Object.entries(item.feature_entitlements || {}).filter(([, enabled]) => enabled).map(([key]) => <li key={key} className="flex items-start gap-3"><span aria-hidden="true" className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-xs font-bold text-emerald-700">✓</span><span>{productFeatureCatalogue[key]?.label ?? key}</span></li>)}</ul><p className="mt-2 text-xs text-slate-500">Setup scope only; recurring product access is controlled by your subscription plan.</p></div>}{item.features.length > 0 && (
                                                 <ul className="mt-6 space-y-3 text-sm text-slate-700">
                                                     {item.features.map((feature, featureIndex) => (
                                                         <li key={featureIndex} className="flex items-start gap-3">
