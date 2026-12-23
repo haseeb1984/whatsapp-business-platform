@@ -102,8 +102,8 @@ class SendOrderStatusNotification implements ShouldQueue
             }
 
             $outcome = $notification->event === 'delivery_fee_confirmed'
-                ? $notifier->notifyDeliveryFeeConfirmed($notification->order)
-                : $notifier->notify($notification->order, $notification->event);
+                ? $notifier->notifyDeliveryFeeConfirmed($notification->order, $notification->id)
+                : $notifier->notify($notification->order, $notification->id, $notification->event);
             $this->persistProcessingOutcome($notification->id, [
                 'status' => $outcome,
                 'failure_reason' => $outcome === 'queued' || $outcome === 'not_applicable' ? null : $outcome,
