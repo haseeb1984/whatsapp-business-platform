@@ -17,7 +17,7 @@ class OnboardingPackageController extends Controller
     {
         return Inertia::render('Platform/OnboardingPackages', [
             'packages' => OnboardingPackage::query()->orderBy('sort_order')->orderBy('name')->get(),
-            'featureCatalogue' => config('subscription_features.catalogue', []),
+            'featureCatalogue' => config('subscription_features.onboarding_catalogue', []),
         ]);
     }
 
