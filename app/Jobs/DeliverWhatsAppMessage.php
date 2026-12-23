@@ -477,7 +477,7 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
         $commerceNotificationId = $message->metadata['commerce_notification_id'] ?? null;
         if (is_string($commerceNotificationId)) {
-            \\App\\Models\\OrderStatusNotification::query()
+            \App\Models\OrderStatusNotification::query()
                 ->whereKey($commerceNotificationId)
                 ->where('status', 'queued')
                 ->update(['status' => 'needs_staff_action', 'failure_reason' => $reason]);
@@ -485,7 +485,7 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
         $restaurantNotificationId = $message->metadata['restaurant_notification_id'] ?? null;
         if (is_string($restaurantNotificationId)) {
-            \\App\\Models\\RestaurantReservationNotification::query()
+            \App\Models\RestaurantReservationNotification::query()
                 ->whereKey($restaurantNotificationId)
                 ->where('status', 'queued')
                 ->update(['status' => 'needs_staff_action', 'failure_reason' => $reason]);
