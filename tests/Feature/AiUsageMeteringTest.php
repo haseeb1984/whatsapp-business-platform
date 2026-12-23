@@ -330,7 +330,7 @@ class AiUsageMeteringTest extends TestCase
 
     public function test_daily_ai_quota_uses_the_business_timezone_date(): void
     {
-        $this->travelTo(\\Carbon\\Carbon::parse('2026-12-22 19:30:00 UTC'));
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-22 19:30:00 UTC'));
         $tenant = $this->tenant('ai-meter-karachi-day-boundary');
         $tenant->forceFill(['timezone' => 'Asia/Karachi'])->save();
 
