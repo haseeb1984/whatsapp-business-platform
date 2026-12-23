@@ -46,7 +46,8 @@ class GroqProvider implements AiProviderInterface
 
         $maxTokens = max(1, min(8192, (int) ($options['max_tokens'] ?? 256)));
         $reservedTokens = $this->estimateTokenBudget($messages, $maxTokens);
-        $usageDate = now()->toDateString();
+        $tenantTimezone = app(TenantContext::class)->tenant()->timezone ?: (string) config('app.timezone', 'UTC');
+        $usageDate = CarbonImmutable::now($tenantTimezone)->toDateString();
         if (! app(AiUsageQuota::class)->reserveRequest($reservedTokens, $usageDate)) {
             app(AiUsageRecorder::class)->record('groq', $model, 'quota_exceeded');
             Log::warning('Groq request blocked by tenant daily quota.', [
