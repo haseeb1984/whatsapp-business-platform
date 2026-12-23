@@ -4,7 +4,6 @@ import Brand from '../../Components/Brand';
 type Package = { id: string; name: string; description: string | null; price: string; currency: string; features: string[]; feature_scope: Record<string, boolean> | null; feature_entitlements: Record<string, boolean> | null };
 type Feature = { label: string; group: string };
 type Props = { packages: Package[]; featureCatalogue: Record<string, Feature>; productFeatureCatalogue: Record<string, Feature> };
-type Props = { packages: Package[] };
 
 const links = [
     ['Home', '/'],
