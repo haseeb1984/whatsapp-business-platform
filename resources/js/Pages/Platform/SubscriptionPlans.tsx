@@ -48,7 +48,7 @@ export default function SubscriptionPlans() {
         event.preventDefault();
         let limits: Record<string, unknown>;
         try { limits = JSON.parse(create.data.limits); } catch { create.setError('limits', 'Limits must be valid JSON.'); return; }
-        create.transform(data => ({ ...data, monthly_price: data.monthly_price === '' ? null : data.monthly_price, yearly_price: data.yearly_price === '' ? null : data.yearly_price, features: data.features.split('\\n').map(x => x.trim()).filter(Boolean), limits }))
+        create.transform(data => ({ ...data, monthly_price: data.monthly_price === '' ? null : data.monthly_price, yearly_price: data.yearly_price === '' ? null : data.yearly_price, features: data.features.split('\\n').map(x => x.trim()).filter(Boolean), feature_entitlements: data.feature_entitlements, limits }))
             .post('/platform/subscription-plans', { onSuccess: () => create.reset('name', 'description', 'monthly_price', 'yearly_price', 'features') });
     }
     return <main className="min-h-screen bg-slate-950 px-5 py-8 text-slate-100 sm:px-8"><Head title="Subscription plans" /><div className="mx-auto max-w-5xl">
