@@ -44,7 +44,9 @@ class GenerateAutomatedFaqReply implements ShouldQueue
     public function handle(GroundedFaqAssistant $assistant, BusinessIntentRouter $intents, WhatsAppMessageService $messenger, ?BusinessToolAssistant $tools = null): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($assistant, $intents, $messenger, $tools): void {
-            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+            $tenant = app(TenantContext::class)->tenant();
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess($tenant)
+                || ! app(FeatureEntitlement::class)->allows($tenant, 'ai_assistant')) {
                 return;
             }
 
