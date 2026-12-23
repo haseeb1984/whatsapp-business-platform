@@ -219,4 +219,56 @@ class SubscriptionFeatureEntitlementTest extends TestCase
         $this->assertSame(['ai_assistant' => false, 'shared_inbox' => true], $plan->fresh()->feature_entitlements);
         $this->assertSame(['whatsapp_connections' => 1], $plan->fresh()->limits);
     }
+
+    public function test_inactive_subscription_keeps_billing_available_and_redirects_product_access(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Inactive Subscription Workspace',
+            'slug' => 'inactive-subscription-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $user = $this->verifiedTenantUser('inactive-subscription@example.test');
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/profile')
+            ->assertRedirect(route('business.billing.index'));
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/billing')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Billing/Index'));
+    }
+
+    public function test_first_party_internal_workspace_bypasses_subscription_billing_gate(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Junction Systems Internal Workspace',
+            'slug' => 'junction-systems-internal-workspace',
+            'business_type' => 'professional_services',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->forceFill(['is_internal' => true, 'internal_key' => 'junction-systems'])->save();
+        $user = $this->verifiedTenantUser('internal-workspace-owner@example.test');
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/profile')
+            ->assertOk();
+    }
+
+    private function verifiedTenantUser(string $email): User
+    {
+        $user = User::query()->create([
+            'name' => 'Tenant Owner',
+            'email' => $email,
+            'password' => 'StrongPassword123',
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+
+        return $user;
+    }
 }
