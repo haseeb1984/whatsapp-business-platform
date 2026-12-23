@@ -352,6 +352,99 @@ class ConversationHandoverTest extends TestCase
         Http::assertSentCount(2);
     }
 
+    public function test_manager_can_record_an_audited_unknown_delivery_review_without_changing_provider_status_or_resending(): void
+    {
+        [$manager, $tenant] = $this->workspace('unknown-delivery-review@example.test', 'manager');
+        $conversation = $this->conversation($tenant, 'HUMAN_ACTIVE');
+        $message = TenantContext::runForTenant($tenant->id, fn (): Message => Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Your appointment is confirmed.',
+            'delivery_status' => 'unknown',
+            'metadata' => [],
+        ]));
+
+        $this->actingAs($manager)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/conversations/'.$conversation->id.'/messages/'.$message->id.'/delivery-review', [
+                'outcome' => 'customer_confirmed_received',
+                'reason' => 'Customer replied by phone and confirmed receipt.',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $reviewed = TenantContext::runForTenant($tenant->id, fn (): Message => Message::query()->findOrFail($message->id));
+        $this->assertSame('unknown', $reviewed->delivery_status);
+        $this->assertSame('customer_confirmed_received', data_get($reviewed->metadata, 'manual_reconciliation.outcome'));
+        $this->assertSame('Customer replied by phone and confirmed receipt.', data_get($reviewed->metadata, 'manual_reconciliation.reason'));
+        $this->assertSame($manager->id, data_get($reviewed->metadata, 'manual_reconciliation.actor_user_id'));
+
+        $this->assertDatabaseHas('audit_events', [
+            'tenant_id' => $tenant->id,
+            'actor_user_id' => $manager->id,
+            'event' => 'conversations.message_delivery_reviewed',
+            'subject_type' => Message::class,
+            'subject_id' => $message->id,
+        ]);
+    }
+
+    public function test_staff_cannot_record_unknown_delivery_reviews(): void
+    {
+        [$staff, $tenant] = $this->workspace('unknown-delivery-review-staff@example.test', 'staff');
+        $conversation = $this->conversation($tenant, 'HUMAN_ACTIVE');
+        $message = TenantContext::runForTenant($tenant->id, fn (): Message => Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Follow-up',
+            'delivery_status' => 'unknown',
+            'metadata' => [],
+        ]));
+
+        $this->actingAs($staff)->withSession(['current_tenant_id' => $tenant->id])
+            ->post('/conversations/'.$conversation->id.'/messages/'.$message->id.'/delivery-review', [
+                'outcome' => 'unable_to_confirm',
+                'reason' => 'No customer response was received.',
+            ])
+            ->assertForbidden();
+
+        $this->assertDatabaseMissing('audit_events', [
+            'event' => 'conversations.message_delivery_reviewed',
+            'subject_id' => $message->id,
+        ]);
+    }
+
+    public function test_unknown_delivery_review_rejects_messages_with_known_provider_status_and_duplicate_reviews(): void
+    {
+        [$admin, $tenant] = $this->workspace('unknown-delivery-review-conflict@example.test', 'business_admin');
+        $conversation = $this->conversation($tenant, 'HUMAN_ACTIVE');
+        $message = TenantContext::runForTenant($tenant->id, fn (): Message => Message::query()->create([
+            'conversation_id' => $conversation->id,
+            'direction' => 'outbound',
+            'message_type' => 'text',
+            'body' => 'Known delivery',
+            'delivery_status' => 'delivered',
+            'metadata' => [],
+        ]));
+
+        $this->actingAs($admin)->withSession(['current_tenant_id' => $tenant->id]);
+        $payload = ['outcome' => 'customer_confirmed_received', 'reason' => 'Customer confirmed this message was received.'];
+        $this->post('/conversations/'.$conversation->id.'/messages/'.$message->id.'/delivery-review', $payload)->assertStatus(409);
+
+        TenantContext::runForTenant($tenant->id, function () use ($message): void {
+            $unknown = Message::query()->findOrFail($message->id);
+            $unknown->forceFill(['delivery_status' => 'unknown', 'metadata' => [
+                'manual_reconciliation' => [
+                    'outcome' => 'unable_to_confirm',
+                    'reason' => 'Previously reviewed by a manager.',
+                    'actor_user_id' => 999,
+                    'reviewed_at' => now()->toIso8601String(),
+                ],
+            ]])->save();
+        });
+        $this->post('/conversations/'.$conversation->id.'/messages/'.$message->id.'/delivery-review', $payload)->assertStatus(409);
+    }
+
     private function conversation(Tenant $tenant, string $state, ?string $phoneNumberId = null): Conversation
     {
         return TenantContext::runForTenant($tenant->id, function () use ($state, $phoneNumberId): Conversation {
