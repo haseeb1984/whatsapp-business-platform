@@ -17,12 +17,14 @@ class SubscriptionPlanController extends Controller
     {
         return Inertia::render('Platform/SubscriptionPlans', [
             'plans' => SubscriptionPlan::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'featureCatalogue' => config('subscription_features.catalogue', []),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        $data['feature_entitlements'] ??= array_fill_keys(array_keys(config('subscription_features.catalogue', [])), false);
         $data['slug'] = \Illuminate\Support\Str::slug($data['name']);
         if (SubscriptionPlan::query()->where('slug', $data['slug'])->exists()) {
             return back()->withErrors(['name' => 'A plan with this name already exists.']);
@@ -35,6 +37,7 @@ class SubscriptionPlanController extends Controller
     public function update(Request $request, SubscriptionPlan $plan): RedirectResponse
     {
         $data = $this->validated($request);
+        $data['feature_entitlements'] ??= $plan->feature_entitlements;
         $data['slug'] = \Illuminate\Support\Str::slug($data['name']);
         if (SubscriptionPlan::query()->where('slug', $data['slug'])->where('id', '<>', $plan->getKey())->exists()) {
             return back()->withErrors(['name' => 'A plan with this name already exists.']);
@@ -57,6 +60,8 @@ class SubscriptionPlanController extends Controller
             'yearly_price' => ['nullable', 'numeric', 'min:0', 'max:999999999'],
             'features' => ['required', 'array', 'max:30'],
             'features.*' => ['required', 'string', 'max:180'],
+            'feature_entitlements' => ['sometimes', 'array:workspace_configuration,whatsapp,shared_inbox,team_collaboration,ai_assistant,faq_management,services,appointments,staff_scheduling,google_calendar,email_notifications,restaurant_operations,commerce,professional_leads,business_analytics,data_governance,notifications'],
+            'feature_entitlements.*' => ['required', 'boolean'],
             'limits' => ['required', 'array'],
             'limits.ai_requests_per_day' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100000000'],
             'limits.ai_tokens_per_day' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000000'],

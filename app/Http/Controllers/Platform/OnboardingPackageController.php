@@ -17,6 +17,7 @@ class OnboardingPackageController extends Controller
     {
         return Inertia::render('Platform/OnboardingPackages', [
             'packages' => OnboardingPackage::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'featureCatalogue' => config('subscription_features.onboarding_catalogue', []),
         ]);
     }
 
@@ -29,6 +30,8 @@ class OnboardingPackageController extends Controller
             'currency' => ['required', 'string', 'size:3', 'alpha'],
             'features' => ['required', 'array', 'min:1', 'max:20'],
             'features.*' => ['required', 'string', 'max:180'],
+            'feature_scope' => ['sometimes', 'array:business_profile,faq_knowledge,groq_ai_configuration,basic_automation,smtp_setup,google_calendar_setup,whatsapp_connection_setup,catalog_configuration,workflow_configuration,staff_setup,end_to_end_testing'],
+            'feature_scope.*' => ['required', 'boolean'],
             'is_active' => ['required', 'boolean'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:10000'],
         ]);
@@ -38,6 +41,7 @@ class OnboardingPackageController extends Controller
         DB::transaction(function () use ($request, $package, $validated): void {
             $lockedPackage = OnboardingPackage::query()->whereKey($package->getKey())->lockForUpdate()->firstOrFail();
             $before = $lockedPackage->only(['price', 'currency', 'is_active']);
+            $validated['feature_scope'] ??= $lockedPackage->feature_scope ?? [];
             $lockedPackage->update($validated);
 
             AuditEvent::query()->create([

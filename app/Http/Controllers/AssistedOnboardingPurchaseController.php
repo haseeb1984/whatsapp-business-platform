@@ -38,7 +38,7 @@ class AssistedOnboardingPurchaseController extends Controller
             'methods' => \App\Models\BillingPaymentMethod::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(),
             'onboardingPackages' => $isBillableCustomer ? OnboardingPackage::query()->where('is_active', true)->whereNotIn('id', $purchasedPackageIds)->orderBy('sort_order')->get(['id', 'name', 'description', 'price', 'currency', 'features']) : [],
             'purchasedPackageIds' => $purchasedPackageIds,
-            'subscriptionPlans' => $isBillableCustomer ? SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->where('is_contact_sales', false)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features']) : [],
+            'subscriptionPlans' => $isBillableCustomer ? SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->where('is_contact_sales', false)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'feature_entitlements']) : [],
             'currentSubscription' => $isBillableCustomer ? TenantSubscription::query()->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'active', 'past_due'])->with('plan:id,name')->latest()->first() : null,
             'isBillableCustomer' => $isBillableCustomer,
         ]);
@@ -173,7 +173,7 @@ class AssistedOnboardingPurchaseController extends Controller
                 'status' => 'pending',
                 'currency' => strtoupper($plan->currency),
                 'unit_price' => $price,
-                'plan_snapshot' => ['name' => $plan->name, 'features' => $plan->features, 'limits' => $plan->limits],
+                'plan_snapshot' => app(\App\Services\Billing\FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
             ]);
             $amount = (float) $price;
 
@@ -273,6 +273,7 @@ class AssistedOnboardingPurchaseController extends Controller
                     'package_id' => $package->id,
                     'onboarding_request_id' => $onboardingRequest->id,
                     'package_name_snapshot' => $package->name,
+                    'feature_scope_snapshot' => $package->feature_scope ?? [],
                     'description' => $package->name.' · Assisted onboarding (one-time)',
                     'quantity' => 1,
                     'unit_price' => $price,

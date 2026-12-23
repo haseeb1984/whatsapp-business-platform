@@ -54,7 +54,7 @@ use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
 Route::get('/about', fn () => Inertia::render('Public/Marketing', ['page' => 'about']))->name('public.about');
-Route::get('/pricing', fn () => Inertia::render('Public/Marketing', ['page' => 'pricing', 'plans' => Schema::hasTable('subscription_plans') ? SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'is_contact_sales']) : []]))->name('public.pricing');
+Route::get('/pricing', fn () => Inertia::render('Public/Marketing', ['page' => 'pricing', 'featureCatalogue' => config('subscription_features.catalogue', []), 'plans' => Schema::hasTable('subscription_plans') ? SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'feature_entitlements', 'is_contact_sales']) : []]))->name('public.pricing');
 Route::get('/contact', fn () => Inertia::render('Public/Marketing', ['page' => 'contact']))->name('public.contact');
 Route::get('/terms', fn () => Inertia::render('Public/Marketing', ['page' => 'terms']))->name('public.terms');
 Route::get('/privacy', fn () => Inertia::render('Public/Marketing', ['page' => 'privacy']))->name('public.privacy');
