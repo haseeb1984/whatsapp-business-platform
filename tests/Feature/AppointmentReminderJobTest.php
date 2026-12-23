@@ -383,6 +383,43 @@ class AppointmentReminderJobTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_outbox_worker_does_not_send_queued_reminder_after_appointments_feature_is_disabled(): void
+    {
+        [$tenant, $appointment, $reminder, $conversation] = $this->confirmedReminder('reminder-feature-disabled-before-delivery', 'AUTO_ACTIVE', 1);
+
+        $message = TenantContext::runForTenant($tenant->id, function () use ($reminder, $conversation): Message {
+            $reminder->forceFill(['status' => 'processing'])->save();
+
+            return Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'reminder_id' => $reminder->id,
+                'direction' => 'outbound',
+                'message_type' => 'template',
+                'body' => 'Appointment reminder',
+                'delivery_status' => 'pending',
+                'metadata' => ['actor' => 'automation'],
+            ]);
+        });
+
+        $features = Mockery::mock(\App\Services\Billing\FeatureEntitlement::class);
+        $features->shouldReceive('allows')->once()
+            ->with(Mockery::type(Tenant::class), 'appointments')
+            ->andReturn(false);
+        $this->app->instance(\App\Services\Billing\FeatureEntitlement::class, $features);
+
+        Http::fake();
+
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        $this->assertSame('failed', $message->fresh()->delivery_status);
+                $this->assertDatabaseHas('appointment_reminders', [
+            'id' => $reminder->id,
+            'status' => 'failed',
+            'last_error' => 'feature_not_enabled:appointments',
+        ]);
+        Http::assertNothingSent();
+    }
+
     private function confirmedReminder(string $slug, string $automationState, int $inboundAgeHours): array
     {
         $tenant = Tenant::query()->create([
