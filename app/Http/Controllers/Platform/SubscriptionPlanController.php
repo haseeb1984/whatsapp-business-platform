@@ -24,6 +24,7 @@ class SubscriptionPlanController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $this->validated($request);
+        $data['feature_entitlements'] ??= array_fill_keys(array_keys(config('subscription_features.catalogue', [])), false);
         $data['slug'] = \Illuminate\Support\Str::slug($data['name']);
         if (SubscriptionPlan::query()->where('slug', $data['slug'])->exists()) {
             return back()->withErrors(['name' => 'A plan with this name already exists.']);
@@ -36,6 +37,7 @@ class SubscriptionPlanController extends Controller
     public function update(Request $request, SubscriptionPlan $plan): RedirectResponse
     {
         $data = $this->validated($request);
+        $data['feature_entitlements'] ??= $plan->feature_entitlements;
         $data['slug'] = \Illuminate\Support\Str::slug($data['name']);
         if (SubscriptionPlan::query()->where('slug', $data['slug'])->where('id', '<>', $plan->getKey())->exists()) {
             return back()->withErrors(['name' => 'A plan with this name already exists.']);
