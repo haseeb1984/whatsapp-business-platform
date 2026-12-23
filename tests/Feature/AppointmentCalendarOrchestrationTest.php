@@ -15,6 +15,7 @@ use App\Models\StaffWorkingHour;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Booking\AppointmentBookingService;
+use App\Services\Billing\FeatureEntitlement;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Booking\AppointmentCalendarOrchestrator;
 use App\Services\Google\GoogleCalendarService;
@@ -375,6 +376,40 @@ class AppointmentCalendarOrchestrationTest extends TestCase
         $entitlement = \Mockery::mock(SubscriptionEntitlement::class);
         $entitlement->shouldReceive('hasPaidAccess')->once()->with(\Mockery::type(Tenant::class))->andReturn(false);
         $this->app->instance(SubscriptionEntitlement::class, $entitlement);
+
+        $calendar = new FakeAppointmentGoogleCalendarService();
+        $this->app->instance(GoogleCalendarService::class, $calendar);
+
+        (new SyncAppointmentCalendarEvent($tenant->id, $appointment->id))->handle(app(AppointmentCalendarOrchestrator::class));
+
+        $deferred = $appointment->fresh();
+        $this->assertSame('calendar_pending', $deferred->status);
+        $this->assertSame('unknown', $deferred->calendar_sync_status);
+        $this->assertTrue($deferred->updated_at->greaterThan($previousUpdatedAt));
+        $this->assertNull($deferred->external_event_id);
+    }
+
+    public function test_calendar_reconciliation_renews_lease_when_appointments_feature_is_disabled(): void
+    {
+        [$tenant, $appointment] = $this->booking('calendar-appointments-feature-disabled');
+        $previousUpdatedAt = TenantContext::runForTenant($tenant->id, function () use ($appointment) {
+            $appointment->forceFill([
+                'status' => 'calendar_pending',
+                'calendar_sync_status' => 'unknown',
+                'updated_at' => now()->subMinutes(20),
+            ])->saveQuietly();
+
+            return $appointment->fresh()->updated_at;
+        });
+
+        $subscription = \\Mockery::mock(SubscriptionEntitlement::class);
+        $subscription->shouldReceive('hasPaidAccess')->once()->with(\\Mockery::type(Tenant::class))->andReturn(true);
+        $this->app->instance(SubscriptionEntitlement::class, $subscription);
+
+        $features = \\Mockery::mock(FeatureEntitlement::class);
+        $features->shouldReceive('allows')->once()->with(\\Mockery::type(Tenant::class), 'google_calendar')->andReturn(true);
+        $features->shouldReceive('allows')->once()->with(\\Mockery::type(Tenant::class), 'appointments')->andReturn(false);
+        $this->app->instance(FeatureEntitlement::class, $features);
 
         $calendar = new FakeAppointmentGoogleCalendarService();
         $this->app->instance(GoogleCalendarService::class, $calendar);
