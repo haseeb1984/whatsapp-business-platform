@@ -111,9 +111,9 @@ class SendOrderStatusNotification implements ShouldQueue
         });
     }
 
-    private function persistProcessingOutcome(string $notificationId, array $attributes): void
+    private function persistProcessingOutcome(string $notificationId, array $attributes, array $allowedStatuses = ['processing']): void
     {
-        DB::transaction(function () use ($notificationId, $attributes): void {
+        DB::transaction(function () use ($notificationId, $attributes, $allowedStatuses): void {
             $snapshot = OrderStatusNotification::query()->find($notificationId);
             if (! $snapshot) {
                 return;
@@ -128,7 +128,7 @@ class SendOrderStatusNotification implements ShouldQueue
                     ->first()
                 : null;
             $record = OrderStatusNotification::query()->lockForUpdate()->find($notificationId);
-            if (! $record || $record->status !== 'processing') {
+            if (! $record || ! in_array($record->status, $allowedStatuses, true)) {
                 return;
             }
 
