@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\TenantSubscription;
+use App\Services\Billing\FeatureEntitlement;
 use App\Support\Tenancy\TenantContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -25,18 +26,23 @@ class EnsureSubscriptionAccess
             ->withPaidAccess()
             ->exists();
 
-        if ($hasPaidAccess) {
-            return $next($request);
+        if (! $hasPaidAccess) {
+            // Billing remains available so customers can view invoices, submit
+            // proof, and purchase optional one-time onboarding.
+            if ($request->routeIs('business.billing.*')) {
+                return $next($request);
+            }
+
+            return redirect()
+                ->route('business.billing.index')
+                ->with('warning', 'Your subscription is not active. Billing access remains available until payment is approved.');
         }
 
-        // Billing remains available so customers can view invoices, submit proof,
-        // and purchase optional one-time onboarding without an active subscription.
-        if ($request->routeIs('business.billing.*')) {
-            return $next($request);
+        $feature = app(FeatureEntitlement::class)->featureForRoute($request->route()?->getName());
+        if ($feature && ! app(FeatureEntitlement::class)->allows($tenant, $feature)) {
+            abort(403, 'This feature is not included in your current subscription. Upgrade your plan to continue.');
         }
 
-        return redirect()
-            ->route('business.billing.index')
-            ->with('warning', 'Your subscription is not active. Billing access remains available until payment is approved.');
+        return $next($request);
     }
 }
