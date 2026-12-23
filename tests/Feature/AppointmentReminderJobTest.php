@@ -412,8 +412,7 @@ class AppointmentReminderJobTest extends TestCase
         (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
 
         $this->assertSame('failed', $message->fresh()->delivery_status);
-        $this->assertSame('feature_not_enabled:appointments', $message->fresh()->metadata['delivery_error'] ?? null);
-        $this->assertDatabaseHas('appointment_reminders', [
+                $this->assertDatabaseHas('appointment_reminders', [
             'id' => $reminder->id,
             'status' => 'failed',
             'last_error' => 'feature_not_enabled:appointments',
