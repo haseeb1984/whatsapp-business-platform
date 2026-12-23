@@ -10,12 +10,16 @@ use App\Models\ProfessionalServiceLead;
 use App\Models\ProfessionalServiceProposal;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Models\WhatsAppConnection;
+use App\Jobs\DeliverWhatsAppMessage;
+use App\Services\Meta\MetaWhatsAppGraphApi;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Services\ProfessionalServices\ProposalWorkflowService;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class ProfessionalServiceProposalWorkflowTest extends TestCase
@@ -387,6 +391,65 @@ class ProfessionalServiceProposalWorkflowTest extends TestCase
             $this->expectException(ValidationException::class);
             $workflow->markQueued($unknown);
         });
+    }
+
+    public function test_outbox_worker_does_not_send_queued_proposal_after_professional_leads_feature_is_disabled(): void
+    {
+        [$user, $tenant, $lead] = $this->workspace('proposal-feature-disabled@example.test');
+
+        [$proposal, $message] = TenantContext::runForTenant($tenant->id, function () use ($user, $lead): array {
+            $workflow = app(ProposalWorkflowService::class);
+            $proposal = $workflow->createDraft($lead, $user->id, [
+                'title' => 'Feature-gated proposal',
+                'scope_summary' => 'A project scope.',
+                'currency' => 'PKR',
+                'line_items' => [['description' => 'Work', 'quantity' => 1, 'unit_amount' => '100.00']],
+            ]);
+            $workflow->approve($proposal, $user->id);
+            $workflow->markQueued($proposal);
+
+            WhatsAppConnection::query()->create([
+                'phone_number_id' => '123456789012345',
+                'waba_id' => '987654321098765',
+                'access_token' => 'proposal-long-lived-access-token',
+                'status' => 'active',
+                'verified_at' => now(),
+            ]);
+
+            $message = Message::query()->create([
+                'conversation_id' => $lead->conversation_id,
+                'direction' => 'outbound',
+                'message_type' => 'text',
+                'body' => 'Proposal details',
+                'delivery_status' => 'pending',
+                'metadata' => [
+                    'actor' => 'staff',
+                    'staff_user_id' => $user->id,
+                    'professional_service_proposal_id' => $proposal->id,
+                    'whatsapp_connection_id' => WhatsAppConnection::query()->value('id'),
+                ],
+            ]);
+
+            return [$proposal, $message];
+        });
+
+        $features = \Mockery::mock(\App\Services\Billing\FeatureEntitlement::class);
+        $features->shouldReceive('allows')->once()
+            ->with(\Mockery::type(Tenant::class), 'professional_leads')
+            ->andReturn(false);
+        $this->app->instance(\App\Services\Billing\FeatureEntitlement::class, $features);
+
+        Http::fake();
+
+        (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
+
+        $this->assertDatabaseHas('messages', [
+            'id' => $message->id,
+            'delivery_status' => 'failed',
+            'metadata->delivery_error' => 'feature_not_enabled:professional_leads',
+        ]);
+        $this->assertSame('approved', TenantContext::runForTenant($tenant->id, fn () => $proposal->fresh()->status));
+        Http::assertNothingSent();
     }
 
     private function workspace(string $email): array
