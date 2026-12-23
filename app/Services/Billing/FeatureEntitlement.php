@@ -22,6 +22,7 @@ class FeatureEntitlement
             'plan_id' => (string) $plan->getKey(),
             'plan_name' => (string) $plan->name,
             'feature_entitlements' => $flags,
+            'feature_entitlements_enforced' => $plan->feature_entitlements !== null,
             'limits' => is_array($plan->limits ?? null) ? $plan->limits : [],
             'captured_at' => now()->toIso8601String(),
         ];
@@ -49,6 +50,9 @@ class FeatureEntitlement
 
         // New snapshots use the explicit feature map. Older snapshots did not
         // carry one and remain grandfathered until the customer changes plan.
+        if (($snapshot['feature_entitlements_enforced'] ?? false) === true) {
+            return ($flags[$feature] ?? false) === true;
+        }
         if (array_key_exists($feature, $flags)) {
             return $flags[$feature] === true;
         }
