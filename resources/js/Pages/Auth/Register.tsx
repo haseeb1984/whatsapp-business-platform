@@ -1,12 +1,13 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import Brand from '../../Components/Brand';
 
-type OnboardingPackage = { id: string; name: string; price: string; currency: string };
-type SubscriptionPlan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; is_contact_sales: boolean };
-type Props = { onboardingPackages: OnboardingPackage[]; subscriptionPlans: SubscriptionPlan[]; selectedPlanId: string | null };
+type Feature = { label: string; group: string };
+type OnboardingPackage = { id: string; name: string; price: string; currency: string; feature_entitlements: Record<string, boolean> | null };
+type SubscriptionPlan = { id: string; name: string; description: string | null; currency: string; monthly_price: string | null; yearly_price: string | null; features: string[]; feature_entitlements: Record<string, boolean> | null; is_contact_sales: boolean };
+type Props = { onboardingPackages: OnboardingPackage[]; subscriptionPlans: SubscriptionPlan[]; selectedPlanId: string | null; productFeatureCatalogue: Record<string, Feature> };
 
 export default function Register() {
-    const { onboardingPackages, subscriptionPlans, selectedPlanId } = usePage<Props>().props;
+    const { onboardingPackages, subscriptionPlans, selectedPlanId, productFeatureCatalogue } = usePage<Props>().props;
     const initialPlan = subscriptionPlans.find(plan => plan.id === selectedPlanId);
     const initialBillingCycle = initialPlan && !initialPlan.monthly_price && initialPlan.yearly_price ? 'yearly' : 'monthly';
     const form = useForm({
@@ -67,7 +68,7 @@ export default function Register() {
                     </label>
                     {selectedPlan && <>
                         {selectedPlan.description && <p className="mt-2 text-sm text-slate-600">{selectedPlan.description}</p>}
-                        {selectedPlan.features?.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">{selectedPlan.features.map((feature, index) => <li key={index}>{feature}</li>)}</ul>}
+                        {Object.entries(selectedPlan.feature_entitlements || {}).some(([, enabled]) => enabled) && <div className="mt-2"><p className="text-xs font-semibold text-slate-700">Included product features</p><ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-600">{Object.entries(selectedPlan.feature_entitlements || {}).filter(([, enabled]) => enabled).map(([key]) => <li key={key}>{productFeatureCatalogue[key]?.label ?? key.replaceAll('_', ' ')}</li>)}</ul></div>}{selectedPlan.features?.length > 0 && <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-600">{selectedPlan.features.map((feature, index) => <li key={index}>{feature}</li>)}</ul>}
                         <label className="mt-3 block text-sm font-medium">Billing cycle
                             <select value={form.data.billing_cycle} onChange={e => form.setData('billing_cycle', e.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2">
                                 <option value="monthly" disabled={!selectedPlan.monthly_price}>Monthly{selectedPlan.monthly_price ? ` · ${selectedPlan.currency} ${Number(selectedPlan.monthly_price).toLocaleString()}` : ' · Not available'}</option>
@@ -89,7 +90,7 @@ export default function Register() {
                         </select>
                         {form.errors.onboarding_package_id && <span className="mt-1 block text-sm text-red-600">{form.errors.onboarding_package_id}</span>}
                     </label>
-                    {form.data.onboarding_package_id && <>
+                    {form.data.onboarding_package_id && <>{selectedPackage && Object.entries(selectedPackage.feature_entitlements || {}).some(([, enabled]) => enabled) && <div className="mt-3 rounded-lg bg-white p-3"><p className="text-xs font-semibold text-slate-700">Included product feature setup scope</p><ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-slate-600">{Object.entries(selectedPackage.feature_entitlements || {}).filter(([, enabled]) => enabled).map(([key]) => <li key={key}>{productFeatureCatalogue[key]?.label ?? key.replaceAll('_', ' ')}</li>)}</ul><p className="mt-2 text-xs text-slate-500">One-time setup scope; recurring access is controlled by the subscription plan.</p></div>}
                         <label className="mt-3 block text-sm font-medium">Contact phone
                             <input value={form.data.phone} onChange={e => form.setData('phone', e.target.value)} required maxLength={40} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2" />
                             {form.errors.phone && <span className="mt-1 block text-sm text-red-600">{form.errors.phone}</span>}
