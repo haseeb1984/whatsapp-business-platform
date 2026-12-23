@@ -55,6 +55,8 @@ return [
         'conversations.close' => 'team_collaboration',
         'conversations.reopen' => 'team_collaboration',
         'conversations.messages.delivery-review' => 'team_collaboration',
+        'business.invitations.*' => 'team_collaboration',
+        'business.members.*' => 'team_collaboration',
         'conversations.*' => 'shared_inbox',
         'business.faqs.*' => 'faq_management',
         'business.integrations.ai.*' => 'ai_assistant',
