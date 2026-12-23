@@ -87,6 +87,10 @@ class OrderCustomerStatusNotificationService
                 $conversation,
                 $message,
                 MessageActor::Automation,
+                null,
+                null,
+                null,
+                ['commerce_notification_id' => $notificationId],
             );
             return 'queued';
         } catch (ValidationException $exception) {
