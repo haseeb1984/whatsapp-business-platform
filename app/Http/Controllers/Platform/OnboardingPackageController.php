@@ -76,6 +76,7 @@ class OnboardingPackageController extends Controller
 
     public function update(Request $request, OnboardingPackage $package): RedirectResponse
     {
+        $setupFeatureKeys = array_keys(config('subscription_features.onboarding_catalogue', []));
         $productFeatureKeys = array_keys(config('subscription_features.catalogue', []));
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:80'],
@@ -84,7 +85,7 @@ class OnboardingPackageController extends Controller
             'currency' => ['required', 'string', 'size:3', 'alpha'],
             'features' => ['required', 'array', 'min:1', 'max:20'],
             'features.*' => ['required', 'string', 'max:180'],
-            'feature_scope' => ['sometimes', 'array:business_profile,faq_knowledge,groq_ai_configuration,basic_automation,smtp_setup,google_calendar_setup,whatsapp_connection_setup,catalog_configuration,workflow_configuration,staff_setup,end_to_end_testing'],
+            'feature_scope' => ['sometimes', 'array:'.implode(',', $setupFeatureKeys)],
             'feature_scope.*' => ['required', 'boolean'],
             'feature_entitlements' => ['sometimes', 'array:'.implode(',', $productFeatureKeys)],
             'feature_entitlements.*' => ['required', 'boolean'],
