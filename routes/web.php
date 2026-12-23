@@ -119,6 +119,7 @@ Route::middleware(['auth', 'auth.session', EnforceSessionVersion::class, EnsureP
         Route::get('/platform/internal-workspace', [InternalWorkspaceController::class, 'index'])->name('platform.internal-workspace.index');
         Route::post('/platform/internal-workspace', [InternalWorkspaceController::class, 'store'])->middleware('throttle:3,60')->name('platform.internal-workspace.store');
         Route::get('/platform/onboarding-packages', [OnboardingPackageController::class, 'index'])->name('platform.onboarding-packages.index');
+        Route::post('/platform/onboarding-packages', [OnboardingPackageController::class, 'store'])->middleware('throttle:20,1')->name('platform.onboarding-packages.store');
         Route::get('/platform/subscription-plans', [SubscriptionPlanController::class, 'index'])->name('platform.subscription-plans.index');
         Route::get('/platform/billing', [BillingController::class, 'index'])->name('platform.billing.index');
         Route::post('/platform/billing/invoices', [BillingController::class, 'createInvoice'])->middleware('throttle:20,1')->name('platform.billing.invoices.store');
