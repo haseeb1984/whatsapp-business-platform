@@ -6,6 +6,7 @@ use App\Models\Appointment;
 use App\Models\AppointmentReminder;
 use App\Models\Conversation;
 use App\Models\WhatsAppTemplate;
+use App\Services\Billing\FeatureEntitlement;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Services\Messaging\WhatsAppMessageService;
 use App\Support\Tenancy\TenantContext;
@@ -42,7 +43,9 @@ class ProcessAppointmentReminder implements ShouldQueue
     public function handle(WhatsAppMessageService $messenger): void
     {
         TenantContext::runForTenant($this->tenantId, function () use ($messenger): void {
-            if (! app(SubscriptionEntitlement::class)->hasPaidAccess(app(TenantContext::class)->tenant())) {
+            $tenant = app(TenantContext::class)->tenant();
+            if (! app(SubscriptionEntitlement::class)->hasPaidAccess($tenant)
+                || ! app(FeatureEntitlement::class)->allows($tenant, 'appointments')) {
                 return;
             }
 
