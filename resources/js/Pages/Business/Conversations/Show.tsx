@@ -109,7 +109,7 @@ export default function ConversationShow() {
                             {message.manual_reconciliation && <div className="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-700">
                                 <p className="font-semibold">Staff delivery review · {message.manual_reconciliation.outcome.replaceAll('_', ' ')}</p>
                                 <p className="mt-1">{message.manual_reconciliation.reason}</p>
-                                <p className="mt-1 text-slate-500">Reviewed {new Date(message.manual_reconciliation.reviewed_at).toLocaleString()} · Provider status remains unknown</p>
+                                <p className="mt-1 text-slate-500">Reviewed {new Date(message.manual_reconciliation.reviewed_at).toLocaleString()} · Provider status at review: unknown · Current: {deliveryLabels[message.delivery_status] || message.delivery_status}</p>
                             </div>}
                             {message.delivery_status === 'unknown' && !message.manual_reconciliation && canReviewDelivery && <form onSubmit={event => {
                                 event.preventDefault();
