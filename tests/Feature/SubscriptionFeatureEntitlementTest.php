@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\User;
+use App\Support\Security\Totp;
 use App\Models\SubscriptionPlan;
 use App\Models\Tenant;
 use App\Models\TenantSubscription;
@@ -135,5 +137,138 @@ class SubscriptionFeatureEntitlementTest extends TestCase
             $this->assertNotNull($feature, "Tenant route [{$name}] has no subscription feature mapping or explicit exemption.");
             $this->assertArrayHasKey($feature, $catalogue, "Tenant route [{$name}] maps to unknown feature [{$feature}].");
         }
+    }
+
+    public function test_platform_plan_feature_toggles_persist_and_existing_subscription_snapshot_is_immutable(): void
+    {
+        config(['platform.admin_emails' => ['platform-admin@example.test']]);
+
+        $admin = User::query()->create([
+            'name' => 'Platform Admin',
+            'email' => 'platform-admin@example.test',
+            'password' => 'StrongPassword123',
+        ]);
+        $admin->forceFill([
+            'email_verified_at' => now(),
+            'platform_mfa_secret' => app(Totp::class)->generateSecret(),
+            'platform_mfa_enabled_at' => now(),
+        ])->save();
+
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Entitlement Editor Plan',
+            'slug' => 'entitlement-editor-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'features' => ['Shared inbox'],
+            'feature_entitlements' => ['ai_assistant' => false, 'shared_inbox' => true],
+            'limits' => ['whatsapp_connections' => 2],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        $payload = [
+            'name' => $plan->name,
+            'description' => null,
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'yearly_price' => null,
+            'features' => ['Shared inbox'],
+            'feature_entitlements' => ['ai_assistant' => true, 'shared_inbox' => false],
+            'limits' => ['whatsapp_connections' => 3],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ];
+
+        $this->actingAs($admin)->withSession([
+            'platform_mfa_verified_user_id' => (string) $admin->id,
+        ])->put('/platform/subscription-plans/'.$plan->id, $payload)->assertRedirect();
+
+        $plan->refresh();
+        $this->assertSame(['ai_assistant' => true, 'shared_inbox' => false], $plan->feature_entitlements);
+        $this->assertSame(['whatsapp_connections' => 3], $plan->limits);
+
+        $tenant = Tenant::query()->create([
+            'name' => 'Snapshot Stability Workspace',
+            'slug' => 'snapshot-stability-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $snapshot = app(FeatureEntitlement::class)->snapshotForPlan($plan);
+        $subscription = TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 1000,
+            'plan_snapshot' => $snapshot,
+        ]);
+
+        $payload['feature_entitlements'] = ['ai_assistant' => false, 'shared_inbox' => true];
+        $payload['limits'] = ['whatsapp_connections' => 1];
+        $this->actingAs($admin)->withSession([
+            'platform_mfa_verified_user_id' => (string) $admin->id,
+        ])->put('/platform/subscription-plans/'.$plan->id, $payload)->assertRedirect();
+
+        $this->assertEquals($snapshot, $subscription->fresh()->plan_snapshot);
+        $this->assertSame(['ai_assistant' => false, 'shared_inbox' => true], $plan->fresh()->feature_entitlements);
+        $this->assertSame(['whatsapp_connections' => 1], $plan->fresh()->limits);
+    }
+
+    public function test_inactive_subscription_keeps_billing_available_and_redirects_product_access(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Inactive Subscription Workspace',
+            'slug' => 'inactive-subscription-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $user = $this->verifiedTenantUser('inactive-subscription@example.test');
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/profile')
+            ->assertRedirect(route('business.billing.index'));
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/billing')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Billing/Index'));
+    }
+
+    public function test_first_party_internal_workspace_bypasses_subscription_billing_gate(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Junction Systems Internal Workspace',
+            'slug' => 'junction-systems-internal-workspace',
+            'business_type' => 'professional_services',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->forceFill(['is_internal' => true, 'internal_key' => 'junction-systems'])->save();
+        $user = $this->verifiedTenantUser('internal-workspace-owner@example.test');
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/profile')
+            ->assertOk();
+    }
+
+    private function verifiedTenantUser(string $email): User
+    {
+        $user = User::query()->create([
+            'name' => 'Tenant Owner',
+            'email' => $email,
+            'password' => 'StrongPassword123',
+        ]);
+        $user->forceFill(['email_verified_at' => now()])->save();
+
+        return $user;
     }
 }

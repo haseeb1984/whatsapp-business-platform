@@ -219,6 +219,19 @@ class AssistedOnboardingFlowTest extends TestCase
             'price' => 2500,
             'currency' => 'PKR',
             'features' => ['Business profile', 'FAQ setup'],
+            'feature_scope' => [
+                'business_profile' => true,
+                'faq_knowledge' => true,
+                'groq_ai_configuration' => false,
+                'basic_automation' => false,
+                'smtp_setup' => true,
+                'google_calendar_setup' => false,
+                'whatsapp_connection_setup' => true,
+                'catalog_configuration' => false,
+                'workflow_configuration' => false,
+                'staff_setup' => false,
+                'end_to_end_testing' => true,
+            ],
             'is_active' => false,
             'sort_order' => 5,
         ])->assertRedirect();
@@ -230,6 +243,19 @@ class AssistedOnboardingFlowTest extends TestCase
             'is_active' => false,
             'sort_order' => 5,
         ]);
+        $this->assertSame([
+            'business_profile' => true,
+            'faq_knowledge' => true,
+            'groq_ai_configuration' => false,
+            'basic_automation' => false,
+            'smtp_setup' => true,
+            'google_calendar_setup' => false,
+            'whatsapp_connection_setup' => true,
+            'catalog_configuration' => false,
+            'workflow_configuration' => false,
+            'staff_setup' => false,
+            'end_to_end_testing' => true,
+        ], $package->fresh()->feature_scope);
 
         $audit = AuditEvent::query()->where('event', 'platform.onboarding_package.updated')->firstOrFail();
         $this->assertSame($package->id, $audit->subject_id);
