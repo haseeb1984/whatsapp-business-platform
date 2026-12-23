@@ -554,7 +554,7 @@ class OrderManagementTest extends TestCase
         });
 
         $notifier = \Mockery::mock(\App\Services\Commerce\OrderCustomerStatusNotificationService::class);
-        $notifier->shouldReceive('notify')->once()->with(\Mockery::type(Order::class), 'confirmed')
+        $notifier->shouldReceive('notify')->once()->with(\Mockery::type(Order::class), \Mockery::type('string'), 'confirmed')
             ->andReturn('template_required');
         app()->instance(\App\Services\Commerce\OrderCustomerStatusNotificationService::class, $notifier);
 

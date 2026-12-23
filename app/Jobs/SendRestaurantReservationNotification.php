@@ -159,7 +159,7 @@ class SendRestaurantReservationNotification implements ShouldQueue
                 : 'Your restaurant table reservation for '.$when.' has been cancelled. Please contact the restaurant if you need help.';
 
             try {
-                $message = $messenger->sendText($conversation, $body, MessageActor::Automation);
+                $message = $messenger->sendText($conversation, $body, MessageActor::Automation, null, null, null, ['restaurant_notification_id' => $notification->id]);
                 $this->persistProcessingOutcome($notification->restaurant_reservation_id, ['status' => 'queued', 'message_id' => $message->id, 'failure_reason' => null]);
             } catch (ValidationException $exception) {
                 $reason = str_contains(strtolower($exception->getMessage()), '24-hour') ? 'customer_service_window_closed' : 'whatsapp_send_not_available';

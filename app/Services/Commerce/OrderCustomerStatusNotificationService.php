@@ -15,7 +15,7 @@ class OrderCustomerStatusNotificationService
      * can accept a free-form message. WhatsAppMessageService enforces Meta's
      * 24-hour service window and the tenant's active WABA connection.
      */
-    public function notifyDeliveryFeeConfirmed(Order $order): string
+    public function notifyDeliveryFeeConfirmed(Order $order, string $notificationId): string
     {
         if (! $order->customer_id) {
             return 'not_applicable';
@@ -39,6 +39,10 @@ class OrderCustomerStatusNotificationService
                 $conversation,
                 $message,
                 MessageActor::Automation,
+                null,
+                null,
+                null,
+                ['commerce_notification_id' => $notificationId],
             );
             return 'queued';
         } catch (ValidationException $exception) {
@@ -46,7 +50,7 @@ class OrderCustomerStatusNotificationService
         }
     }
 
-    public function notify(Order $order, ?string $event = null): string
+    public function notify(Order $order, string $notificationId, ?string $event = null): string
     {
         if (! $order->customer_id) {
             return 'not_applicable';
@@ -83,6 +87,10 @@ class OrderCustomerStatusNotificationService
                 $conversation,
                 $message,
                 MessageActor::Automation,
+                null,
+                null,
+                null,
+                ['commerce_notification_id' => $notificationId],
             );
             return 'queued';
         } catch (ValidationException $exception) {
