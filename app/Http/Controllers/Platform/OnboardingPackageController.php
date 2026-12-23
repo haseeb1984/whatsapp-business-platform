@@ -17,6 +17,7 @@ class OnboardingPackageController extends Controller
     {
         return Inertia::render('Platform/OnboardingPackages', [
             'packages' => OnboardingPackage::query()->orderBy('sort_order')->orderBy('name')->get(),
+            'featureCatalogue' => config('subscription_features.catalogue', []),
         ]);
     }
 
@@ -29,6 +30,8 @@ class OnboardingPackageController extends Controller
             'currency' => ['required', 'string', 'size:3', 'alpha'],
             'features' => ['required', 'array', 'min:1', 'max:20'],
             'features.*' => ['required', 'string', 'max:180'],
+            'feature_scope' => ['required', 'array'],
+            'feature_scope.*' => ['required', 'boolean'],
             'is_active' => ['required', 'boolean'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:10000'],
         ]);
