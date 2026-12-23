@@ -1202,7 +1202,7 @@ class OrderManagementTest extends TestCase
     {
         [, $tenant] = $this->workspace('orders-outbox-commerce-disabled@example.test');
         [$notification, $subscription] = TenantContext::runForTenant($tenant->id, function (): array {
-            $customer = \\App\\Models\\Customer::query()->create([
+            $customer = \App\Models\Customer::query()->create([
                 'whatsapp_wa_id' => '923001112288',
                 'display_name' => 'Commerce Disabled Customer',
             ]);
@@ -1217,7 +1217,7 @@ class OrderManagementTest extends TestCase
 
             return [
                 OrderStatusNotification::query()->where('order_id', $order->id)->firstOrFail(),
-                \\App\\Models\\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
+                \App\Models\TenantSubscription::query()->where('tenant_id', app(TenantContext::class)->id())->firstOrFail(),
             ];
         });
 
@@ -1228,10 +1228,10 @@ class OrderManagementTest extends TestCase
             ]),
         ])->save();
 
-        $notifier = \\Mockery::mock(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class);
+        $notifier = \Mockery::mock(\App\Services\Commerce\OrderCustomerStatusNotificationService::class);
         $notifier->shouldNotReceive('notify');
         $notifier->shouldNotReceive('notifyDeliveryFeeConfirmed');
-        app()->instance(\\App\\Services\\Commerce\\OrderCustomerStatusNotificationService::class, $notifier);
+        app()->instance(\App\Services\Commerce\OrderCustomerStatusNotificationService::class, $notifier);
 
         SendOrderStatusNotification::dispatchSync($tenant->id, $notification->id);
 
