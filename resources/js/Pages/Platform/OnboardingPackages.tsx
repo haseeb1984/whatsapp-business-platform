@@ -34,7 +34,7 @@ function PackageEditor({ item, featureCatalogue }: { item: Package; featureCatal
 }
 
 export default function OnboardingPackages() {
-    const { packages } = usePage<Props>().props;
+    const { packages, featureCatalogue } = usePage<Props>().props;
     return <main className="min-h-screen bg-slate-950 px-5 py-8 text-slate-100 sm:px-8">
         <Head title="Onboarding packages" />
         <div className="mx-auto max-w-5xl">

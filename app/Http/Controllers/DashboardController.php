@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Billing\FeatureEntitlement;
+
 use App\Models\Appointment;
 use App\Models\AppointmentReminder;
 use App\Models\Conversation;
@@ -26,6 +28,10 @@ class DashboardController extends Controller
         $context = app(TenantContext::class);
         $tenant = $context->tenant();
         $timezone = $tenant->timezone ?: 'UTC';
+        $featureEntitlements = app(FeatureEntitlement::class);
+        $featureAccess = collect(array_keys(config('subscription_features.catalogue', [])))
+            ->mapWithKeys(fn (string $feature): array => [$feature => $featureEntitlements->allows($tenant, $feature)])
+            ->all();
         $aiUsage = null;
         if ($context->hasAnyRole(['business_admin'])) {
             $aiUsageAvailable = Schema::hasTable('ai_usage_events');
@@ -89,6 +95,7 @@ class DashboardController extends Controller
 
         return Inertia::render('Dashboard', [
             'tenant' => ['id' => $tenant->id, 'name' => $tenant->name, 'timezone' => $timezone, 'business_type' => $tenant->business_type],
+            'feature_access' => $featureAccess,
             'current_user_role' => $context->role(),
             'ai_usage' => $aiUsage,
             'metrics' => [
