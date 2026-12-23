@@ -107,4 +107,33 @@ class SubscriptionFeatureEntitlementTest extends TestCase
         $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.invitations.store'));
         $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.members.role'));
     }
+
+    public function test_every_tenant_business_and_conversation_route_is_mapped_or_explicitly_exempt(): void
+    {
+        $entitlements = app(FeatureEntitlement::class);
+        $catalogue = $entitlements->catalogue();
+
+        foreach (app('router')->getRoutes() as $route) {
+            $name = $route->getName();
+            if (! is_string($name)) {
+                continue;
+            }
+
+            $isBusinessRoute = str_starts_with($name, 'business.');
+            $isConversationRoute = str_starts_with($name, 'conversations.');
+            if (! $isBusinessRoute && ! $isConversationRoute) {
+                continue;
+            }
+
+            // Billing must remain reachable when a subscription is inactive;
+            // support access is an operational channel, not a paid product feature.
+            if (str_starts_with($name, 'business.billing.') || str_starts_with($name, 'business.support-access.')) {
+                continue;
+            }
+
+            $feature = $entitlements->featureForRoute($name);
+            $this->assertNotNull($feature, "Tenant route [{$name}] has no subscription feature mapping or explicit exemption.");
+            $this->assertArrayHasKey($feature, $catalogue, "Tenant route [{$name}] maps to unknown feature [{$feature}].");
+        }
+    }
 }
