@@ -225,6 +225,18 @@ class WhatsAppMessageService
                     || $appointment->customer_id !== $conversation->customer_id) {
                     throw ValidationException::withMessages(['reminder' => 'This appointment reminder is no longer eligible to send.']);
                 }
+
+                // A concurrent sender may have committed while this request
+                // waited for the appointment/reminder locks. Recheck after the
+                // locks so only one outbound template is created per reminder.
+                $existing = Message::query()->where('reminder_id', $reminderId)->first();
+                if ($existing) {
+                    if ($existing->conversation_id !== $conversation->id) {
+                        throw ValidationException::withMessages(['reminder' => 'This reminder was already sent to a different conversation.']);
+                    }
+
+                    return $existing;
+                }
             }
 
             $lockedConversation = Conversation::query()->lockForUpdate()->findOrFail($conversation->id);
