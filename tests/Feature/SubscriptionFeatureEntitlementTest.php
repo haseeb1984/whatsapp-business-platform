@@ -63,6 +63,63 @@ class SubscriptionFeatureEntitlementTest extends TestCase
         $this->assertTrue($entitlements->snapshotForPlan($plan)['feature_entitlements_enforced']);
     }
 
+    public function test_explicit_feature_toggle_is_enforced_at_the_http_route_boundary(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Route Entitlement Workspace',
+            'slug' => 'route-entitlement-workspace',
+            'business_type' => 'salon_beauty',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $user = $this->verifiedTenantUser('route-entitlement@example.test');
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Route Entitlement Plan',
+            'slug' => 'route-entitlement-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'features' => [],
+            'feature_entitlements' => [
+                'workspace_configuration' => true,
+                'faq_management' => false,
+            ],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 1000,
+            'plan_snapshot' => [
+                'plan_id' => $plan->id,
+                'plan_name' => $plan->name,
+                'feature_entitlements_enforced' => true,
+                'feature_entitlements' => [
+                    'workspace_configuration' => true,
+                    'faq_management' => false,
+                ],
+                'limits' => [],
+            ],
+        ]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/profile')
+            ->assertOk();
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->get('/business/faqs')
+            ->assertForbidden();
+    }
+
     public function test_legacy_subscription_without_feature_map_remains_grandfathered(): void
     {
         $tenant = Tenant::query()->create([
