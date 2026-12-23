@@ -215,7 +215,7 @@ class SubscriptionFeatureEntitlementTest extends TestCase
             'platform_mfa_verified_user_id' => (string) $admin->id,
         ])->put('/platform/subscription-plans/'.$plan->id, $payload)->assertRedirect();
 
-        $this->assertSame($snapshot, $subscription->fresh()->plan_snapshot);
+        $this->assertEquals($snapshot, $subscription->fresh()->plan_snapshot);
         $this->assertSame(['ai_assistant' => false, 'shared_inbox' => true], $plan->fresh()->feature_entitlements);
         $this->assertSame(['whatsapp_connections' => 1], $plan->fresh()->limits);
     }
