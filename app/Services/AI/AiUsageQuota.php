@@ -121,7 +121,7 @@ class AiUsageQuota
         }
 
         $tenantId = app(TenantContext::class)->id();
-        $date = $usageDate ?? now()->toDateString();
+        $date = $this->usageDate($usageDate);
 
         DB::transaction(function () use ($tenantId, $date, $reservedTokens, $actualTokens): void {
             $usage = DB::table('ai_usage_daily')->where('tenant_id', $tenantId)
