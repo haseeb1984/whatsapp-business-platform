@@ -196,7 +196,7 @@ class AuthController extends Controller
                     'status' => 'pending',
                     'currency' => $invoiceCurrency,
                     'unit_price' => $price,
-                    'plan_snapshot' => app(FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
+                    'plan_snapshot' => app(FeatureEntitlement::class)->snapshotForPlan($plan) + ['name' => $plan->name, 'features' => $plan->features],
                 ]);
                 $lineItems[] = [
                     'type' => 'subscription',
