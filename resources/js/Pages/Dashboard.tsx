@@ -97,7 +97,8 @@ export default function Dashboard() {
                 <div className="mx-auto max-w-6xl">
                     <header className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-6">
                         <div>
-                            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-400">JuncSys · Business workspace</p>
+                            <Brand light className="mb-4" />
+                            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-emerald-400">Junction Systems · Business workspace</p>
                             <h1 className="mt-2 text-3xl font-bold tracking-tight sm:text-4xl">{tenant.name}</h1>
                             <p className="mt-2 text-sm text-slate-400">Operational overview · Business timezone: {tenant.timezone}</p>
                         </div>
