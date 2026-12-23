@@ -4,6 +4,7 @@ namespace App\Services\AI;
 
 use App\Models\TenantSubscription;
 use App\Support\Tenancy\TenantContext;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -27,7 +28,7 @@ class AiUsageQuota
             $planLimits['ai_tokens_per_day'] ?? 0,
         );
         $estimatedTokens = max(0, $estimatedTokens);
-        $date = $usageDate ?? now()->toDateString();
+        $date = $this->usageDate($usageDate);
 
         return DB::transaction(function () use ($tenantId, $requestLimit, $tokenLimit, $estimatedTokens, $date): bool {
             DB::table('ai_usage_daily')->insertOrIgnore([
@@ -58,6 +59,22 @@ class AiUsageQuota
 
             return true;
         }, 3);
+    }
+
+
+    /** Resolve an omitted usage date in the active tenant's business timezone. */
+    private function usageDate(?string $usageDate): string
+    {
+        if ($usageDate !== null) {
+            return $usageDate;
+        }
+
+        $tenant = app(TenantContext::class)->tenant();
+        $timezone = is_string($tenant->timezone) && $tenant->timezone !== ''
+            ? $tenant->timezone
+            : (string) config('app.timezone', 'UTC');
+
+        return CarbonImmutable::now($timezone)->toDateString();
     }
 
     /**
@@ -104,7 +121,7 @@ class AiUsageQuota
         }
 
         $tenantId = app(TenantContext::class)->id();
-        $date = $usageDate ?? now()->toDateString();
+        $date = $this->usageDate($usageDate);
 
         DB::transaction(function () use ($tenantId, $date, $reservedTokens, $actualTokens): void {
             $usage = DB::table('ai_usage_daily')->where('tenant_id', $tenantId)
