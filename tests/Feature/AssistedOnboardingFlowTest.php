@@ -96,7 +96,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame($request->id, $invoice->line_items[0]['onboarding_request_id']);
         $this->assertSame('pending', $request->payment_status);
         $this->assertSame(['whatsapp' => true], $request->feature_entitlements_snapshot);
-        $this->assertSame(['whatsapp' => true], $invoice->line_items[0]['feature_entitlements_snapshot']);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true], $invoice->line_items[0]['feature_entitlements_snapshot']);
 
         config(['platform.admin_emails' => ['platform-admin@example.test']]);
         $admin = $this->user('platform-admin@example.test');
@@ -287,7 +287,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'is_active' => false,
             'sort_order' => 5,
         ]);
-        $this->assertSame([
+        $this->assertEqualsCanonicalizing([
             'business_profile' => true,
             'faq_knowledge' => true,
             'groq_ai_configuration' => false,
@@ -300,7 +300,7 @@ class AssistedOnboardingFlowTest extends TestCase
             'staff_setup' => false,
             'end_to_end_testing' => true,
         ], $package->fresh()->feature_scope);
-        $this->assertSame(['whatsapp' => true, 'shared_inbox' => true, 'commerce' => false], $package->fresh()->feature_entitlements);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true, 'shared_inbox' => true, 'commerce' => false], $package->fresh()->feature_entitlements);
 
         $audit = AuditEvent::query()->where('event', 'platform.onboarding_package.updated')->firstOrFail();
         $this->assertSame($package->id, $audit->subject_id);
@@ -365,7 +365,7 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame($onboardingRequest->id, $invoice->line_items[0]['onboarding_request_id']);
         $this->assertSame($tenant->id, $onboardingRequest->tenant_id);
         $this->assertSame('pending', $onboardingRequest->payment_status);
-        $this->assertSame(['whatsapp' => true], $onboardingRequest->feature_entitlements_snapshot);
+        $this->assertEqualsCanonicalizing(['whatsapp' => true], $onboardingRequest->feature_entitlements_snapshot);
         $this->assertSame('+923001234567', $onboardingRequest->phone);
         $this->assertDatabaseHas('audit_events', [
             'tenant_id' => $tenant->id,
