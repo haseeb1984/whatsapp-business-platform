@@ -56,6 +56,8 @@ class SubscriptionFeatureEntitlementTest extends TestCase
 
         $this->assertFalse($entitlements->allows($tenant, 'ai_assistant'));
         $this->assertTrue($entitlements->allows($tenant, 'shared_inbox'));
+        $this->assertFalse($entitlements->allows($tenant, 'commerce'));
+        $this->assertTrue($entitlements->snapshotForPlan($plan)['feature_entitlements_enforced']);
     }
 
     public function test_legacy_subscription_without_feature_map_remains_grandfathered(): void
