@@ -433,14 +433,14 @@ class AppointmentReminderJobTest extends TestCase
                 'metadata' => [
                     'actor' => 'automation',
                     'whatsapp_connection_id' => WhatsAppConnection::query()->value('id'),
-                    'commerce_notification_id' => (string) \\Illuminate\\Support\\Str::uuid(),
+                    'commerce_notification_id' => (string) \Illuminate\Support\Str::uuid(),
                 ],
             ]);
         });
 
-        $features = Mockery::mock(\\App\\Services\\Billing\\FeatureEntitlement::class);
+        $features = Mockery::mock(\App\Services\Billing\FeatureEntitlement::class);
         $features->shouldReceive('allows')->once()->with(Mockery::type(Tenant::class), 'commerce')->andReturn(false);
-        $this->app->instance(\\App\\Services\\Billing\\FeatureEntitlement::class, $features);
+        $this->app->instance(\App\Services\Billing\FeatureEntitlement::class, $features);
         Http::fake();
 
         (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
@@ -462,14 +462,14 @@ class AppointmentReminderJobTest extends TestCase
                 'metadata' => [
                     'actor' => 'automation',
                     'whatsapp_connection_id' => WhatsAppConnection::query()->value('id'),
-                    'restaurant_notification_id' => (string) Str::uuid(),
+                    'restaurant_notification_id' => (string) \Illuminate\Support\Str::uuid(),
                 ],
             ]);
         });
 
-        $features = Mockery::mock(\\App\\Services\\Billing\\FeatureEntitlement::class);
+        $features = Mockery::mock(\App\Services\Billing\FeatureEntitlement::class);
         $features->shouldReceive('allows')->once()->with(Mockery::type(Tenant::class), 'restaurant_operations')->andReturn(false);
-        $this->app->instance(\\App\\Services\\Billing\\FeatureEntitlement::class, $features);
+        $this->app->instance(\App\Services\Billing\FeatureEntitlement::class, $features);
         Http::fake();
 
         (new DeliverWhatsAppMessage($tenant->id, $message->id))->handle(app(MetaWhatsAppGraphApi::class));
