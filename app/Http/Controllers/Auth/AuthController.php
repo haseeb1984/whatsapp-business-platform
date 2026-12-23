@@ -33,7 +33,7 @@ class AuthController extends Controller
             ->where('is_active', true)
             ->where('is_public', true)
             ->orderBy('sort_order')
-            ->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'is_contact_sales']);
+            ->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'feature_entitlements', 'is_contact_sales']);
 
         $requestedPlanId = $request->query('plan');
         $selectedPlanId = is_string($requestedPlanId) && Str::isUuid($requestedPlanId)
@@ -41,9 +41,10 @@ class AuthController extends Controller
             : null;
 
         return Inertia::render('Auth/Register', [
-            'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'price', 'currency']),
+            'onboardingPackages' => OnboardingPackage::query()->where('is_active', true)->orderBy('sort_order')->get(['id', 'name', 'price', 'currency', 'feature_entitlements']),
             'subscriptionPlans' => $subscriptionPlans,
             'selectedPlanId' => $selectedPlanId,
+            'productFeatureCatalogue' => config('subscription_features.catalogue', []),
         ]);
     }
     public function showForgotPassword(): Response { return Inertia::render('Auth/ForgotPassword', ['status' => session('status')]); }
