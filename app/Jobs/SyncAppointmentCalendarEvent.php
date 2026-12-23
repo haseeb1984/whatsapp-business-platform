@@ -48,7 +48,8 @@ class SyncAppointmentCalendarEvent implements ShouldQueue, ShouldBeUnique
         TenantContext::runForTenant($this->tenantId, function () use ($calendar): void {
             $tenant = app(TenantContext::class)->tenant();
             if (! app(SubscriptionEntitlement::class)->hasPaidAccess($tenant)
-                || ! app(FeatureEntitlement::class)->allows($tenant, 'google_calendar')) {
+                || ! app(FeatureEntitlement::class)->allows($tenant, 'google_calendar')
+                || ! app(FeatureEntitlement::class)->allows($tenant, 'appointments')) {
                 // Preserve the pending appointment and its reserved slot, but renew
                 // the reconciliation lease so the scheduler does not enqueue this
                 // same blocked job on every tick. It becomes eligible again later.
