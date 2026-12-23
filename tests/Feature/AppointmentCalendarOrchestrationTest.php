@@ -402,13 +402,13 @@ class AppointmentCalendarOrchestrationTest extends TestCase
             return $appointment->fresh()->updated_at;
         });
 
-        $subscription = \\Mockery::mock(SubscriptionEntitlement::class);
-        $subscription->shouldReceive('hasPaidAccess')->once()->with(\\Mockery::type(Tenant::class))->andReturn(true);
+        $subscription = \Mockery::mock(SubscriptionEntitlement::class);
+        $subscription->shouldReceive('hasPaidAccess')->once()->with(\Mockery::type(Tenant::class))->andReturn(true);
         $this->app->instance(SubscriptionEntitlement::class, $subscription);
 
-        $features = \\Mockery::mock(FeatureEntitlement::class);
-        $features->shouldReceive('allows')->once()->with(\\Mockery::type(Tenant::class), 'google_calendar')->andReturn(true);
-        $features->shouldReceive('allows')->once()->with(\\Mockery::type(Tenant::class), 'appointments')->andReturn(false);
+        $features = \Mockery::mock(FeatureEntitlement::class);
+        $features->shouldReceive('allows')->once()->with(\Mockery::type(Tenant::class), 'google_calendar')->andReturn(true);
+        $features->shouldReceive('allows')->once()->with(\Mockery::type(Tenant::class), 'appointments')->andReturn(false);
         $this->app->instance(FeatureEntitlement::class, $features);
 
         $calendar = new FakeAppointmentGoogleCalendarService();
