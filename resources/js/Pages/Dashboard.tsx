@@ -4,6 +4,7 @@ import Brand from '../Components/Brand';
 type PageProps = {
     tenant: { id: string; name: string; timezone: string; business_type: string };
     current_user_role: 'business_admin' | 'staff';
+    feature_access: Record<string, boolean>;
     ai_usage: { available: boolean; today_available: boolean; today_requests: number; today_tokens: number; daily_request_limit: number; attempts_30d: number; tokens_30d: number; failures_24h: number } | null;
     metrics: {
         customers: number;
@@ -55,11 +56,15 @@ const adminActions = [
 ];
 
 export default function Dashboard() {
-    const { tenant, current_user_role, ai_usage, metrics, integrations, recent_conversations, upcoming_appointments } = usePage<PageProps>().props;
+    const { tenant, current_user_role, feature_access, ai_usage, metrics, integrations, recent_conversations, upcoming_appointments } = usePage<PageProps>().props;
     const isAdmin = current_user_role === 'business_admin';
     const isRetail = tenant.business_type === 'retail';
     const isAppointmentBusiness = ['salon_beauty', 'professional_services', 'clinic'].includes(tenant.business_type);
-    const visibleAdminActions = adminActions.filter(([label]) => {
+    const canAppointments = feature_access.appointments === true;
+    const canCommerce = feature_access.commerce === true;
+    const visibleAdminActions = adminActions.filter(([label, href]) => {
+        const feature = href.includes('/business/whatsapp') ? 'whatsapp' : href.includes('/business/appointments') ? 'appointments' : href.includes('/business/services') ? 'services' : href.includes('/business/products') || href.includes('/business/orders') ? 'commerce' : href.includes('/business/restaurant-') ? 'restaurant_operations' : href.includes('/business/staff') ? 'staff_scheduling' : href.includes('/business/faqs') ? 'faq_management' : href.includes('/business/integrations/ai') ? 'ai_assistant' : href.includes('/business/integrations/email') ? 'email_notifications' : href.includes('/business/calendar') ? 'google_calendar' : href.includes('/business/hours') || href.includes('/business/holidays') || href.includes('/business/profile') ? 'workspace_configuration' : null;
+        if (feature && feature_access[feature] !== true) return false;
         if (isRetail) return !['Services & pricing', 'Staff & availability', 'Google Calendar', 'Restaurant tables & seating', 'Restaurant reservations', 'Booking policy'].includes(label);
         if (tenant.business_type === 'restaurant') return !['Services & pricing', 'Staff & availability', 'Google Calendar'].includes(label);
         if (tenant.business_type !== 'restaurant') return !['Restaurant tables & seating', 'Restaurant reservations'].includes(label);
@@ -73,20 +78,21 @@ export default function Dashboard() {
         return [label, href];
     });
     const cards = [
-        { label: 'Open conversations', value: metrics.open_conversations, detail: metrics.waiting_for_staff + ' waiting for staff', href: '/conversations' },
-        ...(isAppointmentBusiness ? [{ label: 'Upcoming appointments', value: metrics.upcoming_appointments, detail: 'Confirmed bookings', href: '/business/appointments' }] : []),
-        { label: 'Customers', value: metrics.customers, detail: 'Known WhatsApp customers', href: '/conversations' },
-        ...(isAppointmentBusiness ? [{ label: 'Pending reminders', value: metrics.pending_reminders, detail: 'Scheduled or awaiting send', href: '/business/appointments' }] : []),
-        ...(isAppointmentBusiness ? [{ label: 'Calendar attention', value: metrics.calendar_attention, detail: 'Sync or reschedule needs confirmation', href: '/business/appointments' }] : []),
+        ...(feature_access.shared_inbox ? [{ label: 'Open conversations', value: metrics.open_conversations, detail: metrics.waiting_for_staff + ' waiting for staff', href: '/conversations' }] : []),
+        ...(isAppointmentBusiness && canAppointments ? [{ label: 'Upcoming appointments', value: metrics.upcoming_appointments, detail: 'Confirmed bookings', href: '/business/appointments' }] : []),
+        ...(feature_access.shared_inbox ? [{ label: 'Customers', value: metrics.customers, detail: 'Known WhatsApp customers', href: '/conversations' }] : []),
+        ...(isAppointmentBusiness && canAppointments ? [{ label: 'Pending reminders', value: metrics.pending_reminders, detail: 'Scheduled or awaiting send', href: '/business/appointments' }] : []),
+        ...(isAppointmentBusiness && canAppointments ? [{ label: 'Calendar attention', value: metrics.calendar_attention, detail: 'Sync or reschedule needs confirmation', href: '/business/appointments' }] : []),
         ...(isAdmin ? [
-            ...(isRetail || tenant.business_type === 'restaurant' ? [] : [
-                { label: 'Active services', value: metrics.active_services, detail: 'Available for booking', href: '/business/services' },
-                { label: 'Active staff', value: metrics.active_staff, detail: 'Available team members', href: '/business/staff' },
-            ]),
-            ...(isRetail || tenant.business_type === 'restaurant' ? [
-                { label: tenant.business_type === 'restaurant' ? 'Available menu items' : 'Active products', value: metrics.active_products, detail: tenant.business_type === 'restaurant' ? 'Items available to order' : 'Available in catalogue', href: '/business/products' },
-                { label: 'Orders', value: metrics.orders, detail: 'All customer orders', href: '/business/orders' },
-            ] : []),
+            ...(isRetail || tenant.business_type === 'restaurant'
+                ? (canCommerce ? [
+                    { label: tenant.business_type === 'restaurant' ? 'Available menu items' : 'Active products', value: metrics.active_products, detail: tenant.business_type === 'restaurant' ? 'Items available to order' : 'Available in catalogue', href: '/business/products' },
+                    { label: 'Orders', value: metrics.orders, detail: 'All customer orders', href: '/business/orders' },
+                ] : [])
+                : [
+                    ...(feature_access.services ? [{ label: 'Active services', value: metrics.active_services, detail: 'Available for booking', href: '/business/services' }] : []),
+                    ...(feature_access.staff_scheduling ? [{ label: 'Active staff', value: metrics.active_staff, detail: 'Available team members', href: '/business/staff' }] : []),
+                ]),
         ] : []),
     ];
 
@@ -103,8 +109,8 @@ export default function Dashboard() {
                             <p className="mt-2 text-sm text-slate-400">Operational overview · Business timezone: {tenant.timezone}</p>
                         </div>
                         <div className="flex gap-2">
-                            <a href="/business/notifications/inbox" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">Notifications</a>
-                            <a href="/business/notifications" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">Notification preferences</a>
+                            {feature_access.notifications && <a href="/business/notifications/inbox" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800" >Notifications</a>}
+                            {feature_access.notifications && <a href="/business/notifications" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">Notification preferences</a>}
                             <button onClick={() => router.get('/workspaces')} className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">Switch workspace</button>
                             <button onClick={() => router.post('/logout')} className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">Sign out</button>
                         </div>
@@ -118,7 +124,7 @@ export default function Dashboard() {
                         </a>)}
                     </section>
 
-                    {isAdmin && ai_usage?.available && <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                    {isAdmin && feature_access.ai_assistant && ai_usage?.available && <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900 p-5">
                         <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">AI usage · Last 30 days</h2><p className="mt-1 text-xs text-slate-500">Groq request metadata for this workspace only</p></div><span className="text-xs text-slate-500">Privacy-safe totals</span></div>
                         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                             <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">Requests today</p><p className="mt-2 text-2xl font-bold tabular-nums">{ai_usage.today_available ? ai_usage.today_requests.toLocaleString() : '—'}</p></div>
@@ -134,29 +140,29 @@ export default function Dashboard() {
                         <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
                             <div className="flex items-center justify-between gap-3"><h2 className="font-semibold">Integrations</h2><span className="text-xs text-slate-500">Current workspace</span></div>
                             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                                <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">WhatsApp Cloud API</p><p className={integrations.whatsapp ? 'mt-2 text-sm font-semibold text-emerald-400' : 'mt-2 text-sm font-semibold text-amber-300'}>{integrations.whatsapp ? 'Connected and active' : 'Not connected'}</p><a href="/business/whatsapp" className="mt-2 inline-block text-xs text-emerald-300 hover:underline">Manage connection</a></div>
-                                {isAppointmentBusiness && <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">Google Calendar</p><p className={integrations.google_calendar ? 'mt-2 text-sm font-semibold text-emerald-400' : 'mt-2 text-sm font-semibold text-amber-300'}>{integrations.google_calendar ? 'Connected' : 'Not connected'}</p><a href="/business/calendar" className="mt-2 inline-block text-xs text-emerald-300 hover:underline">Manage calendar</a></div>}
+                                {feature_access.whatsapp && <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">WhatsApp Cloud API</p><p className={integrations.whatsapp ? 'mt-2 text-sm font-semibold text-emerald-400' : 'mt-2 text-sm font-semibold text-amber-300'}>{integrations.whatsapp ? 'Connected and active' : 'Not connected'}</p><a href="/business/whatsapp" className="mt-2 inline-block text-xs text-emerald-300 hover:underline">Manage connection</a></div>}
+                                {isAppointmentBusiness && feature_access.google_calendar && <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">Google Calendar</p><p className={integrations.google_calendar ? 'mt-2 text-sm font-semibold text-emerald-400' : 'mt-2 text-sm font-semibold text-amber-300'}>{integrations.google_calendar ? 'Connected' : 'Not connected'}</p><a href="/business/calendar" className="mt-2 inline-block text-xs text-emerald-300 hover:underline">Manage calendar</a></div>}
                             </div>
                         </div>
                         <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
                             <h2 className="font-semibold">Quick actions</h2>
                             <div className="mt-4 flex flex-wrap gap-2">
-                                <a href="/conversations" className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-500">Open inbox</a>
-                                {isAppointmentBusiness && <a href="/business/appointments" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Appointments</a> }
+                                {feature_access.shared_inbox && <a href="/conversations" className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-500">Open inbox</a>}
+                                {isAppointmentBusiness && canAppointments && <a href="/business/appointments" className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-200 hover:bg-slate-800">Appointments</a> }
                                 {isAdmin && visibleAdminActions.map(([label, href]) => <a key={href} href={href} className="rounded-lg border border-slate-700 px-3 py-2 text-sm text-slate-300 hover:bg-slate-800">{label}</a>)}
                             </div>
                         </div>
                     </section>}
 
                     <section className="mt-6 grid gap-4 lg:grid-cols-2">
-                        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                        {feature_access.shared_inbox && <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
                             <div className="flex items-center justify-between"><h2 className="font-semibold">Recent conversations</h2><a href="/conversations" className="text-xs text-emerald-300 hover:underline">View inbox</a></div>
                             {recent_conversations.length === 0 ? <p className="mt-4 text-sm text-slate-500">No open conversations yet.</p> : <ul className="mt-3 divide-y divide-slate-800">
                                 {recent_conversations.map(item => <li key={item.id}><a href={'/conversations/' + item.id} className="block py-3 hover:bg-slate-800/40"><div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold text-slate-200">{item.customer || 'Customer'}</p><span className="text-xs text-slate-500">{item.last_message_at || '—'}</span></div><p className="mt-1 line-clamp-2 text-sm text-slate-400">{item.last_message}</p><p className="mt-1 text-[11px] text-emerald-300">{item.automation_state.replaceAll('_', ' ')}</p></a></li>)}
                             </ul>}
-                        </div>
+                        </div>}
 
-                        {isAppointmentBusiness && <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                        {isAppointmentBusiness && canAppointments && <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5">
                             <div className="flex items-center justify-between"><h2 className="font-semibold">Upcoming appointments</h2><a href="/business/appointments" className="text-xs text-emerald-300 hover:underline">View schedule</a></div>
                             {upcoming_appointments.length === 0 ? <p className="mt-4 text-sm text-slate-500">No upcoming confirmed appointments.</p> : <ul className="mt-3 divide-y divide-slate-800">
                                 {upcoming_appointments.map(item => <li key={item.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><p className="truncate text-sm font-semibold text-slate-200">{item.customer || 'Customer'}</p><p className="mt-1 truncate text-xs text-slate-400">{item.service} · {item.staff || 'Staff unassigned'}</p></div><span className="whitespace-nowrap rounded-lg bg-slate-950 px-3 py-2 text-xs text-slate-300">{item.starts_at_label}</span></li>)}
