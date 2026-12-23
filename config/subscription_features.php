@@ -11,6 +11,7 @@
 
 return [
     'catalogue' => [
+        'workspace_configuration' => ['label' => 'Business profile, hours and holidays', 'group' => 'Workspace'],
         'whatsapp' => ['label' => 'WhatsApp Cloud API connection', 'group' => 'Messaging'],
         'shared_inbox' => ['label' => 'Shared inbox and conversations', 'group' => 'Messaging'],
         'team_collaboration' => ['label' => 'Team assignment and human handover', 'group' => 'Messaging'],
@@ -31,6 +32,16 @@ return [
 
     'route_features' => [
         'business.whatsapp.*' => 'whatsapp',
+        'business.profile.*' => 'workspace_configuration',
+        'business.hours.*' => 'workspace_configuration',
+        'business.holidays.*' => 'workspace_configuration',
+        'conversations.take' => 'team_collaboration',
+        'conversations.release' => 'team_collaboration',
+        'conversations.handover' => 'team_collaboration',
+        'conversations.assign' => 'team_collaboration',
+        'conversations.close' => 'team_collaboration',
+        'conversations.reopen' => 'team_collaboration',
+        'conversations.messages.delivery-review' => 'team_collaboration',
         'conversations.*' => 'shared_inbox',
         'business.faqs.*' => 'faq_management',
         'business.integrations.ai.*' => 'ai_assistant',
