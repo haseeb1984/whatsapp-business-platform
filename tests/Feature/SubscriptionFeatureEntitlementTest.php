@@ -1,0 +1,105 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\SubscriptionPlan;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Services\Billing\FeatureEntitlement;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class SubscriptionFeatureEntitlementTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_explicitly_disabled_features_are_denied_and_enabled_features_are_allowed(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Feature Gate Workspace',
+            'slug' => 'feature-gate-workspace',
+            'business_type' => 'salon_beauty',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Feature Gate Plan',
+            'slug' => 'feature-gate-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'features' => [],
+            'feature_entitlements' => ['ai_assistant' => false, 'shared_inbox' => true],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 1000,
+            'plan_snapshot' => [
+                'plan_id' => $plan->id,
+                'plan_name' => $plan->name,
+                'feature_entitlements' => ['ai_assistant' => false, 'shared_inbox' => true],
+                'limits' => [],
+            ],
+        ]);
+
+        $entitlements = app(FeatureEntitlement::class);
+
+        $this->assertFalse($entitlements->allows($tenant, 'ai_assistant'));
+        $this->assertTrue($entitlements->allows($tenant, 'shared_inbox'));
+    }
+
+    public function test_legacy_subscription_without_feature_map_remains_grandfathered(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Legacy Feature Workspace',
+            'slug' => 'legacy-feature-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Legacy Plan',
+            'slug' => 'legacy-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'features' => [],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 1000,
+            'plan_snapshot' => ['name' => $plan->name, 'features' => [], 'limits' => []],
+        ]);
+
+        $this->assertTrue(app(FeatureEntitlement::class)->allows($tenant, 'ai_assistant'));
+    }
+
+    public function test_route_catalogue_maps_real_professional_service_and_booking_routes(): void
+    {
+        $entitlements = app(FeatureEntitlement::class);
+
+        $this->assertSame('professional_leads', $entitlements->featureForRoute('business.leads.assign'));
+        $this->assertSame('professional_leads', $entitlements->featureForRoute('business.proposals.send'));
+        $this->assertSame('appointments', $entitlements->featureForRoute('business.appointments.holds.store'));
+    }
+}
