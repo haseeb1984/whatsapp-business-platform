@@ -41,6 +41,7 @@ class AssistedOnboardingPurchaseController extends Controller
             'subscriptionPlans' => $isBillableCustomer ? SubscriptionPlan::query()->where('is_active', true)->where('is_public', true)->where('is_contact_sales', false)->orderBy('sort_order')->get(['id', 'name', 'description', 'currency', 'monthly_price', 'yearly_price', 'features', 'feature_entitlements']) : [],
             'currentSubscription' => $isBillableCustomer ? TenantSubscription::query()->where('tenant_id', $tenantId)->whereIn('status', ['pending', 'active', 'past_due'])->with('plan:id,name')->latest()->first() : null,
             'isBillableCustomer' => $isBillableCustomer,
+            'productFeatureCatalogue' => config('subscription_features.catalogue', []),
         ]);
     }
 
