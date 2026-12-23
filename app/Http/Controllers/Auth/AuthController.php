@@ -195,7 +195,7 @@ class AuthController extends Controller
                     'status' => 'pending',
                     'currency' => $invoiceCurrency,
                     'unit_price' => $price,
-                    'plan_snapshot' => ['name' => $plan->name, 'features' => $plan->features, 'limits' => $plan->limits],
+                    'plan_snapshot' => app(\\App\\Services\\Billing\\FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
                 ]);
                 $lineItems[] = [
                     'type' => 'subscription',
@@ -237,6 +237,8 @@ class AuthController extends Controller
                     'package_id' => $package->id,
                     'onboarding_request_id' => $onboardingRequest->id,
                     'package_name_snapshot' => $package->name,
+                    'feature_scope_snapshot' => $package->feature_scope ?? [],
+                    'feature_entitlements_snapshot' => $package->feature_entitlements ?? [],
                     'description' => $package->name.' · Assisted onboarding (one-time)',
                     'quantity' => 1,
                     'unit_price' => $price,
