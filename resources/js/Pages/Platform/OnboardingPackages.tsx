@@ -45,7 +45,7 @@ function NewPackageEditor({ featureCatalogue, productFeatureCatalogue, nextOrder
     function save(event: React.FormEvent) {
         event.preventDefault();
         form.transform(data => ({ ...data, features: data.features.split('\n').map(x => x.trim()).filter(Boolean) }))
-            .post('/platform/onboarding-packages', { onSuccess: () => form.reset('name', 'description', 'price', 'features') });
+            .post('/platform/onboarding-packages', { onSuccess: () => form.reset() });
     }
     return <form onSubmit={save} className="rounded-xl border border-emerald-800 bg-slate-900 p-5">
         <h2 className="text-lg font-semibold">Create an onboarding package</h2>
