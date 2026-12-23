@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\SubscriptionPlan;
 use App\Models\TenantSubscription;
+use App\Services\Billing\FeatureEntitlement;
 use App\Models\AuditEvent;
 use App\Models\AssistedOnboardingRequest;
 use App\Models\BillingInvoice;
@@ -195,7 +196,7 @@ class AuthController extends Controller
                     'status' => 'pending',
                     'currency' => $invoiceCurrency,
                     'unit_price' => $price,
-                    'plan_snapshot' => app(\\App\\Services\\Billing\\FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
+                    'plan_snapshot' => app(FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
                 ]);
                 $lineItems[] = [
                     'type' => 'subscription',
