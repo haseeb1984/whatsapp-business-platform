@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\Billing\FeatureEntitlement;
+
 use App\Models\Appointment;
 use App\Models\AppointmentReminder;
 use App\Models\Conversation;
