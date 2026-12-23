@@ -10,6 +10,7 @@ use App\Models\Conversation;
 use App\Models\Customer;
 use App\Models\Message;
 use App\Models\Tenant;
+use App\Services\Billing\FeatureEntitlement;
 use App\Services\Billing\SubscriptionEntitlement;
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppTemplate;
@@ -120,6 +121,12 @@ class DeliverWhatsAppMessage implements ShouldQueue
                 }
 
                 if ($message->reminder_id !== null
+                    && ! app(FeatureEntitlement::class)->allows($tenant, 'appointments')) {
+                    $this->failBeforeSend($message, 'feature_not_enabled:appointments');
+                    return null;
+                }
+
+                if ($message->reminder_id !== null
                     && (! $customer || str_starts_with((string) $customer->whatsapp_wa_id, 'deleted-')
                         || ! $appointment || ! $reminder || $appointment->status !== 'confirmed' || $reminder->status !== 'processing')) {
                     $this->failBeforeSend($message, 'reminder_no_longer_eligible');
@@ -131,6 +138,11 @@ class DeliverWhatsAppMessage implements ShouldQueue
 
                 $metadata = $message->metadata ?? [];
                 $proposalId = $metadata['professional_service_proposal_id'] ?? null;
+                if (is_string($proposalId) && ! app(FeatureEntitlement::class)->allows($tenant, 'professional_leads')) {
+                    $this->failBeforeSend($message, 'feature_not_enabled:professional_leads');
+                    return null;
+                }
+
                 if (is_string($proposalId)) {
                     $proposal = \App\Models\ProfessionalServiceProposal::query()->find($proposalId);
                     if (! $proposal || $proposal->status !== 'queued'
