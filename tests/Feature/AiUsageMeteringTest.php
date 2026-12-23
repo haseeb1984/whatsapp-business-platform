@@ -328,6 +328,31 @@ class AiUsageMeteringTest extends TestCase
         ]);
     }
 
+    public function test_quota_service_defaults_to_the_business_timezone_when_no_date_is_supplied(): void
+    {
+        $this->travelTo(\\Carbon\\Carbon::parse('2026-12-22 19:30:00 UTC'));
+        $tenant = $this->tenant('ai-meter-service-local-date');
+        $tenant->forceFill(['timezone' => 'Asia/Karachi'])->save();
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $quota = app(\\App\\Services\\AI\\AiUsageQuota::class);
+            $this->assertTrue($quota->reserveRequest(10));
+            $quota->finalizeTokenReservation(10, 7);
+        });
+
+        $this->assertDatabaseHas('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => '2026-12-23',
+            'requests' => 1,
+            'tokens' => 7,
+            'reserved_tokens' => 0,
+        ]);
+        $this->assertDatabaseMissing('ai_usage_daily', [
+            'tenant_id' => $tenant->id,
+            'usage_date' => '2026-12-22',
+        ]);
+    }
+
     public function test_daily_ai_quota_uses_the_business_timezone_date(): void
     {
         $this->travelTo(\Carbon\Carbon::parse('2026-12-22 19:30:00 UTC'));
