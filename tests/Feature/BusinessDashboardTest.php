@@ -1,19 +1,19 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\Conversation;
-use App\\Models\\Customer;
-use App\\Models\\Service;
-use App\\Models\\Staff;
-use App\\Models\\Tenant;
-use App\\Models\\TenantSubscription;
-use App\\Models\\User;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use Inertia\\Testing\\AssertableInertia as Assert;
-use Tests\\TestCase;
+use App\Models\Conversation;
+use App\Models\Customer;
+use App\Models\Service;
+use App\Models\Staff;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Models\User;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
 
 class BusinessDashboardTest extends TestCase
 {
