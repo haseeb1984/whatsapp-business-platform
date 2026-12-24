@@ -42,7 +42,7 @@ class DashboardController extends Controller
             $dailyUsageAvailable = Schema::hasTable('ai_usage_daily');
             $todayUsage = $dailyUsageAvailable
                 ? DB::table('ai_usage_daily')->where('tenant_id', $context->id())
-                    ->where('usage_date', now()->toDateString())->first()
+                    ->where('usage_date', now($timezone)->toDateString())->first()
                 : null;
             $aiUsage = [
                 'available' => $aiUsageAvailable,
