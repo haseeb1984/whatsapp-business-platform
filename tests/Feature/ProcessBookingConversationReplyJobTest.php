@@ -1030,7 +1030,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             'appointments' => true,
             'restaurant_operations' => true,
         ];
-        $subscription = \\App\\Models\\TenantSubscription::query()
+        $subscription = \App\Models\TenantSubscription::query()
             ->where('tenant_id', $tenant->id)
             ->firstOrFail();
         $subscription->forceFill([
