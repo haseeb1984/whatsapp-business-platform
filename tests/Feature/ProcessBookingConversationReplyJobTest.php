@@ -963,6 +963,31 @@ class ProcessBookingConversationReplyJobTest extends TestCase
             ->handle($booking, $commerce, $restaurant, $calendar, $messenger);
     }
 
+    public function test_appointment_handler_is_skipped_when_google_calendar_entitlement_is_disabled(): void
+    {
+        Queue::fake();
+        [$tenant, $conversation, $inbound] = $this->createFeatureToggleFixture(
+            'salon_beauty',
+            'google-calendar-entitlement-off',
+            'Can I book a service for next week?',
+        );
+        $this->setFeatureToggleSnapshot($tenant, ['google_calendar' => false]);
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldReceive('handle')->once()->andReturn(null);
+        $restaurant = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurant->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurant, $calendar, $messenger);
+    }
+
     public function test_restaurant_reservation_handler_is_skipped_when_only_restaurant_operations_is_disabled(): void
     {
         Queue::fake();
@@ -1028,6 +1053,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         $flags = [
             'commerce' => true,
             'appointments' => true,
+            'google_calendar' => true,
             'restaurant_operations' => true,
         ];
         $subscription = \App\Models\TenantSubscription::query()
