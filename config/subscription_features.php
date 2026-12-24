@@ -75,4 +75,14 @@ return [
         'business.data-export' => 'data_governance',
         'business.data-governance.*' => 'data_governance',
     ],
+
+    // These operations use the Google Calendar API as part of the booking flow.
+    // Appointment cancellation is intentionally excluded so customers can clean
+    // up an existing external event even after the integration entitlement ends.
+    'additional_route_features' => [
+        'business.appointments.availability' => ['google_calendar'],
+        'business.appointments.holds.store' => ['google_calendar'],
+        'business.appointments.confirm-calendar' => ['google_calendar'],
+        'business.appointments.reschedule' => ['google_calendar'],
+    ],
 ];
