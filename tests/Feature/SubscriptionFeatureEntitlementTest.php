@@ -266,9 +266,12 @@ class SubscriptionFeatureEntitlementTest extends TestCase
                 continue;
             }
 
-            $feature = $entitlements->featureForRoute($name);
-            $this->assertNotNull($feature, "Tenant route [{$name}] has no subscription feature mapping or explicit exemption.");
-            $this->assertArrayHasKey($feature, $catalogue, "Tenant route [{$name}] maps to unknown feature [{$feature}].");
+            $features = $entitlements->featuresForRoute($name);
+            $this->assertNotEmpty($features, "Tenant route [{$name}] has no subscription feature mapping or explicit exemption.");
+
+            foreach ($features as $feature) {
+                $this->assertArrayHasKey($feature, $catalogue, "Tenant route [{$name}] maps to unknown feature [{$feature}].");
+            }
         }
     }
 
