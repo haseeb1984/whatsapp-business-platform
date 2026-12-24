@@ -34,7 +34,7 @@ class DashboardController extends Controller
         $hasFeature = fn (string $feature): bool => ($featureAccess[$feature] ?? false) === true;
 
         $aiUsage = null;
-        if ($context->hasAnyRole(['business_admin']) && $hasFeature('ai_assistant')) {
+        if ($context->hasAnyRole(['business_admin']) && $hasFeature('ai_assistant') && $hasFeature('business_analytics')) {
             $aiUsageAvailable = Schema::hasTable('ai_usage_events');
             $aiUsageQuery = $aiUsageAvailable
                 ? DB::table('ai_usage_events')->where('tenant_id', $context->id())->where('created_at', '>=', now()->subDays(30))
@@ -106,22 +106,22 @@ class DashboardController extends Controller
             'current_user_role' => $context->role(),
             'ai_usage' => $aiUsage,
             'metrics' => [
-                'customers' => $hasFeature('shared_inbox') ? Customer::query()->count() : 0,
-                'open_conversations' => $hasFeature('shared_inbox') ? Conversation::query()->where('status', 'open')->count() : 0,
-                'waiting_for_staff' => $hasFeature('shared_inbox') && $hasFeature('team_collaboration')
+                 'customers' => $hasFeature('business_analytics') && $hasFeature('shared_inbox') ? Customer::query()->count() : 0,
+                 'open_conversations' => $hasFeature('business_analytics') && $hasFeature('shared_inbox') ? Conversation::query()->where('status', 'open')->count() : 0,
+                 'waiting_for_staff' => $hasFeature('business_analytics') && $hasFeature('shared_inbox') && $hasFeature('team_collaboration')
                     ? Conversation::query()->where('status', 'open')->where('automation_state', 'WAITING_FOR_STAFF')->count()
                     : 0,
-                'upcoming_appointments' => $hasAppointments
+                 'upcoming_appointments' => $hasFeature('business_analytics') && $hasAppointments
                     ? Appointment::query()->where('status', 'confirmed')->where('calendar_sync_status', 'synced')->where('starts_at', '>=', now())->count()
                     : 0,
-                'calendar_attention' => $hasAppointments && $hasFeature('google_calendar')
+                 'calendar_attention' => $hasFeature('business_analytics') && $hasAppointments && $hasFeature('google_calendar')
                     ? Appointment::query()->whereIn('status', ['calendar_pending', 'confirmed'])->whereIn('calendar_sync_status', ['pending', 'unknown', 'failed'])->count()
                     : 0,
-                'active_services' => $hasFeature('services') ? Service::query()->where('active', true)->count() : 0,
-                'active_products' => $hasFeature('commerce') ? Product::query()->where('active', true)->count() : 0,
-                'orders' => $hasFeature('commerce') ? Order::query()->count() : 0,
-                'active_staff' => $hasFeature('staff_scheduling') ? Staff::query()->where('active', true)->count() : 0,
-                'pending_reminders' => $hasAppointments
+                 'active_services' => $hasFeature('business_analytics') && $hasFeature('services') ? Service::query()->where('active', true)->count() : 0,
+                 'active_products' => $hasFeature('business_analytics') && $hasFeature('commerce') ? Product::query()->where('active', true)->count() : 0,
+                 'orders' => $hasFeature('business_analytics') && $hasFeature('commerce') ? Order::query()->count() : 0,
+                 'active_staff' => $hasFeature('business_analytics') && $hasFeature('staff_scheduling') ? Staff::query()->where('active', true)->count() : 0,
+                 'pending_reminders' => $hasFeature('business_analytics') && $hasAppointments
                     ? AppointmentReminder::query()->whereIn('status', ['pending', 'queued', 'processing', 'blocked_template_required'])->where('scheduled_at', '>=', now())->count()
                     : 0,
             ],
