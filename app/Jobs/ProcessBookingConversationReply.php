@@ -273,7 +273,9 @@ class ProcessBookingConversationReply implements ShouldQueue
             // commerce reply must never confirm or rewrite an unrelated
             // pending appointment in the same conversation.
             $handledByBooking = false;
-            if ($reply === null && $entitlements->allows($tenant, 'appointments')) {
+            if ($reply === null
+                && $entitlements->allows($tenant, 'appointments')
+                && $entitlements->allows($tenant, 'google_calendar')) {
                 $reply = $booking->handle(
                     $context['conversation'],
                     $context['inbound']->body,
