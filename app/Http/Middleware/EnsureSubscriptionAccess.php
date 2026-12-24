@@ -38,9 +38,11 @@ class EnsureSubscriptionAccess
                 ->with('warning', 'Your subscription is not active. Billing access remains available until payment is approved.');
         }
 
-        $feature = app(FeatureEntitlement::class)->featureForRoute($request->route()?->getName());
-        if ($feature && ! app(FeatureEntitlement::class)->allows($tenant, $feature)) {
-            abort(403, 'This feature is not included in your current subscription. Upgrade your plan to continue.');
+        $entitlements = app(FeatureEntitlement::class);
+        foreach ($entitlements->featuresForRoute($request->route()?->getName()) as $feature) {
+            if (! $entitlements->allows($tenant, $feature)) {
+                abort(403, 'This feature is not included in your current subscription. Upgrade your plan to continue.');
+            }
         }
 
         return $next($request);
