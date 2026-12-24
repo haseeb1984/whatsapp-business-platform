@@ -346,6 +346,37 @@ class AutomatedFaqReplyJobTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_queued_faq_job_does_not_call_ai_or_send_when_ai_assistant_entitlement_is_disabled(): void
+    {
+        Http::fake();
+        [$tenant, $conversation, $inbound] = $this->conversation('auto-faq-feature-disabled', 'AUTO_ACTIVE', 'What is your refund policy?');
+
+        $subscription = \App\Models\TenantSubscription::query()
+            ->where('tenant_id', $tenant->id)
+            ->firstOrFail();
+        $subscription->forceFill([
+            'plan_snapshot' => array_merge($subscription->plan_snapshot ?? [], [
+                'feature_entitlements' => ['ai_assistant' => false],
+                'feature_entitlements_enforced' => true,
+            ]),
+        ])->save();
+
+        $assistant = Mockery::mock(GroundedFaqAssistant::class);
+        $assistant->shouldNotReceive('answer');
+
+        (new GenerateAutomatedFaqReply($tenant->id, $conversation->id, $inbound->id))->handle(
+            $assistant,
+            app(BusinessIntentRouter::class),
+            app(WhatsAppMessageService::class),
+        );
+
+        TenantContext::runForTenant($tenant->id, function () use ($conversation): void {
+            $this->assertSame('AUTO_ACTIVE', Conversation::query()->findOrFail($conversation->id)->automation_state);
+            $this->assertDatabaseCount('messages', 1);
+        });
+        Http::assertNothingSent();
+    }
+
     private function conversation(string $slug, string $state, string $body): array
     {
         $tenant = Tenant::query()->create(['name' => 'Automated FAQ Workspace', 'slug' => $slug]);
