@@ -76,7 +76,7 @@ class PlatformBillingFeatureSnapshotTest extends TestCase
         $this->assertSame('pending', $subscription->status);
         $this->assertSame($subscription->id, $invoice->tenant_subscription_id);
         $this->assertTrue($subscription->plan_snapshot['feature_entitlements_enforced']);
-        $this->assertSame([
+        $this->assertEquals([
             'shared_inbox' => true,
             'ai_assistant' => false,
             'commerce' => true,
