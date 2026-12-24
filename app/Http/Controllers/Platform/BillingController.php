@@ -74,7 +74,7 @@ class BillingController extends Controller
                     'status' => 'pending',
                     'currency' => $plan->currency,
                     'unit_price' => $price,
-                    'plan_snapshot' => app(\\App\\Services\\Billing\\FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
+                    'plan_snapshot' => app(\App\Services\Billing\FeatureEntitlement::class)->snapshotForPlan($plan) + ['features' => $plan->features],
                 ]);
             }
 
