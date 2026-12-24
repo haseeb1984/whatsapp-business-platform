@@ -1,24 +1,24 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\Appointment;
-use App\\Models\\AppointmentReminder;
-use App\\Models\\Conversation;
-use App\\Models\\Customer;
-use App\\Models\\GoogleCalendarConnection;
-use App\\Models\\Order;
-use App\\Models\\Product;
-use App\\Models\\Service;
-use App\\Models\\Staff;
-use App\\Models\\WhatsAppConnection;
-use App\\Services\\Billing\\FeatureEntitlement;
-use App\\Support\\Tenancy\\TenantContext;
-use Illuminate\\Support\\Str;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
-use Inertia\\Inertia;
-use Inertia\\Response;
+use App\Models\Appointment;
+use App\Models\AppointmentReminder;
+use App\Models\Conversation;
+use App\Models\Customer;
+use App\Models\GoogleCalendarConnection;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\Service;
+use App\Models\Staff;
+use App\Models\WhatsAppConnection;
+use App\Services\Billing\FeatureEntitlement;
+use App\Support\Tenancy\TenantContext;
+use Illuminate\Support\Str;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class DashboardController extends Controller
 {
