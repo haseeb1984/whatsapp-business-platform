@@ -163,8 +163,68 @@ class SubscriptionFeatureEntitlementTest extends TestCase
         $this->assertSame('professional_leads', $entitlements->featureForRoute('business.leads.assign'));
         $this->assertSame('professional_leads', $entitlements->featureForRoute('business.proposals.send'));
         $this->assertSame('appointments', $entitlements->featureForRoute('business.appointments.holds.store'));
+        $this->assertSame(
+            ['appointments', 'google_calendar'],
+            $entitlements->featuresForRoute('business.appointments.holds.store'),
+        );
+        $this->assertSame(
+            ['appointments', 'google_calendar'],
+            $entitlements->featuresForRoute('business.appointments.reschedule'),
+        );
+        $this->assertSame(
+            ['appointments'],
+            $entitlements->featuresForRoute('business.appointments.holds.cancel'),
+        );
         $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.invitations.store'));
         $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.members.role'));
+    }
+
+    public function test_appointment_booking_is_blocked_when_google_calendar_entitlement_is_disabled(): void
+    {
+        $tenant = Tenant::query()->create([
+            'name' => 'Calendar Toggle Workspace',
+            'slug' => 'calendar-toggle-workspace',
+            'business_type' => 'salon_beauty',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $user = $this->verifiedTenantUser('calendar-toggle@example.test');
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+
+        $plan = SubscriptionPlan::query()->create([
+            'name' => 'Appointments Without Calendar Plan',
+            'slug' => 'appointments-without-calendar-plan',
+            'currency' => 'PKR',
+            'monthly_price' => 1000,
+            'features' => [],
+            'feature_entitlements' => ['appointments' => true, 'google_calendar' => false],
+            'limits' => [],
+            'is_active' => true,
+            'is_public' => true,
+            'is_contact_sales' => false,
+            'sort_order' => 1,
+        ]);
+
+        TenantSubscription::query()->create([
+            'tenant_id' => $tenant->id,
+            'subscription_plan_id' => $plan->id,
+            'billing_cycle' => 'monthly',
+            'status' => 'active',
+            'currency' => 'PKR',
+            'unit_price' => 1000,
+            'plan_snapshot' => [
+                'plan_id' => $plan->id,
+                'plan_name' => $plan->name,
+                'feature_entitlements_enforced' => true,
+                'feature_entitlements' => ['appointments' => true, 'google_calendar' => false],
+                'limits' => [],
+            ],
+        ]);
+
+        $this->actingAs($user)
+            ->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/appointments/holds')
+            ->assertForbidden();
     }
 
     public function test_every_tenant_business_and_conversation_route_is_mapped_or_explicitly_exempt(): void
