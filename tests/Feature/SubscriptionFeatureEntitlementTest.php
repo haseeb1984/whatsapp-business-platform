@@ -176,6 +176,8 @@ class SubscriptionFeatureEntitlementTest extends TestCase
             $entitlements->featuresForRoute('business.appointments.holds.cancel'),
         );
         $this->assertSame([], $entitlements->featuresForRoute('business.calendar.disconnect'));
+        $this->assertSame([], $entitlements->featuresForRoute('business.whatsapp.destroy'));
+        $this->assertSame('whatsapp', $entitlements->featureForRoute('business.whatsapp.store'));
         $this->assertSame('google_calendar', $entitlements->featureForRoute('business.calendar.connect'));
         $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.invitations.store'));
         $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.members.role'));
