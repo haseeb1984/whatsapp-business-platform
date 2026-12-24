@@ -80,6 +80,9 @@ return [
     // Google Calendar feature is disabled. Other calendar operations stay gated.
     'route_feature_exemptions' => [
         'business.calendar.disconnect',
+        'business.whatsapp.destroy',
+        'business.integrations.ai.groq.destroy',
+        'business.integrations.email.smtp.destroy',
     ],
 
     // These operations use the Google Calendar API as part of the booking flow.
