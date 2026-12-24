@@ -7,6 +7,7 @@ use App\Models\Customer;
 use App\Models\Service;
 use App\Models\Staff;
 use App\Models\Tenant;
+use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -128,6 +129,78 @@ class BusinessDashboardTest extends TestCase
                 ->where('integrations.google_calendar', false)
                 ->has('recent_conversations', 1)
                 ->where('recent_conversations.0.customer', 'Primary Customer')
+            );
+    }
+
+    public function test_dashboard_does_not_return_data_for_disabled_features(): void
+    {
+        [$user, $tenant] = $this->workspace('dashboard-disabled-features');
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $customer = Customer::query()->create([
+                'whatsapp_wa_id' => '923001112233',
+                'display_name' => 'Hidden Customer',
+            ]);
+            Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'WAITING_FOR_STAFF',
+                'last_message_at' => now(),
+            ]);
+            Service::query()->create([
+                'name' => 'Hidden Service',
+                'price_amount' => '100.00',
+                'currency' => 'PKR',
+                'duration_minutes' => 30,
+                'active' => true,
+            ]);
+            Staff::query()->create(['name' => 'Hidden Staff', 'active' => true]);
+        });
+
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $snapshot = $subscription->plan_snapshot;
+        $snapshot['feature_entitlements_enforced'] = true;
+        $snapshot['feature_entitlements'] = [
+            'ai_assistant' => false,
+            'shared_inbox' => false,
+            'team_collaboration' => false,
+            'appointments' => false,
+            'google_calendar' => false,
+            'services' => false,
+            'commerce' => false,
+            'staff_scheduling' => false,
+            'whatsapp' => false,
+        ];
+        $subscription->update(['plan_snapshot' => $snapshot]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Dashboard')
+                ->where('feature_access.ai_assistant', false)
+                ->where('feature_access.shared_inbox', false)
+                ->where('feature_access.services', false)
+                ->where('feature_access.staff_scheduling', false)
+                ->where('feature_access.appointments', false)
+                ->where('feature_access.google_calendar', false)
+                ->where('feature_access.commerce', false)
+                ->where('feature_access.whatsapp', false)
+                ->where('ai_usage', null)
+                ->where('metrics.customers', 0)
+                ->where('metrics.open_conversations', 0)
+                ->where('metrics.waiting_for_staff', 0)
+                ->where('metrics.active_services', 0)
+                ->where('metrics.active_staff', 0)
+                ->where('metrics.upcoming_appointments', 0)
+                ->where('metrics.calendar_attention', 0)
+                ->where('metrics.pending_reminders', 0)
+                ->where('metrics.active_products', 0)
+                ->where('metrics.orders', 0)
+                ->where('integrations.whatsapp', false)
+                ->where('integrations.google_calendar', false)
+                ->has('recent_conversations', 0)
+                ->has('upcoming_appointments', 0)
             );
     }
 
