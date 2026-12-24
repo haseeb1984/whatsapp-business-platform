@@ -116,15 +116,15 @@ export default function Dashboard() {
                         </div>
                     </header>
 
-                    <section className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {feature_access.business_analytics && <section className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {cards.map(card => <a key={card.label} href={card.href} className="rounded-2xl border border-slate-800 bg-slate-900 p-5 transition hover:border-slate-600">
                             <p className="text-sm text-slate-400">{card.label}</p>
                             <p className="mt-2 text-3xl font-bold tabular-nums">{card.value.toLocaleString()}</p>
                             <p className="mt-1 text-xs text-slate-500">{card.detail}</p>
                         </a>)}
-                    </section>
+                    </section>}
 
-                    {isAdmin && feature_access.ai_assistant && ai_usage?.available && <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900 p-5">
+                    {isAdmin && feature_access.ai_assistant && feature_access.business_analytics && ai_usage?.available && <section className="mt-6 rounded-2xl border border-slate-800 bg-slate-900 p-5">
                         <div className="flex items-center justify-between gap-3"><div><h2 className="font-semibold">AI usage · Last 30 days</h2><p className="mt-1 text-xs text-slate-500">Groq request metadata for this workspace only</p></div><span className="text-xs text-slate-500">Privacy-safe totals</span></div>
                         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                             <div className="rounded-xl border border-slate-800 bg-slate-950 p-4"><p className="text-sm text-slate-400">Requests today</p><p className="mt-2 text-2xl font-bold tabular-nums">{ai_usage.today_available ? ai_usage.today_requests.toLocaleString() : '—'}</p></div>
