@@ -65,17 +65,35 @@ class FeatureEntitlement
 
     public function featureForRoute(?string $routeName): ?string
     {
+        return $this->featuresForRoute($routeName)[0] ?? null;
+    }
+
+    /**
+     * Return every entitlement required by a route. Some operations depend on
+     * multiple independently billable capabilities (for example, appointment
+     * booking requires both appointments and Google Calendar).
+     */
+    public function featuresForRoute(?string $routeName): array
+    {
         if (! $routeName) {
-            return null;
+            return [];
         }
 
+        $features = [];
         foreach (config('subscription_features.route_features', []) as $pattern => $feature) {
             if (Str::is($pattern, $routeName)) {
-                return $feature;
+                $features = array_merge($features, is_array($feature) ? $feature : [$feature]);
+                break;
             }
         }
 
-        return null;
+        foreach (config('subscription_features.additional_route_features', []) as $pattern => $additionalFeatures) {
+            if (Str::is($pattern, $routeName)) {
+                $features = array_merge($features, $additionalFeatures);
+            }
+        }
+
+        return array_values(array_unique(array_filter($features, 'is_string')));
     }
 
     public function limit(Tenant $tenant, string $key): ?int
