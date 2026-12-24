@@ -234,6 +234,46 @@ class BusinessDashboardTest extends TestCase
             );
     }
 
+    public function test_dashboard_analytics_are_hidden_when_business_analytics_entitlement_is_disabled(): void
+    {
+        [$user, $tenant] = $this->workspace('dashboard-analytics-disabled');
+
+        TenantContext::runForTenant($tenant->id, function (): void {
+            $customer = Customer::query()->create([
+                'whatsapp_wa_id' => '923001112233',
+                'display_name' => 'Operational Customer',
+            ]);
+            Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+                'last_message_at' => now(),
+            ]);
+        });
+
+        $subscription = TenantSubscription::query()->where('tenant_id', $tenant->id)->firstOrFail();
+        $snapshot = $subscription->plan_snapshot;
+        $snapshot['feature_entitlements_enforced'] = true;
+        $snapshot['feature_entitlements'] = array_merge(
+            $snapshot['feature_entitlements'] ?? [],
+            ['business_analytics' => false, 'ai_assistant' => true, 'shared_inbox' => true],
+        );
+        $subscription->update(['plan_snapshot' => $snapshot]);
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('feature_access.business_analytics', false)
+                ->where('feature_access.shared_inbox', true)
+                ->where('ai_usage', null)
+                ->where('metrics.customers', 0)
+                ->where('metrics.open_conversations', 0)
+                ->where('metrics.waiting_for_staff', 0)
+                ->has('recent_conversations', 1)
+            );
+    }
+
     private function workspace(string $slug): array
     {
         $user = User::query()->create([
