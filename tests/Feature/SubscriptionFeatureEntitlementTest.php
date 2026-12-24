@@ -175,6 +175,8 @@ class SubscriptionFeatureEntitlementTest extends TestCase
             ['appointments'],
             $entitlements->featuresForRoute('business.appointments.holds.cancel'),
         );
+        $this->assertSame([], $entitlements->featuresForRoute('business.calendar.disconnect'));
+        $this->assertSame('google_calendar', $entitlements->featureForRoute('business.calendar.connect'));
         $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.invitations.store'));
         $this->assertSame('team_collaboration', $entitlements->featureForRoute('business.members.role'));
     }
@@ -247,6 +249,10 @@ class SubscriptionFeatureEntitlementTest extends TestCase
             // Billing must remain reachable when a subscription is inactive;
             // support access is an operational channel, not a paid product feature.
             if (str_starts_with($name, 'business.billing.') || str_starts_with($name, 'business.support-access.')) {
+                continue;
+            }
+
+            if (in_array($name, config('subscription_features.route_feature_exemptions', []), true)) {
                 continue;
             }
 

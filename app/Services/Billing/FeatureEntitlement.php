@@ -79,6 +79,12 @@ class FeatureEntitlement
             return [];
         }
 
+        foreach (config('subscription_features.route_feature_exemptions', []) as $pattern) {
+            if (Str::is($pattern, $routeName)) {
+                return [];
+            }
+        }
+
         $features = [];
         foreach (config('subscription_features.route_features', []) as $pattern => $feature) {
             if (Str::is($pattern, $routeName)) {
