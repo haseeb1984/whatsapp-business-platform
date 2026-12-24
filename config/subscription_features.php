@@ -76,6 +76,12 @@ return [
         'business.data-governance.*' => 'data_governance',
     ],
 
+    // Disconnect is account cleanup and must remain available when the paid
+    // Google Calendar feature is disabled. Other calendar operations stay gated.
+    'route_feature_exemptions' => [
+        'business.calendar.disconnect',
+    ],
+
     // These operations use the Google Calendar API as part of the booking flow.
     // Appointment cancellation is intentionally excluded so customers can clean
     // up an existing external event even after the integration entitlement ends.
