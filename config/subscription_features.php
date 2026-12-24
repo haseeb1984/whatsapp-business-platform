@@ -93,5 +93,7 @@ return [
         'business.appointments.holds.store' => ['google_calendar'],
         'business.appointments.confirm-calendar' => ['google_calendar'],
         'business.appointments.reschedule' => ['google_calendar'],
+        // Kitchen status is a restaurant operation on top of commerce orders.
+        'business.orders.items.kitchen-status' => ['restaurant_operations'],
     ],
 ];

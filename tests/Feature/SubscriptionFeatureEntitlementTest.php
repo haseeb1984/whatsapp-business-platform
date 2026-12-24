@@ -162,6 +162,10 @@ class SubscriptionFeatureEntitlementTest extends TestCase
 
         $this->assertSame('professional_leads', $entitlements->featureForRoute('business.leads.assign'));
         $this->assertSame('professional_leads', $entitlements->featureForRoute('business.proposals.send'));
+        $this->assertSame(
+            ['commerce', 'restaurant_operations'],
+            $entitlements->featuresForRoute('business.orders.items.kitchen-status'),
+        );
         $this->assertSame('appointments', $entitlements->featureForRoute('business.appointments.holds.store'));
         $this->assertSame(
             ['appointments', 'google_calendar'],
