@@ -1,15 +1,15 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\BillingInvoice;
-use App\\Models\\SubscriptionPlan;
-use App\\Models\\Tenant;
-use App\\Models\\TenantSubscription;
-use App\\Models\\User;
-use App\\Support\\Security\\Totp;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Models\BillingInvoice;
+use App\Models\SubscriptionPlan;
+use App\Models\Tenant;
+use App\Models\TenantSubscription;
+use App\Models\User;
+use App\Support\Security\Totp;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class PlatformBillingFeatureSnapshotTest extends TestCase
 {
