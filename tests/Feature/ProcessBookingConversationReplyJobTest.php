@@ -913,4 +913,133 @@ class ProcessBookingConversationReplyJobTest extends TestCase
     }
 
 
+    public function test_commerce_handler_is_skipped_when_only_commerce_entitlement_is_disabled(): void
+    {
+        Queue::fake();
+        [$tenant, $conversation, $inbound] = $this->createFeatureToggleFixture(
+            'retail',
+            'commerce-entitlement-off',
+            'I want to place an order.',
+        );
+        $this->setFeatureToggleSnapshot($tenant, ['commerce' => false]);
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldNotReceive('handle');
+        $restaurant = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurant->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldReceive('handle')->once()->andReturn(null);
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurant, $calendar, $messenger);
+    }
+
+    public function test_appointment_handler_is_skipped_when_only_appointments_entitlement_is_disabled(): void
+    {
+        Queue::fake();
+        [$tenant, $conversation, $inbound] = $this->createFeatureToggleFixture(
+            'salon_beauty',
+            'appointments-entitlement-off',
+            'Can I book a service for next week?',
+        );
+        $this->setFeatureToggleSnapshot($tenant, ['appointments' => false]);
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldReceive('handle')->once()->andReturn(null);
+        $restaurant = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurant->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldNotReceive('handle');
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurant, $calendar, $messenger);
+    }
+
+    public function test_restaurant_reservation_handler_is_skipped_when_only_restaurant_operations_is_disabled(): void
+    {
+        Queue::fake();
+        [$tenant, $conversation, $inbound] = $this->createFeatureToggleFixture(
+            'restaurant',
+            'restaurant-operations-entitlement-off',
+            'I would like to reserve a table for two.',
+        );
+        $this->setFeatureToggleSnapshot($tenant, ['restaurant_operations' => false]);
+
+        $commerce = Mockery::mock(CommerceConversationHandler::class);
+        $commerce->shouldReceive('handle')->once()->andReturn(null);
+        $restaurant = Mockery::mock(RestaurantReservationConversationHandler::class);
+        $restaurant->shouldNotReceive('handle');
+        $booking = Mockery::mock(BookingConversationHandler::class);
+        $booking->shouldReceive('handle')->once()->andReturn(null);
+        $calendar = Mockery::mock(AppointmentCalendarOrchestrator::class);
+        $calendar->shouldNotReceive('confirm');
+        $messenger = Mockery::mock(WhatsAppMessageService::class);
+        $messenger->shouldNotReceive('sendText');
+
+        (new ProcessBookingConversationReply($tenant->id, $conversation->id, $inbound->id))
+            ->handle($booking, $commerce, $restaurant, $calendar, $messenger);
+    }
+
+    /**
+     * @return array{0: Tenant, 1: Conversation, 2: Message}
+     */
+    private function createFeatureToggleFixture(string $businessType, string $slug, string $message): array
+    {
+        $tenant = Tenant::query()->create([
+            'name' => str_replace('_', ' ', ucfirst($slug)),
+            'slug' => $slug,
+            'business_type' => $businessType,
+        ]);
+        $this->activatePaidWorkspace($tenant);
+
+        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function () use ($message): array {
+            $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877']);
+            $conversation = Conversation::query()->create([
+                'customer_id' => $customer->id,
+                'status' => 'open',
+                'automation_state' => 'AUTO_ACTIVE',
+            ]);
+            $inbound = Message::query()->create([
+                'conversation_id' => $conversation->id,
+                'direction' => 'inbound',
+                'message_type' => 'text',
+                'body' => $message,
+                'provider_message_id' => 'wamid.'.uniqid('feature-toggle-', true),
+                'delivery_status' => 'received',
+                'sent_at' => now(),
+            ]);
+
+            return [$conversation, $inbound];
+        });
+
+        return [$tenant, $conversation, $inbound];
+    }
+
+    private function setFeatureToggleSnapshot(Tenant $tenant, array $disabled): void
+    {
+        $flags = [
+            'commerce' => true,
+            'appointments' => true,
+            'restaurant_operations' => true,
+        ];
+        $subscription = \\App\\Models\\TenantSubscription::query()
+            ->where('tenant_id', $tenant->id)
+            ->firstOrFail();
+        $subscription->forceFill([
+            'plan_snapshot' => array_merge($subscription->plan_snapshot ?? [], [
+                'feature_entitlements' => array_merge($flags, $disabled),
+                'feature_entitlements_enforced' => true,
+            ]),
+        ])->save();
+    }
+
+
 }
