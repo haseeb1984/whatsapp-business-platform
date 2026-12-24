@@ -10,6 +10,7 @@ use App\Models\Tenant;
 use App\Models\TenantSubscription;
 use App\Models\User;
 use App\Support\Tenancy\TenantContext;
+use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -130,6 +131,35 @@ class BusinessDashboardTest extends TestCase
                 ->has('recent_conversations', 1)
                 ->where('recent_conversations.0.customer', 'Primary Customer')
             );
+    }
+
+    public function test_dashboard_ai_daily_usage_uses_tenant_timezone_near_utc_date_boundary(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-23 20:30:00', 'UTC'));
+
+        try {
+            [$user, $tenant] = $this->workspace('dashboard-karachi-date');
+
+            DB::table('ai_usage_daily')->insert([
+                'tenant_id' => $tenant->id,
+                'usage_date' => '2026-12-24',
+                'requests' => 11,
+                'tokens' => 440,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            $this->actingAs($user)->withSession(['current_tenant_id' => $tenant->id])
+                ->get('/dashboard')
+                ->assertOk()
+                ->assertInertia(fn (Assert $page) => $page
+                    ->where('tenant.timezone', 'Asia/Karachi')
+                    ->where('ai_usage.today_requests', 11)
+                    ->where('ai_usage.today_tokens', 440)
+                );
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_dashboard_does_not_return_data_for_disabled_features(): void
