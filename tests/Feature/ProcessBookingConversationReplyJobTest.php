@@ -1000,7 +1000,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
         ]);
         $this->activatePaidWorkspace($tenant);
 
-        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function () use ($message): array {
+        [$conversation, $inbound] = TenantContext::runForTenant($tenant->id, function () use ($message, $slug): array {
             $customer = Customer::query()->create(['whatsapp_wa_id' => '923009998877']);
             $conversation = Conversation::query()->create([
                 'customer_id' => $customer->id,
@@ -1012,7 +1012,7 @@ class ProcessBookingConversationReplyJobTest extends TestCase
                 'direction' => 'inbound',
                 'message_type' => 'text',
                 'body' => $message,
-                'provider_message_id' => 'wamid.'.uniqid('feature-toggle-', true),
+                'provider_message_id' => 'wamid.feature-toggle.'.$slug,
                 'delivery_status' => 'received',
                 'sent_at' => now(),
             ]);
