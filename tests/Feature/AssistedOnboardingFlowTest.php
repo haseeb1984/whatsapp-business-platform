@@ -130,6 +130,9 @@ class AssistedOnboardingFlowTest extends TestCase
             'consent_to_contact' => true,
         ];
 
+        // Keep this regression independent from the shared per-IP route throttle
+        // used by other feature tests in the same test process.
+        $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.108']);
         $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
             ->post('/business/billing/assisted-onboarding', $payload)
             ->assertRedirect('/business/billing');
