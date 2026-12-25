@@ -137,7 +137,8 @@ class AssistedOnboardingFlowTest extends TestCase
             ->post('/business/billing/assisted-onboarding', $payload)
             ->assertRedirect('/business/billing');
 
-        $this->post('/business/billing/assisted-onboarding', $payload)
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/assisted-onboarding', $payload)
             ->assertStatus(409);
 
         $this->assertSame(1, BillingInvoice::query()->where('tenant_id', $tenant->id)->count());
