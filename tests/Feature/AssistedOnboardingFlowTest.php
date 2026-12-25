@@ -138,6 +138,7 @@ class AssistedOnboardingFlowTest extends TestCase
             ->assertRedirect('/business/billing');
 
         $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->withHeader('Accept', 'application/json')
             ->post('/business/billing/assisted-onboarding', $payload)
             ->assertStatus(409);
 
