@@ -131,7 +131,7 @@ class AssistedOnboardingFlowTest extends TestCase
         ];
 
         // This test targets duplicate-purchase behavior, not the route's shared IP throttle.
-        $this->withoutMiddleware(\\Illuminate\\Routing\\Middleware\\ThrottleRequests::class);
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
         $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
             ->post('/business/billing/assisted-onboarding', $payload)
             ->assertRedirect('/business/billing');
