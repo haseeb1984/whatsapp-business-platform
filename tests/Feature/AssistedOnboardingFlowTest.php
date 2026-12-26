@@ -111,6 +111,40 @@ class AssistedOnboardingFlowTest extends TestCase
         $this->assertSame(0.0, (float) $invoice->total);
     }
 
+    public function test_existing_tenant_cannot_order_the_same_assisted_onboarding_package_twice(): void
+    {
+        $user = $this->user('tenant-onboarding-duplicate@example.test');
+        $tenant = Tenant::query()->create([
+            'name' => 'Duplicate Onboarding Workspace',
+            'slug' => 'duplicate-onboarding-workspace',
+            'business_type' => 'retail',
+            'timezone' => 'Asia/Karachi',
+            'status' => 'active',
+        ]);
+        $tenant->users()->attach($user->id, ['role' => 'business_admin', 'status' => 'active']);
+        $package = $this->package('duplicate-purchase');
+
+        $payload = [
+            'package_id' => $package->id,
+            'phone' => '+923001234567',
+            'consent_to_contact' => true,
+        ];
+
+        // This test targets duplicate-purchase behavior, not the route's shared IP throttle.
+        $this->withoutMiddleware(\Illuminate\Routing\Middleware\ThrottleRequests::class);
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->post('/business/billing/assisted-onboarding', $payload)
+            ->assertRedirect('/business/billing');
+
+        $this->actingAs($user)->withSession(['current_tenant_id' => (string) $tenant->id])
+            ->withHeader('Accept', 'application/json')
+            ->post('/business/billing/assisted-onboarding', $payload)
+            ->assertStatus(409);
+
+        $this->assertSame(1, BillingInvoice::query()->where('tenant_id', $tenant->id)->count());
+        $this->assertSame(1, AssistedOnboardingRequest::query()->where('tenant_id', $tenant->id)->count());
+    }
+
     public function test_public_assisted_onboarding_is_rate_limited_and_audits_only_accepted_requests(): void
     {
         $package = $this->package();

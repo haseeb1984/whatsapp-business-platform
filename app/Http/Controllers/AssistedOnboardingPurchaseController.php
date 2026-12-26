@@ -232,6 +232,11 @@ class AssistedOnboardingPurchaseController extends Controller
         ]);
 
         $invoice = DB::transaction(function () use ($request, $tenantId, $data): BillingInvoice {
+            // Serialize package purchases for this workspace before checking for an
+            // existing order; otherwise two concurrent requests can both pass the
+            // duplicate check and create separate one-time onboarding invoices.
+            Tenant::query()->whereKey($tenantId)->lockForUpdate()->firstOrFail();
+
             $package = OnboardingPackage::query()->whereKey($data['package_id'])->lockForUpdate()->firstOrFail();
             abort_unless($package->is_active, 404, 'This onboarding package is no longer available.');
 
